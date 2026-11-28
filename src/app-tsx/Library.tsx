@@ -456,7 +456,7 @@ export function Library({
                         {needs.has(m.id) ? (
                           <button
                             type="button"
-                            className="btn relink-needed-btn"
+                            className="relink-needed-btn"
                             onClick={async (e) => {
                               e.stopPropagation();
                               try {

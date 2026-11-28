@@ -363,6 +363,8 @@ button {
 button svg {
   width: calc(var(--font-size-button, 15px) * 1.15);
   height: calc(var(--font-size-button, 15px) * 1.15);
+  color: inherit;
+  stroke: currentColor;
   flex-shrink: 0;
 }
 
@@ -435,11 +437,8 @@ a.icon-button:focus-visible {
 
 .btn.icon svg,
 .icon-button svg {
-  color: currentColor;
+  color: inherit;
   stroke: currentColor;
-  transition:
-    var(--transition),
-    stroke 300ms ease-in-out;
   width: calc(var(--font-size-button, 15px) * 1.15) !important;
   height: calc(var(--font-size-button, 15px) * 1.15) !important;
   flex-shrink: 0;
@@ -491,7 +490,7 @@ a.icon-button:focus-visible {
 }
 
 .btn.blue svg {
-  color: #ffffff;
+  color: inherit;
   stroke: currentColor;
 }
 
@@ -547,14 +546,6 @@ button.danger-text:focus-visible {
   background: color-mix(in srgb, #dc2626 85%, #000) !important;
   border-color: color-mix(in srgb, #dc2626 70%, #000) !important;
   color: #ffffff !important;
-}
-
-.btn.delete:not(:disabled):hover svg,
-.btn.delete:focus-visible svg,
-button.danger-text:not(:disabled):hover svg,
-button.danger-text:focus-visible svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
 }
 
 :root.dark .btn.delete,
@@ -671,11 +662,8 @@ a.secondary.no-bookmark-browse-btn {
 .close-btn svg {
   width: 16px !important;
   height: 16px !important;
-  color: currentColor;
+  color: inherit;
   stroke: currentColor;
-  transition:
-    var(--transition),
-    stroke 300ms ease-in-out;
 }
 
 .close-btn:hover,
@@ -767,10 +755,6 @@ a.secondary.no-bookmark-browse-btn {
   align-items: center;
   flex-shrink: 0;
   color: inherit;
-}
-
-.dark .dropdown-chevron {
-  color: var(--muted);
 }
 
 .dropdown-trigger:disabled {
@@ -1586,15 +1570,17 @@ summary.card-menu-trigger svg {
 
 .relink-needed-btn:hover,
 .relink-needed-btn:focus-visible {
-  color: color-mix(in srgb, var(--text) 65%, #000);
-  text-decoration: underline;
+  color: var(--text) !important;
+  text-decoration: none;
+  background: transparent !important;
 }
 
 :root.dark .relink-needed-btn:hover,
 .dark .relink-needed-btn:hover,
 :root.dark .relink-needed-btn:focus-visible,
 .dark .relink-needed-btn:focus-visible {
-  color: color-mix(in srgb, var(--text) 25%, #fff);
+  color: var(--text) !important;
+  background: transparent !important;
 }
 
 /* ==========================================================================
@@ -1623,7 +1609,6 @@ summary.card-menu-trigger svg {
 .card-menu summary svg {
   grid-area: 1 / 1;
   transition:
-    var(--transition),
     opacity 300ms ease-in-out,
     transform 300ms ease-in-out;
 }
@@ -1691,30 +1676,64 @@ summary.card-menu-trigger svg {
   bottom: calc(100% + 6px);
 }
 
-.menu-popover button {
+.menu-popover button,
+.menu-popover .btn,
+:root.dark .menu-popover button,
+.dark .menu-popover button,
+:root.dark .menu-popover .btn,
+.dark .menu-popover .btn {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 9px;
-  padding: 10px;
+  padding: 8px 10px;
+  min-height: var(--control-size);
   width: 100%;
   text-align: left;
-  border: 0;
-  background: transparent;
-  border-radius: 4px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text) !important;
+  border-radius: var(--control-radius);
   margin: 2px 0;
-  box-shadow: none;
+  box-shadow: none !important;
   transition: var(--transition);
 }
 
-.menu-popover button:hover {
-  background: color-mix(in srgb, var(--soft) 86%, #000);
-  color: color-mix(in srgb, var(--text) 65%, #000);
+.menu-popover button:not(:disabled):hover,
+.menu-popover .btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--soft) 95%, #000) !important;
+  color: color-mix(in srgb, var(--text) 65%, #000) !important;
 }
 
-:root.dark .menu-popover button:hover,
-.dark .menu-popover button:hover {
-  background: color-mix(in srgb, var(--soft) 78%, #fff);
-  color: color-mix(in srgb, var(--text) 25%, #fff);
+:root.dark .menu-popover button:not(:disabled):hover,
+.dark .menu-popover button:not(:disabled):hover,
+:root.dark .menu-popover .btn:not(:disabled):hover,
+.dark .menu-popover .btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--soft) 78%, #fff) !important;
+  color: color-mix(in srgb, var(--text) 25%, #fff) !important;
+}
+
+.menu-popover .btn.delete {
+  color: #b64545 !important;
+}
+
+:root.dark .menu-popover .btn.delete,
+.dark .menu-popover .btn.delete {
+  color: #ff9d9d !important;
+}
+
+.menu-popover .btn.delete:not(:disabled):hover,
+.menu-popover .btn.delete:focus-visible {
+  background: color-mix(in srgb, #dc2626 85%, #000) !important;
+  color: #ffffff !important;
+}
+
+:root.dark .menu-popover .btn.delete:not(:disabled):hover,
+.dark .menu-popover .btn.delete:not(:disabled):hover,
+:root.dark .menu-popover .btn.delete:focus-visible,
+.dark .menu-popover .btn.delete:focus-visible {
+  background: color-mix(in srgb, #b91c1c 82%, #fff) !important;
+  color: color-mix(in srgb, var(--text) 20%, #fff) !important;
 }
 
 /* Tooltips Context Mechanics */
@@ -3153,7 +3172,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   width: calc(var(--font-size-button, 14px) * 1.15) !important;
   height: calc(var(--font-size-button, 14px) * 1.15) !important;
   stroke: currentColor;
-  color: var(--color-white, #ffffff) !important;
+  color: inherit;
   flex-shrink: 0;
 }
 
