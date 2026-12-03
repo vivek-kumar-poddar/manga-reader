@@ -159,7 +159,6 @@ h3,
 .manga-info h3,
 .manga-card h3,
 .manga-overview-info h1,
-.reader-title,
 .bookmark-card h3 {
   font-family: var(--font-display);
   font-weight: 400;
@@ -864,7 +863,10 @@ a.secondary.no-bookmark-browse-btn {
 
 .reader-title,
 .organized-bar .reader-title {
-  font-size: var(--font-size-title, 15px) !important;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-button, 14px) !important;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 /* Dropdown Context-Specific Adjustments */
@@ -2589,6 +2591,8 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 .reader-title {
+  display: block;
+  min-width: 0;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4069,10 +4073,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     gap: 4px;
   }
 
-  .organized-bar .reader-title {
-    font-size: 19px;
-  }
-
   .page-progress-control {
     gap: 7px !important;
   }
@@ -4139,10 +4139,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
     overscroll-behavior-x: contain;
-  }
-
-  .organized-bar .reader-title {
-    font-size: 16px;
   }
 
   .reader-bottom.organized-bar {
@@ -4387,8 +4383,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   }
 
   .reader-title {
-    font-size: 19px;
-    min-width: 25px;
+    min-width: 0;
   }
 
   .btn.icon,

@@ -48,7 +48,7 @@ export function ReaderHeader({
           <Home size={19} />
         </Link>
         <Link
-          className="reader-title"
+          className="reader-title truncate"
           title={manga.title}
           to={mangaDetailsPath(manga)}
           onClick={async (event) => {
