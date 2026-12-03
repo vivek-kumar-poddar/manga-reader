@@ -1512,8 +1512,14 @@ summary.card-menu-trigger svg {
 }
 
 .manga-bookmark-btn:hover,
-.manga-bookmark-btn:focus-visible {
-  color: color-mix(in srgb, var(--text) 65%, #000);
+.manga-bookmark-btn:focus-visible,
+.btn.icon.manga-bookmark-btn:not(:disabled):hover,
+.btn.icon.manga-bookmark-btn:focus-visible,
+:root.dark .btn.icon.manga-bookmark-btn:not(:disabled):hover,
+.dark .btn.icon.manga-bookmark-btn:not(:disabled):hover,
+:root.dark .btn.icon.manga-bookmark-btn:focus-visible,
+.dark .btn.icon.manga-bookmark-btn:focus-visible {
+  color: #ffb900 !important;
   background: color-mix(in srgb, var(--soft) 86%, #000);
 }
 
@@ -1521,7 +1527,7 @@ summary.card-menu-trigger svg {
 .dark .manga-bookmark-btn:hover,
 :root.dark .manga-bookmark-btn:focus-visible,
 .dark .manga-bookmark-btn:focus-visible {
-  color: color-mix(in srgb, var(--text) 25%, #fff);
+  color: #ffb900 !important;
   background: color-mix(in srgb, var(--soft) 78%, #fff);
 }
 
