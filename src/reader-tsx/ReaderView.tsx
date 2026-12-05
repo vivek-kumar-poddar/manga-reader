@@ -15,13 +15,11 @@ import { desktopAPI } from '../tauriBridge';
 import type { PageOffset, WindowRange } from '../model';
 import { useApp } from '../app-tsx';
 import {
-  stopBackground,
   scheduleBackground,
   prepareChapter,
   access,
   accessCache,
   sessionFiles,
-  fileFor,
   syncChannel,
   saveManga,
   addBookmark,
@@ -37,7 +35,7 @@ import { useAutoplay } from '../useAutoplay';
 import { useReaderKeys } from '../useReaderKeys';
 import { useProgressSave } from '../useProgressSave';
 import { createPageStore, type PageStore } from './pageStore';
-import { LoadingGate, RelinkGate, PreparingGate } from './ReaderGates';
+import { LoadingGate, RelinkGate } from './ReaderGates';
 import { ReaderHeader } from './ReaderHeader';
 import { ReaderFooter, extractChapterNumber } from './ReaderFooter';
 import { ReaderContent } from './ReaderContent';
@@ -52,7 +50,7 @@ export function ReaderView({ manga }: { manga: Manga }) {
   const { chapterSegment, mangaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { settings: s, setSettings, openSettings, notify, pick, relink, refresh } = useApp();
+  const { settings: s, setSettings, openSettings, notify, relink, refresh } = useApp();
   const ci = chapterIndex(
     chapterSegment,
     manga.chapters.length,
@@ -88,7 +86,6 @@ export function ReaderView({ manga }: { manga: Manga }) {
   const pageStore = pageStoreRef.current;
 
   const [prepared, setPrepared] = useState(ci);
-  const [preparation, setPreparation] = useState({ done: 0, total: 0 });
   const [preparationAttempt, setPreparationAttempt] = useState(0);
   const retryPreparation = () => setPreparationAttempt((attempt) => attempt + 1);
 
@@ -122,7 +119,6 @@ export function ReaderView({ manga }: { manga: Manga }) {
       const controller = new AbortController();
       void prepareChapter(manga, ci, {
         signal: controller.signal,
-        update: (state) => setPreparation({ done: state.done, total: state.total }),
       })
         .then(() => {
           if (!controller.signal.aborted) {
@@ -1000,7 +996,6 @@ export function ReaderView({ manga }: { manga: Manga }) {
         activeContinuousPage={pageStore.getPage()}
         windowRange={windowRange}
         onSetFailure={setFailure}
-        onRetryPreparation={retryPreparation}
         onDimensionsResolved={onDimensionsResolved}
       />
 

@@ -83,26 +83,3 @@ export function RelinkGate({ manga, onRelink }: { manga: Manga; onRelink: () => 
     </main>
   );
 }
-
-export function PreparingGate({
-  chapterName,
-  done,
-  total,
-}: {
-  chapterName: string;
-  done: number;
-  total: number;
-}) {
-  return (
-    <main className="reader-gate">
-      <LoaderCircle className="spin" />
-      <h2>Preparing {chapterName}</h2>
-      <p>
-        {done} / {total} page sizes checked. This chapter is prepared once and saved on this device.
-      </p>
-      <Link className="btn secondary" to="/">
-        Back to library
-      </Link>
-    </main>
-  );
-}

@@ -34,21 +34,10 @@ import {
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 
-// Re-export modular components and utilities for seamless backwards compatibility
-export { AppContext, useApp, type Context } from './app-tsx/AppContext';
+export { useApp } from './app-tsx/AppContext';
 export { IconButton } from './app-tsx/IconButton';
 export { ThemeButton } from './app-tsx/ThemeButton';
-export {
-  Cover,
-  clearCoverUrlPool,
-  observeCoverVisibility,
-  MAX_COVER_URLS,
-  coverUrlPool,
-} from './app-tsx/Cover';
-export { CardMenu } from './app-tsx/CardMenu';
-export { CalendarIcon, UploadIcon, AddMangaIcon } from './app-tsx/Icons';
-export { DateTooltip, formatAddedDate, formatWholeDate } from './app-tsx/DateTooltip';
-export { Library } from './app-tsx/Library';
+export { Cover } from './app-tsx/Cover';
 
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));

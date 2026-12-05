@@ -17,8 +17,6 @@ export class TauriDesktopBridge implements DesktopAPI {
   naturalSortPaths = tauriFs.naturalSortPaths;
   resolvePath = tauriFs.resolvePath;
   checkAccess = tauriFs.checkAccess;
-  revokeRoot = tauriFs.revokeRoot;
-  getAuthorizedRoots = tauriFs.getAuthorizedRoots;
   cancelScan = tauriFs.cancelScan;
   readFile = tauriFs.readFile;
   isSamePath = tauriFs.isSamePath;
@@ -30,7 +28,6 @@ export class TauriDesktopBridge implements DesktopAPI {
   decodeImageDimensions = tauriImages.decodeImageDimensions;
   generateThumbnailFromBytes = tauriImages.generateThumbnailFromBytes;
   downscaleImageBytes = tauriImages.downscaleImageBytes;
-  clearDimensionCache = tauriImages.clearDimensionCache;
   saveThumbnail = tauriImages.saveThumbnail;
   getThumbnailUrl = tauriImages.getThumbnailUrl;
   generateThumbnail = tauriImages.generateThumbnail;
@@ -62,14 +59,10 @@ export class TauriDesktopBridge implements DesktopAPI {
   exportBackup = tauriDb.exportBackup;
   restoreBackup = tauriDb.restoreBackup;
   validateBackup = tauriDb.validateBackup;
-  validateRelativePath = tauriDb.validateRelativePath;
-  matchingPosition = tauriDb.matchingPosition;
-  parseSettings = tauriDb.parseSettings;
 
   // Indexing & background tasks
   indexTitle = tauriIndexing.indexTitle;
   prepareChapter = tauriIndexing.prepareChapter;
-  previewChapters = tauriIndexing.previewChapters;
   scheduleBackground = tauriIndexing.scheduleBackground;
   stopBackground = tauriIndexing.stopBackground;
   stopAllBackground = tauriIndexing.stopAllBackground;
@@ -78,13 +71,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   // Window, config, diagnostics & updater
   setProgressBar = tauriApp.setProgressBar;
   showMainWindow = tauriApp.showMainWindow;
-  getAppConfig = tauriApp.getAppConfig;
-  saveAppConfig = tauriApp.saveAppConfig;
-  setWindowPreferences = tauriApp.setWindowPreferences;
-  setAppPreference = tauriApp.setAppPreference;
-  getAppPreference = tauriApp.getAppPreference;
   recordOpenedRoot = tauriApp.recordOpenedRoot;
-  getLastOpenedRoots = tauriApp.getLastOpenedRoots;
   onDragDrop = tauriApp.onDragDrop;
   checkForUpdate = tauriApp.checkForUpdate;
   installUpdate = tauriApp.installUpdate;
@@ -92,8 +79,6 @@ export class TauriDesktopBridge implements DesktopAPI {
   saveFileDialog = tauriApp.saveFileDialog;
   recordDiagnostic = tauriApp.recordDiagnostic;
   getDiagnostics = tauriApp.getDiagnostics;
-  clearDiagnostics = tauriApp.clearDiagnostics;
-  sanitizeDiagnosticIdentifier = tauriApp.sanitizeDiagnosticIdentifier;
   computeOffsets = tauriApp.computeOffsets;
   getWindowRange = tauriApp.getWindowRange;
   sortLibraryEntries = tauriApp.sortLibraryEntries;

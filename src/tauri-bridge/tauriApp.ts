@@ -2,8 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { invokeCommand } from './runtime';
 import type {
-  AppConfig,
-  WindowPreferences,
   DesktopUpdateInfo,
   StorageStats,
   DiagnosticInputPayload,
@@ -32,68 +30,11 @@ export async function showMainWindow(): Promise<boolean> {
   }
 }
 
-export async function getAppConfig(): Promise<AppConfig | null> {
-  try {
-    return await invokeCommand('get_app_config');
-  } catch (err) {
-    console.warn('Tauri getAppConfig failed:', err);
-    return null;
-  }
-}
-
-export async function saveAppConfig(config: AppConfig): Promise<boolean> {
-  try {
-    await invokeCommand('save_app_config', { config });
-    return true;
-  } catch (err) {
-    console.warn('Tauri saveAppConfig failed:', err);
-    return false;
-  }
-}
-
-export async function setWindowPreferences(preferences: WindowPreferences): Promise<boolean> {
-  try {
-    await invokeCommand('set_window_preferences', { preferences });
-    return true;
-  } catch (err) {
-    console.warn('Tauri setWindowPreferences failed:', err);
-    return false;
-  }
-}
-
-export async function setAppPreference(key: string, value: unknown): Promise<boolean> {
-  try {
-    await invokeCommand('set_app_preference', { key, value });
-    return true;
-  } catch (err) {
-    console.warn('Tauri setAppPreference failed:', key, err);
-    return false;
-  }
-}
-
-export async function getAppPreference(key: string): Promise<unknown> {
-  try {
-    return await invokeCommand('get_app_preference', { key });
-  } catch (err) {
-    console.warn('Tauri getAppPreference failed:', key, err);
-    return null;
-  }
-}
-
 export async function recordOpenedRoot(rootPath: string): Promise<string[]> {
   try {
     return await invokeCommand('record_opened_root', { rootPath });
   } catch (err) {
     console.warn('Tauri recordOpenedRoot failed for', rootPath, err);
-    return [];
-  }
-}
-
-export async function getLastOpenedRoots(): Promise<string[]> {
-  try {
-    return await invokeCommand('get_last_opened_roots');
-  } catch (err) {
-    console.warn('Tauri getLastOpenedRoots failed:', err);
     return [];
   }
 }
@@ -200,21 +141,6 @@ export async function getDiagnostics(): Promise<DiagnosticRecordPayload[]> {
     return await invokeCommand('get_diagnostics');
   } catch {
     return [];
-  }
-}
-
-export async function clearDiagnostics(): Promise<void> {
-  try {
-    await invokeCommand('clear_diagnostics');
-  } catch { }
-}
-
-export async function sanitizeDiagnosticIdentifier(raw?: string): Promise<string | undefined> {
-  try {
-    const res = await invokeCommand('sanitize_diagnostic_identifier', { raw });
-    return res ?? undefined;
-  } catch {
-    return undefined;
   }
 }
 

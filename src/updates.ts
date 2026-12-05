@@ -1,15 +1,13 @@
 import { limits } from './limits';
-import { desktopAPI, isDesktop, type DesktopUpdateInfo } from './tauriBridge';
+import { desktopAPI, isDesktop } from './tauriBridge';
 
 declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.0.0';
 let registration: ServiceWorkerRegistration | undefined;
 let applying = false;
 let updateAvailable = false;
-let desktopUpdateInfo: DesktopUpdateInfo | null = null;
 
 export const hasUpdate = () => updateAvailable;
-export const getUpdateInfo = () => desktopUpdateInfo;
 
 function announce() {
   window.dispatchEvent(new Event('reader-update-ready'));
@@ -94,7 +92,6 @@ if (isDesktop && typeof window !== 'undefined') {
     try {
       const update = await desktopAPI.checkForUpdate?.();
       if (update) {
-        desktopUpdateInfo = update;
         updateAvailable = true;
         announce();
       }

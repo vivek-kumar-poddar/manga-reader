@@ -143,11 +143,6 @@ impl DiagnosticsState {
 }
 
 #[tauri::command(async)]
-pub fn sanitize_diagnostic_identifier(raw: Option<String>) -> Option<String> {
-    sanitize_identifier(raw.as_deref())
-}
-
-#[tauri::command(async)]
 pub fn record_diagnostic(
     state: State<'_, DiagnosticsState>,
     entry: DiagnosticInput,
@@ -160,11 +155,6 @@ pub fn record_diagnostic(
 #[tauri::command(async)]
 pub fn get_diagnostics(state: State<'_, DiagnosticsState>) -> Vec<DiagnosticRecord> {
     state.get_all()
-}
-
-#[tauri::command(async)]
-pub fn clear_diagnostics(state: State<'_, DiagnosticsState>) {
-    state.clear();
 }
 
 #[cfg(test)]

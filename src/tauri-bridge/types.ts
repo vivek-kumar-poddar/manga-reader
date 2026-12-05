@@ -47,20 +47,6 @@ export interface LibraryDiscovery {
   totalFiles: number;
 }
 
-export interface WindowPreferences {
-  closeToTray: boolean;
-  theme?: string | null;
-  minimizeToTray?: boolean;
-  startMaximized?: boolean;
-  highDpiScaling?: boolean;
-}
-
-export interface AppConfig {
-  lastOpenedRoots: string[];
-  windowPreferences: WindowPreferences;
-  customPreferences: Record<string, unknown>;
-}
-
 export interface ScanProgress {
   scanId?: string;
   done: number;
@@ -244,7 +230,6 @@ export interface TauriCommands {
     return: { width: number; height: number } | null;
   };
 
-  is_image_file: { args: { name: string; mimeType: string }; return: boolean };
   decode_image_dimensions: {
     args: Uint8Array | ArrayBuffer | { bytes: number[] };
     return: { width: number; height: number } | null;
@@ -261,7 +246,6 @@ export interface TauriCommands {
     return: ArrayBuffer | Uint8Array;
   };
 
-  clear_dimension_cache: { args: Record<string, never>; return: void };
   cancel_scan: { args: { scanId: string }; return: boolean };
   natural_sort_paths: { args: { paths: string[] }; return: string[] };
   resolve_manga_path: {
@@ -271,14 +255,6 @@ export interface TauriCommands {
   check_access: {
     args: { mangaId?: string; localPath?: string };
     return: boolean;
-  };
-  revoke_root: {
-    args: { rootPath: string };
-    return: boolean;
-  };
-  get_authorized_roots: {
-    args: Record<string, never>;
-    return: string[];
   };
   discover_library: {
     args: { folderPath: string; scanId?: string };
@@ -300,13 +276,7 @@ export interface TauriCommands {
     args: { filePath: string; maxWidth: number; maxHeight: number };
     return: CachedImageResult;
   };
-  get_app_config: { args: Record<string, never>; return: AppConfig };
-  save_app_config: { args: { config: AppConfig }; return: void };
-  set_window_preferences: { args: { preferences: WindowPreferences }; return: void };
-  set_app_preference: { args: { key: string; value: unknown }; return: void };
-  get_app_preference: { args: { key: string }; return: unknown };
   record_opened_root: { args: { rootPath: string }; return: string[] };
-  get_last_opened_roots: { args: Record<string, never>; return: string[] };
   is_library_migrated: { args: Record<string, never>; return: boolean };
   import_legacy_library: { args: { payload: unknown }; return: boolean };
   sqlite_list_library: { args: Record<string, never>; return: Summary[] };
@@ -348,22 +318,6 @@ export interface TauriCommands {
   sqlite_save_settings: { args: { settings: Settings }; return: void };
   validate_library_backup: { args: { backupJson: string }; return: unknown };
 
-  validate_relative_path_cmd: { args: { path: string }; return: string };
-  matching_position_cmd: {
-    args: { saved?: Position; pages?: Page[]; oldPages?: Page[] };
-    return: Position | null;
-  };
-  parse_position_cmd: {
-    args: { value: Position; pages?: Page[]; oldPages?: Page[] };
-    return: Position;
-  };
-  parse_manga_cmd: {
-    args: { value: unknown; preserveHardwarePointers?: boolean };
-    return: Manga;
-  };
-  parse_summary_cmd: { args: { value: unknown }; return: Summary | null };
-  parse_settings_cmd: { args: { value: unknown }; return: Settings };
-
   export_library_backup: { args: Record<string, never>; return: string };
   restore_library_backup: { args: { backupJson: string }; return: void };
   index_title: {
@@ -391,10 +345,6 @@ export interface TauriCommands {
     return: PrepareChapterDto;
   };
 
-  preview_chapters: {
-    args: { paths: string[] };
-    return: Array<{ name: string; pageCount: number }>;
-  };
   schedule_background: { args: { mangaId: string; priorityChapter?: number }; return: boolean };
   stop_background: { args: { mangaId: string }; return: void };
   stop_all_background: { args: Record<string, never>; return: void };
@@ -407,11 +357,6 @@ export interface TauriCommands {
     return: DiagnosticRecordPayload | null;
   };
   get_diagnostics: { args: Record<string, never>; return: DiagnosticRecordPayload[] };
-  clear_diagnostics: { args: Record<string, never>; return: void };
-  sanitize_diagnostic_identifier: {
-    args: { raw?: string };
-    return: string | null;
-  };
   compute_offsets: {
     args: {
       pages: Array<{ width: number; height: number }>;
@@ -452,8 +397,6 @@ export interface DesktopAPI {
   naturalSortPaths?(paths: string[]): Promise<string[]>;
   resolvePath?(mangaId?: string, relativePath?: string, localPath?: string): Promise<string>;
   checkAccess?(mangaId?: string, localPath?: string): Promise<boolean>;
-  revokeRoot?(rootPath: string): Promise<boolean>;
-  getAuthorizedRoots?(): Promise<string[]>;
   isSamePath?(pathA: string, pathB: string): Promise<boolean>;
   cancelScan?(scanId: string): Promise<boolean>;
   readFile(absolutePath: string): Promise<ArrayBuffer | null>;
@@ -476,7 +419,6 @@ export interface DesktopAPI {
     signal?: AbortSignal,
   ): Promise<Blob | null>;
 
-  clearDimensionCache?(): Promise<void>;
   setProgressBar(progress: number): void;
   showMainWindow?(): Promise<boolean>;
   saveThumbnail?(id: string, buffer: ArrayBuffer | Uint8Array): Promise<boolean>;
@@ -494,13 +436,7 @@ export interface DesktopAPI {
     maxWidth: number,
     maxHeight: number,
   ): Promise<CachedImageResult | null>;
-  getAppConfig?(): Promise<AppConfig | null>;
-  saveAppConfig?(config: AppConfig): Promise<boolean>;
-  setWindowPreferences?(preferences: WindowPreferences): Promise<boolean>;
-  setAppPreference?(key: string, value: unknown): Promise<boolean>;
-  getAppPreference?(key: string): Promise<unknown>;
   recordOpenedRoot?(rootPath: string): Promise<string[]>;
-  getLastOpenedRoots?(): Promise<string[]>;
   isLibraryMigrated?(): Promise<boolean>;
   importLegacyLibrary?(payload: unknown): Promise<boolean>;
   sqliteListLibrary?(): Promise<Summary[]>;
@@ -551,7 +487,6 @@ export interface DesktopAPI {
     signal?: AbortSignal,
   ): Promise<PrepareChapterDto>;
 
-  previewChapters?(paths: string[]): Promise<Array<{ name: string; pageCount: number }>>;
   scheduleBackground?(mangaId: string, priorityChapter?: number): Promise<boolean>;
   stopBackground?(mangaId: string): Promise<void>;
   stopAllBackground?(): Promise<void>;
@@ -567,8 +502,6 @@ export interface DesktopAPI {
   saveFileDialog?(defaultName: string, content: string): Promise<boolean>;
   recordDiagnostic?(entry: DiagnosticInputPayload): Promise<DiagnosticRecordPayload | null>;
   getDiagnostics?(): Promise<DiagnosticRecordPayload[]>;
-  clearDiagnostics?(): Promise<void>;
-  sanitizeDiagnosticIdentifier?(raw?: string): Promise<string | undefined>;
   computeOffsets(
     pages: Array<Pick<Page, 'width' | 'height'>>,
     options: GeometryOptions,

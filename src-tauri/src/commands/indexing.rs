@@ -1,6 +1,6 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -134,13 +134,6 @@ pub struct TitleDto {
     pub cover_path: Option<String>,
     pub issues: Vec<ScanIssue>,
     pub reused: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChapterPreviewDto {
-    pub name: String,
-    pub page_count: usize,
 }
 
 pub const MAX_QUEUED_JOBS: usize = 64;
@@ -283,45 +276,6 @@ impl BackgroundQueueState {
     fn has_pending(&self) -> bool {
         self.queue.lock().map(|q| !q.is_empty()).unwrap_or(false)
     }
-}
-
-pub fn compute_chapter_previews(paths: &[String]) -> Vec<ChapterPreviewDto> {
-    let mut groups: BTreeMap<String, usize> = BTreeMap::new();
-    let mut order: Vec<String> = Vec::new();
-    let total = paths.len();
-
-    for path in paths {
-        let parts: Vec<&str> = path.split('/').collect();
-        if parts.len() == 1 && total > 1 {
-            let lower = path.to_ascii_lowercase();
-            if lower.starts_with("thumbnail.") || lower.starts_with("cover.") {
-                continue;
-            }
-        }
-        let name = if parts.len() == 1 {
-            "Root pages".to_string()
-        } else {
-            parts[..parts.len() - 1].join(" / ")
-        };
-        if !groups.contains_key(&name) {
-            order.push(name.clone());
-        }
-        *groups.entry(name).or_insert(0) += 1;
-    }
-
-    order
-        .into_iter()
-        .filter_map(|name| {
-            groups
-                .remove(&name)
-                .map(|page_count| ChapterPreviewDto { name, page_count })
-        })
-        .collect()
-}
-
-#[tauri::command]
-pub fn preview_chapters(paths: Vec<String>) -> Vec<ChapterPreviewDto> {
-    compute_chapter_previews(&paths)
 }
 
 /// Computes chapter processing order. If priority `ci` is given, it alternates +1/-1
@@ -1935,30 +1889,6 @@ mod tests {
         assert_eq!(generate_slug("index.html"), "manga");
         // Verify combining marks (e.g. Devanagari vowel signs) are preserved without hyphen splitting
         assert_eq!(generate_slug("हिंदी मंगा"), "हिंदी-मंगा");
-    }
-
-    #[test]
-    fn test_compute_chapter_previews() {
-        let paths = vec![
-            "cover.jpg".to_string(),
-            "Chapter 1/01.jpg".to_string(),
-            "Chapter 1/02.jpg".to_string(),
-            "Chapter 2/01.jpg".to_string(),
-        ];
-        let previews = compute_chapter_previews(&paths);
-        assert_eq!(
-            previews,
-            vec![
-                ChapterPreviewDto {
-                    name: "Chapter 1".into(),
-                    page_count: 2
-                },
-                ChapterPreviewDto {
-                    name: "Chapter 2".into(),
-                    page_count: 1
-                },
-            ]
-        );
     }
 
     #[test]

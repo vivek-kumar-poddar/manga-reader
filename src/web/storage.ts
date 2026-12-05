@@ -20,7 +20,7 @@ import {
   withinTime,
 } from '../limits';
 import { desktopAPI } from '../tauriBridge';
-import { type LibraryRepo, TauriSqliteLibraryRepo, ensureLibraryMigrated } from '../repo';
+import { type LibraryRepo, TauriSqliteLibraryRepo } from '../repo';
 
 export interface MangaDB extends DBSchema {
   manga: {

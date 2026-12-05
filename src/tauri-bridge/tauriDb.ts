@@ -1,5 +1,5 @@
 import { invokeCommand } from './runtime';
-import type { Manga, Summary, Position, Settings, Page } from '../model';
+import type { Manga, Summary, Position, Settings } from '../model';
 import type { BookmarkCardsQuery, BookmarkCardsResult } from './types';
 
 export async function isLibraryMigrated(): Promise<boolean> {
@@ -159,21 +159,4 @@ export async function restoreBackup(backupJson: string): Promise<Settings> {
 
 export async function validateBackup(backupJson: string): Promise<unknown> {
   return await invokeCommand('validate_library_backup', { backupJson });
-}
-
-export async function validateRelativePath(path: string): Promise<string> {
-  return await invokeCommand('validate_relative_path_cmd', { path });
-}
-
-export async function matchingPosition(
-  saved?: Position,
-  pages?: Page[],
-  oldPages?: Page[],
-): Promise<Position | undefined> {
-  const res = await invokeCommand('matching_position_cmd', { saved, pages, oldPages });
-  return res ?? undefined;
-}
-
-export async function parseSettings(value: unknown): Promise<Settings> {
-  return await invokeCommand('parse_settings_cmd', { value });
 }

@@ -5,25 +5,6 @@ import { useApp } from './app-tsx';
 import { getManga, errorMessage, syncChannel, type Manga } from './data';
 import { IndexingGate, LoadingGate, NotFoundGate, NoPagesGate, ReaderView } from './reader-tsx';
 
-// Re-export modular components and utilities for seamless backwards compatibility
-export type { PageStore } from './reader-tsx/pageStore';
-export { createPageStore } from './reader-tsx/pageStore';
-export { PageProgressControl } from './reader-tsx/PageProgressControl';
-export {
-  IndexingGate,
-  LoadingGate,
-  NotFoundGate,
-  NoPagesGate,
-  RelinkGate,
-  PreparingGate,
-} from './reader-tsx/ReaderGates';
-export { ShortcutsModal } from './reader-tsx/ShortcutsModal';
-export { ChapterEnd } from './reader-tsx/ChapterEnd';
-export { ReaderHeader } from './reader-tsx/ReaderHeader';
-export { ReaderFooter } from './reader-tsx/ReaderFooter';
-export { ReaderContent } from './reader-tsx/ReaderContent';
-export { ReaderView } from './reader-tsx/ReaderView';
-
 export default function Reader({
   indexing,
   indexingProgress,

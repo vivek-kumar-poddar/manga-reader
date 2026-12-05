@@ -3397,14 +3397,14 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   padding: 0 26px;
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
-  gap: 6px;
+  gap: 10px;
 }
 
 .settings-tabs button.btn,
 :root.dark .settings-tabs button.btn,
 .dark .settings-tabs button.btn {
   background: transparent;
-  box-shadow: none;
+  box-shadow: none !important;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 6px 6px 0 0;

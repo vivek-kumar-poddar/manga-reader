@@ -142,12 +142,6 @@ export async function downscaleImageBytes(
   return new Blob([ab], { type: 'image/webp' });
 }
 
-export async function clearDimensionCache(): Promise<void> {
-  try {
-    await invokeCommand('clear_dimension_cache');
-  } catch {}
-}
-
 export async function saveThumbnail(
   id: string,
   buffer: ArrayBuffer | Uint8Array,

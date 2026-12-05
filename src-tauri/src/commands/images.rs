@@ -4,7 +4,7 @@ use fast_image_resize::images::{Image, ImageRef};
 use image::{DynamicImage, RgbaImage};
 use std::io::Cursor;
 
-use crate::commands::fs::{ALLOWED_IMAGE_EXTENSIONS, MAX_FILE_READ_BYTES};
+use crate::commands::fs::MAX_FILE_READ_BYTES;
 use crate::commands::image::{
     IMAGE_RESIZE_POOL, MAX_IMAGE_JOB_MEMORY_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE,
     calculate_fitted_dimensions,
@@ -13,22 +13,6 @@ use crate::commands::image_dimensions::{HeaderDimensions, parse_header_bytes};
 
 pub const THUMBNAIL_MAX_SIDE: u32 = 1024;
 pub const THUMBNAIL_MAX_PIXELS: u64 = 16_000_000;
-
-/// Checks whether a file name or MIME type represents a supported image.
-pub fn is_image_file_meta(name: &str, mime_type: &str) -> bool {
-    if mime_type.trim().to_ascii_lowercase().starts_with("image/") {
-        return true;
-    }
-    let ext = std::path::Path::new(name)
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase());
-
-    match ext {
-        Some(e) => ALLOWED_IMAGE_EXTENSIONS.contains(&e.as_str()),
-        None => false,
-    }
-}
 
 fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {
     if width == 0 || height == 0 {
@@ -282,11 +266,6 @@ fn header_u32(request: &tauri::ipc::Request<'_>, header_name: &str, json_key: &s
 }
 
 #[tauri::command]
-pub fn is_image_file(name: String, mime_type: String) -> bool {
-    is_image_file_meta(&name, &mime_type)
-}
-
-#[tauri::command]
 pub async fn decode_image_dimensions(
     request: tauri::ipc::Request<'_>,
 ) -> Result<Option<HeaderDimensions>, String> {
@@ -347,15 +326,6 @@ mod tests {
         img.write_to(&mut out, image::ImageFormat::Png)
             .expect("Must encode test PNG");
         out.into_inner()
-    }
-
-    #[test]
-    fn test_is_image_file_meta() {
-        assert!(is_image_file_meta("001.jpg", ""));
-        assert!(is_image_file_meta("cover.WEBP", ""));
-        assert!(is_image_file_meta("no_ext", "image/png"));
-        assert!(!is_image_file_meta("archive.zip", "application/zip"));
-        assert!(!is_image_file_meta("notes.txt", "text/plain"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-export const welcomeMessages = [
+const welcomeMessages = [
   'A little reading time, just for you.',
   'Your next chapter is waiting.',
   'Settle in. There’s a story to enjoy.',
@@ -21,7 +21,7 @@ export const welcomeMessages = [
   'Time to see what happens next.',
   'Here’s to a few well-spent pages.',
 ] as const;
-export function welcomeForDate(date: Date) {
+function welcomeForDate(date: Date) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
   return welcomeMessages[
     ((day % welcomeMessages.length) + welcomeMessages.length) % welcomeMessages.length

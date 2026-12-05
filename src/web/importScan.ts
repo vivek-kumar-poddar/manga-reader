@@ -107,10 +107,28 @@ function getDecodeConcurrency(): number {
   return limits.decodeConcurrency;
 }
 
+const MAX_SESSION_DIMENSIONS = 4000;
 const sessionDimensions = new Map<string, { width: number; height: number }>();
 
-export function clearSessionDimensions(): void {
-  sessionDimensions.clear();
+function setSessionDimension(key: string, dim: { width: number; height: number }): void {
+  if (sessionDimensions.has(key)) {
+    sessionDimensions.delete(key);
+  } else if (sessionDimensions.size >= MAX_SESSION_DIMENSIONS) {
+    const oldest = sessionDimensions.keys().next().value;
+    if (oldest) sessionDimensions.delete(oldest);
+  }
+  sessionDimensions.set(key, dim);
+}
+
+function clearSessionDimensions(mangaId?: string): void {
+  if (!mangaId) {
+    sessionDimensions.clear();
+    return;
+  }
+  const prefix = `${mangaId}:`;
+  for (const key of sessionDimensions.keys()) {
+    if (key.startsWith(prefix)) sessionDimensions.delete(key);
+  }
 }
 
 export interface Issue {
@@ -193,7 +211,7 @@ const readFile = (f: SourceFile) =>
 
 const scanned = new WeakMap<SourceFile, Promise<{ file: File; width: number; height: number }>>();
 
-export function scanImage(entry: SourceFile, signal?: AbortSignal) {
+function scanImage(entry: SourceFile, signal?: AbortSignal) {
   let task = scanned.get(entry);
   if (!task) {
     task = (async () => {
@@ -817,7 +835,7 @@ function chapterMatch(name: string, pages: Page[], old: Manga | undefined) {
   return matches?.length === 1 ? matches[0] : undefined;
 }
 
-export async function pooled<T>(
+async function pooled<T>(
   items: T[],
   work: (item: T) => Promise<void>,
   signal?: AbortSignal,
@@ -1187,7 +1205,7 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
   const pages = chapter.pages.map((p) => {
     const hit = savedMap.get(p.path);
     if (hit && !hit.dimensionsPending) {
-      sessionDimensions.set(`${m.id}:${p.path}`, { width: hit.width, height: hit.height });
+      setSessionDimension(`${m.id}:${p.path}`, { width: hit.width, height: hit.height });
       return { ...hit };
     }
     const sessionHit = sessionDimensions.get(`${m.id}:${p.path}`);
@@ -1255,7 +1273,7 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
           if (dim && dim.width > 0 && dim.height > 0) {
             assertImageDimensions(dim.width, dim.height);
             Object.assign(page, dim, { dimensionsPending: false });
-            sessionDimensions.set(`${m.id}:${page.path}`, {
+            setSessionDimension(`${m.id}:${page.path}`, {
               width: dim.width,
               height: dim.height,
             });
@@ -1283,7 +1301,7 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
           modified: file.lastModified,
           dimensionsPending: false,
         });
-        sessionDimensions.set(`${m.id}:${page.path}`, { width: size.width, height: size.height });
+        setSessionDimension(`${m.id}:${page.path}`, { width: size.width, height: size.height });
       } catch (e) {
         alive(options.signal);
         issues.push({ path: page.path, reason: errorMessage(e) });
@@ -1327,7 +1345,7 @@ interface BackgroundJob {
   controller: AbortController;
 }
 
-export function computeChapterIndexOrder(chapterCount: number, priority?: number): number[] {
+function computeChapterIndexOrder(chapterCount: number, priority?: number): number[] {
   if (chapterCount <= 0) return [];
   const order: number[] = [];
   const visited = new Uint8Array(chapterCount);
@@ -1370,8 +1388,13 @@ export function stopAllBackground() {
 }
 
 onMangaDelete((id) => {
-  if (id) stopBackground(id);
-  else stopAllBackground();
+  if (id) {
+    stopBackground(id);
+    clearSessionDimensions(id);
+  } else {
+    stopAllBackground();
+    clearSessionDimensions();
+  }
 });
 
 export function scheduleBackground(manga: Manga, priorityChapter?: number) {

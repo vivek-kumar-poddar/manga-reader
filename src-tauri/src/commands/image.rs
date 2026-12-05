@@ -218,39 +218,6 @@ pub fn resize_image_fir(
     )
 }
 
-/// Creates a neutral placeholder image in WebP format when requested.
-/// Strictly validates width, height, pixel area, and memory budget before allocation.
-pub fn create_placeholder_webp(width: u32, height: u32) -> Result<Vec<u8>, String> {
-    if width == 0 || height == 0 {
-        return Err("Placeholder dimensions must be greater than zero".into());
-    }
-    if width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE {
-        return Err(format!(
-            "Placeholder dimensions ({width}x{height}) exceed maximum allowed side of {MAX_IMAGE_SIDE}"
-        ));
-    }
-    let pixel_area = (width as u64) * (height as u64);
-    if pixel_area > MAX_IMAGE_PIXELS {
-        return Err(format!(
-            "Placeholder pixel area ({pixel_area}) exceeds limit of {MAX_IMAGE_PIXELS}"
-        ));
-    }
-    let estimated_bytes = pixel_area
-        .checked_mul(4)
-        .ok_or_else(|| "Estimated bytes overflow".to_string())?;
-    if estimated_bytes > MAX_IMAGE_JOB_MEMORY_BYTES {
-        return Err(format!(
-            "Placeholder estimated memory ({estimated_bytes} bytes) exceeds job budget of {MAX_IMAGE_JOB_MEMORY_BYTES} bytes"
-        ));
-    }
-
-    let raw = [39u8, 39, 42, 255].repeat((width as usize) * (height as usize));
-    let out = webp::Encoder::from_rgba(&raw, width, height)
-        .encode(80.0)
-        .to_vec();
-    Ok(out)
-}
-
 /// Safely decodes an image with total job memory budget enforcement and catch_unwind
 /// protection against decoder panics.
 pub fn safe_decode_image(path: &Path) -> Result<DynamicImage, String> {
@@ -599,27 +566,6 @@ mod tests {
             .expect("Output bytes must be valid image format");
         assert_eq!(decoded.width(), 100);
         assert_eq!(decoded.height(), 100);
-    }
-
-    #[test]
-    fn test_create_placeholder_webp_limits() {
-        // Valid placeholder within limits succeeds
-        let bytes =
-            create_placeholder_webp(160, 320).expect("Placeholder WebP must encode cleanly");
-        assert!(!bytes.is_empty());
-        let decoded = image::load_from_memory(&bytes).expect("Placeholder must be decodable");
-        assert_eq!(decoded.width(), 160);
-        assert_eq!(decoded.height(), 320);
-
-        // Zero dimensions rejected
-        assert!(create_placeholder_webp(0, 100).is_err());
-        assert!(create_placeholder_webp(100, 0).is_err());
-
-        // Extreme dimensions exceeding MAX_IMAGE_SIDE rejected
-        assert!(create_placeholder_webp(32_769, 100).is_err());
-
-        // Excessive pixel area exceeding memory budget rejected
-        assert!(create_placeholder_webp(10_000, 10_000).is_err());
     }
 
     #[test]

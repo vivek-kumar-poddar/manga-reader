@@ -5,7 +5,6 @@ import {
   type LibraryRepo,
   TauriSqliteLibraryRepo,
   ensureLibraryMigrated,
-  readLegacyIndexedDB,
 } from '../repo';
 import {
   type MangaDeleteListener,
@@ -163,12 +162,6 @@ export function errorMessage(e: unknown): string {
   return 'Unknown error occurred';
 }
 
-export interface MangaDB {
-  [key: string]: unknown;
-}
-
-export async function migrateV1ToV2(_tx?: unknown, _d?: unknown): Promise<void> {}
-
 export async function fileFor(m: Manga, p: Page): Promise<File> {
   if (!p.path) throw new Error('Desktop page is missing path');
   assertPathLimits(p.path);
@@ -249,54 +242,3 @@ export async function access(
   }
   return task;
 }
-
-export class IndexedDBLibraryRepo implements LibraryRepo {
-  async listLibrary() {
-    return [];
-  }
-  async getManga() {
-    return undefined;
-  }
-  async getCover() {
-    return undefined;
-  }
-  async allManga() {
-    const res = await readLegacyIndexedDB();
-    if (res.status === 'data') return res.titles;
-    if (res.status === 'failed') throw res.error;
-    return [];
-  }
-  async saveManga() {}
-  async saveProgress() {
-    return 'saved' as const;
-  }
-  async getBookmarkedMangaIds() {
-    return new Set<string>();
-  }
-  async getMangaBookmarkedIds() {
-    return new Set<string>();
-  }
-  async addBookmark() {
-    return [];
-  }
-  async removeBookmark() {
-    return [];
-  }
-  async deleteManga() {}
-  async clearLibrary() {}
-  async resetProgress() {}
-  async getStoredSettings() {
-    const res = await readLegacyIndexedDB();
-    if (res.status === 'data') return res.settings;
-    if (res.status === 'failed') throw res.error;
-    return undefined;
-  }
-  async saveStoredSettings(s: any) {
-    return s;
-  }
-  async restoreBackup(s: any) {
-    return s;
-  }
-}
-
-export const db: any = null;

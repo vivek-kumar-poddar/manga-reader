@@ -142,24 +142,6 @@ export async function checkAccess(mangaId?: string, localPath?: string): Promise
   }
 }
 
-export async function revokeRoot(rootPath: string): Promise<boolean> {
-  try {
-    return await invokeCommand('revoke_root', { rootPath });
-  } catch (err) {
-    console.warn('Tauri revokeRoot failed:', parseFsError(err) ?? err);
-    return false;
-  }
-}
-
-export async function getAuthorizedRoots(): Promise<string[]> {
-  try {
-    return await invokeCommand('get_authorized_roots');
-  } catch (err) {
-    console.warn('Tauri getAuthorizedRoots failed:', parseFsError(err) ?? err);
-    return [];
-  }
-}
-
 export async function cancelScan(scanId: string): Promise<boolean> {
   try {
     return await invokeCommand('cancel_scan', { scanId });

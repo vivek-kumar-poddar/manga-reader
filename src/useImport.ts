@@ -17,7 +17,7 @@ import {
 import { type ImportPlan } from './ImportDialogs';
 import { desktopAPI } from './tauriBridge';
 
-export type ImportState =
+type ImportState =
   | { status: 'idle' }
   | { status: 'discovering'; scan: ScanState }
   | { status: 'preview'; preview: { sources: Source[]; target?: Manga } }

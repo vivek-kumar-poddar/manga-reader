@@ -34,45 +34,6 @@ pub fn cancel_scan(app: AppHandle, scan_id: String) -> Result<bool, FsError> {
     Ok(scan_mgr.cancel(&scan_id))
 }
 
-#[tauri::command(async)]
-pub fn revoke_root(app: AppHandle, root_path: String) -> Result<bool, FsError> {
-    let trimmed = root_path.trim();
-    if trimmed.is_empty() {
-        return Ok(false);
-    }
-    let pb = PathBuf::from(trimmed);
-    let allowed = app.state::<AllowedRoots>();
-    let removed = allowed.revoke_root(&pb);
-    if removed {
-        save_persisted_roots(&app, &allowed);
-        // Also remove from last_opened_roots in AppConfig if present
-        if let Some(config_state) = app.try_state::<crate::commands::config::AppConfigState>() {
-            let _ = config_state.update(&app, |cfg| {
-                cfg.last_opened_roots.retain(|r| {
-                    if let (Ok(cr), Ok(cp)) =
-                        (dunce::canonicalize(Path::new(r)), dunce::canonicalize(&pb))
-                    {
-                        cr != cp
-                    } else {
-                        r != trimmed
-                    }
-                });
-            });
-        }
-    }
-    Ok(removed)
-}
-
-#[tauri::command(async)]
-pub fn get_authorized_roots(app: AppHandle) -> Result<Vec<String>, FsError> {
-    let allowed = app.state::<AllowedRoots>();
-    let roots = allowed.get_roots();
-    Ok(roots
-        .into_iter()
-        .map(|p| p.to_string_lossy().to_string())
-        .collect())
-}
-
 #[tauri::command]
 pub fn get_image_dimensions(
     app: AppHandle,

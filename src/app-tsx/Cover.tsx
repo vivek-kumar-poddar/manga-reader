@@ -34,6 +34,13 @@ type CoverVisibleCallback = () => void;
 const coverListeners = new Map<Element, CoverVisibleCallback>();
 let sharedCoverObserver: IntersectionObserver | null = null;
 
+function disconnectEmptyObserver(): void {
+  if (sharedCoverObserver && coverListeners.size === 0) {
+    sharedCoverObserver.disconnect();
+    sharedCoverObserver = null;
+  }
+}
+
 function getSharedCoverObserver(): IntersectionObserver | null {
   if (typeof IntersectionObserver === 'undefined') return null;
   if (!sharedCoverObserver) {
@@ -49,6 +56,7 @@ function getSharedCoverObserver(): IntersectionObserver | null {
             }
           }
         }
+        disconnectEmptyObserver();
       },
       { rootMargin: '100px 0px' },
     );
@@ -70,6 +78,7 @@ export function observeCoverVisibility(
   return () => {
     coverListeners.delete(el);
     observer.unobserve(el);
+    disconnectEmptyObserver();
   };
 }
 
@@ -83,13 +92,18 @@ export const Cover = memo(function Cover({
   const cacheKey = `${m.id}:${m.updatedAt ?? 0}:${size}`;
   const [url, setUrl] = useState<string>(() => coverUrlPool.get(cacheKey) || '');
   const host = useRef<HTMLDivElement>(null);
+  const liveRef = useRef(true);
 
   useEffect(() => {
     let live = true;
+    liveRef.current = true;
     const cached = coverUrlPool.get(cacheKey);
     if (cached) {
       setUrl(cached);
-      return;
+      return () => {
+        live = false;
+        liveRef.current = false;
+      };
     }
 
     if (!host.current) return;
@@ -123,6 +137,7 @@ export const Cover = memo(function Cover({
             if (!live || !blob) return;
             let objectUrl = coverUrlPool.get(cacheKey);
             if (!objectUrl) {
+              clearCoverUrlPool(m.id);
               if (coverUrlPool.size >= MAX_COVER_URLS) {
                 const oldestKey = coverUrlPool.keys().next().value;
                 if (oldestKey) clearCoverUrlPool(oldestKey);
@@ -138,6 +153,7 @@ export const Cover = memo(function Cover({
 
     return () => {
       live = false;
+      liveRef.current = false;
       unobserve();
     };
   }, [cacheKey, m.id, m.updatedAt]);
@@ -152,12 +168,14 @@ export const Cover = memo(function Cover({
             if (url.includes('/cover/')) {
               void getCover(m.id)
                 .then((blob) => {
+                  if (!liveRef.current) return;
                   if (!blob) {
                     setUrl('');
                     return;
                   }
                   let objectUrl = coverUrlPool.get(cacheKey);
                   if (!objectUrl) {
+                    clearCoverUrlPool(m.id);
                     if (coverUrlPool.size >= MAX_COVER_URLS) {
                       const oldestKey = coverUrlPool.keys().next().value;
                       if (oldestKey) clearCoverUrlPool(oldestKey);
@@ -167,7 +185,9 @@ export const Cover = memo(function Cover({
                   }
                   setUrl(objectUrl);
                 })
-                .catch(() => setUrl(''));
+                .catch(() => {
+                  if (liveRef.current) setUrl('');
+                });
             } else {
               setUrl('');
             }

@@ -53,10 +53,6 @@ pub fn is_explicit_cache_artifact(app: &AppHandle, path: &Path) -> bool {
     false
 }
 
-pub fn is_in_thumbnail_cache(app: &AppHandle, path: &Path) -> bool {
-    is_explicit_cache_artifact(app, path)
-}
-
 pub fn try_find_and_generate_cover(
     app: &AppHandle,
     base_dir: &Path,

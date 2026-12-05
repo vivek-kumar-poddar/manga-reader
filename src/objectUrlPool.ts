@@ -131,7 +131,7 @@ export class ObjectUrlPool {
   }
 }
 
-export function getAdaptivePoolSize(): number {
+function getAdaptivePoolSize(): number {
   if (typeof navigator === 'undefined') return 32;
   const nav = navigator as Navigator & { deviceMemory?: number; hardwareConcurrency?: number };
   const mem = nav.deviceMemory ?? 4;

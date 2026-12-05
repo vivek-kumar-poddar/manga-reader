@@ -78,12 +78,6 @@ function getHardwareConcurrencyLimit(): number {
   return cachedHardwareConcurrencyLimit;
 }
 
-export function resetConcurrencyCacheForTesting(): void {
-  mobileQuery = null;
-  cachedIsMobile = null;
-  cachedHardwareConcurrencyLimit = null;
-}
-
 export class ImageQueue {
   private queue: QueuedItem[] = [];
   private waiting = new Map<string, QueuedItem>();

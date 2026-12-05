@@ -34,7 +34,6 @@ interface PageImageProps {
   activePage?: number;
   lowQuality: boolean;
   report: (message: string) => void;
-  retryPreparation: () => void;
   onDimensionsResolved?: (pageIndex: number, width: number, height: number) => void;
 }
 
@@ -45,7 +44,6 @@ function PageImage({
   activePage,
   lowQuality,
   report,
-  retryPreparation,
   onDimensionsResolved,
 }: PageImageProps) {
   const host = useRef<HTMLDivElement>(null);

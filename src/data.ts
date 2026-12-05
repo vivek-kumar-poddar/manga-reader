@@ -23,7 +23,6 @@ export {
 } from './tauriBridge';
 
 export {
-  db,
   summary,
   listLibrary,
   invalidateSummaryCache,
@@ -44,7 +43,6 @@ export {
   deleteManga,
   onMangaDelete,
   clearLibrary,
-  migrateV1ToV2,
   exportBackup,
   restoreBackup,
   resetProgress,
@@ -56,7 +54,6 @@ export {
   getRepo,
   type LibraryRepo,
   TauriSqliteLibraryRepo,
-  IndexedDBLibraryRepo,
   errorMessage,
   fileFor,
   dirHandleCache,
@@ -68,7 +65,6 @@ export {
   sessionFiles,
   type AccessCacheEntry,
   type SaveProgressResult,
-  type MangaDB,
   type SourceFile,
 } from './desktop/storage';
 

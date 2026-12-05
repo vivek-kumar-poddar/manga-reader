@@ -90,56 +90,6 @@ pub fn save_persisted_config(app: &AppHandle, config: &AppConfig) -> Result<(), 
 }
 
 #[tauri::command(async)]
-pub fn get_app_config(app: AppHandle) -> Result<AppConfig, String> {
-    let state = app.state::<AppConfigState>();
-    Ok(state.get())
-}
-
-#[tauri::command(async)]
-pub fn save_app_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
-    let state = app.state::<AppConfigState>();
-    state.update(&app, |cfg| {
-        cfg.window_preferences = config.window_preferences;
-        for (k, v) in config.custom_preferences {
-            cfg.custom_preferences.insert(k, v);
-        }
-        // Do not overwrite last_opened_roots to prevent race conditions with record_opened_root
-    })
-}
-
-#[tauri::command(async)]
-pub fn set_window_preferences(
-    app: AppHandle,
-    preferences: WindowPreferences,
-) -> Result<(), String> {
-    let state = app.state::<AppConfigState>();
-    state.update(&app, |cfg| {
-        cfg.window_preferences = preferences;
-    })
-}
-
-#[tauri::command(async)]
-pub fn set_app_preference(
-    app: AppHandle,
-    key: String,
-    value: serde_json::Value,
-) -> Result<(), String> {
-    let state = app.state::<AppConfigState>();
-    state.update(&app, |cfg| {
-        cfg.custom_preferences.insert(key, value);
-    })
-}
-
-#[tauri::command(async)]
-pub fn get_app_preference(
-    app: AppHandle,
-    key: String,
-) -> Result<Option<serde_json::Value>, String> {
-    let state = app.state::<AppConfigState>();
-    Ok(state.get().custom_preferences.get(&key).cloned())
-}
-
-#[tauri::command(async)]
 pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<String>, String> {
     let trimmed = root_path.trim().to_string();
     if trimmed.is_empty() {
@@ -171,12 +121,6 @@ pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<Strin
         }
         cfg.last_opened_roots.clone()
     })
-}
-
-#[tauri::command(async)]
-pub fn get_last_opened_roots(app: AppHandle) -> Result<Vec<String>, String> {
-    let state = app.state::<AppConfigState>();
-    Ok(state.get().last_opened_roots)
 }
 
 #[cfg(test)]

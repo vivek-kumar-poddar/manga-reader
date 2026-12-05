@@ -180,11 +180,6 @@ pub fn get_window_range_internal(
 }
 
 #[tauri::command]
-pub fn calculate_page_dimensions(page: PageInput, options: GeometryOptions) -> PageDimensions {
-    calculate_page_dimensions_internal(&page, &options)
-}
-
-#[tauri::command]
 pub fn compute_offsets(
     pages: Vec<PageInput>,
     options: GeometryOptions,

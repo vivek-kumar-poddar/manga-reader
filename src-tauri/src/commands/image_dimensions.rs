@@ -45,11 +45,6 @@ impl DimensionCache {
         self.order.push_back(key.clone());
         self.map.insert(key, val);
     }
-
-    fn clear(&mut self) {
-        self.map.clear();
-        self.order.clear();
-    }
 }
 
 static DIMENSION_CACHE: LazyLock<Mutex<DimensionCache>> =
@@ -306,14 +301,6 @@ pub async fn get_header_dimensions(
     }
 
     Ok(parsed)
-}
-
-#[tauri::command]
-pub fn clear_dimension_cache() -> Result<(), String> {
-    if let Ok(mut cache) = DIMENSION_CACHE.lock() {
-        cache.clear();
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -65,7 +65,7 @@ function cardToMark(card: BookmarkCardDto): Mark {
 }
 type BookmarkTab = 'all' | 'manga' | 'individual';
 type BookmarkSort = 'newest' | 'oldest' | 'title-asc' | 'title-desc' | 'chapter';
-export const bookmarkCollator = new Intl.Collator(undefined, {
+const bookmarkCollator = new Intl.Collator(undefined, {
   numeric: true,
   sensitivity: 'base',
 });

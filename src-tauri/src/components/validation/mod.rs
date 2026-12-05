@@ -1,5 +1,4 @@
 pub mod backup;
-pub mod commands;
 pub mod path;
 pub mod settings;
 pub mod types;
@@ -9,7 +8,6 @@ pub mod validators;
 mod tests;
 
 pub use backup::*;
-pub use commands::*;
 pub use path::*;
 pub use settings::*;
 pub use types::*;

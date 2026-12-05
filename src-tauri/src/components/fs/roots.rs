@@ -130,10 +130,6 @@ impl AllowedRoots {
         }
         all
     }
-
-    pub fn get_active_roots(&self) -> HashSet<PathBuf> {
-        self.active.read().unwrap().clone()
-    }
 }
 
 pub fn load_persisted_roots(app: &AppHandle) -> (HashSet<PathBuf>, HashSet<PathBuf>) {

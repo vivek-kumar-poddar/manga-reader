@@ -53,7 +53,7 @@ export function Modal({
   );
 }
 
-export function Tabs({
+function Tabs({
   names,
   value,
   onChange,

@@ -150,12 +150,6 @@ export async function prepareChapter(
   }
 }
 
-export async function previewChapters(
-  paths: string[],
-): Promise<Array<{ name: string; pageCount: number }>> {
-  return await invokeCommand('preview_chapters', { paths });
-}
-
 export async function scheduleBackground(
   mangaId: string,
   priorityChapter?: number,

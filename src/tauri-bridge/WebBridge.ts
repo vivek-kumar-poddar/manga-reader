@@ -13,8 +13,6 @@ import type {
   FolderEntry,
   LibraryDiscovery,
   CachedImageResult,
-  AppConfig,
-  WindowPreferences,
   BookmarkCardsQuery,
   BookmarkCardsResult,
   IndexTitleDto,
@@ -63,14 +61,6 @@ export class WebDesktopBridge implements DesktopAPI {
     return true;
   }
 
-  async revokeRoot(): Promise<boolean> {
-    return false;
-  }
-
-  async getAuthorizedRoots(): Promise<string[]> {
-    return [];
-  }
-
   async cancelScan(): Promise<boolean> {
     return false;
   }
@@ -98,8 +88,6 @@ export class WebDesktopBridge implements DesktopAPI {
   async downscaleImageBytes(): Promise<Blob | null> {
     return null;
   }
-
-  async clearDimensionCache(): Promise<void> { }
 
   setProgressBar(): void { }
 
@@ -131,31 +119,7 @@ export class WebDesktopBridge implements DesktopAPI {
     return null;
   }
 
-  async getAppConfig(): Promise<AppConfig | null> {
-    return null;
-  }
-
-  async saveAppConfig(): Promise<boolean> {
-    return false;
-  }
-
-  async setWindowPreferences(): Promise<boolean> {
-    return false;
-  }
-
-  async setAppPreference(): Promise<boolean> {
-    return false;
-  }
-
-  async getAppPreference(): Promise<unknown> {
-    return null;
-  }
-
   async recordOpenedRoot(): Promise<string[]> {
-    return [];
-  }
-
-  async getLastOpenedRoots(): Promise<string[]> {
     return [];
   }
 
@@ -273,14 +237,6 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async getDiagnostics(): Promise<DiagnosticRecordPayload[]> {
     return [];
-  }
-
-  async clearDiagnostics(): Promise<void> { }
-
-  async sanitizeDiagnosticIdentifier(raw?: string): Promise<string | undefined> {
-    if (!raw) return undefined;
-    const parts = raw.replace(/\\/g, '/').split('/').filter(Boolean);
-    return parts.length ? parts.slice(-2).join('/') : undefined;
   }
 
   async computeOffsets(

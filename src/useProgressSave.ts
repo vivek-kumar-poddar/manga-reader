@@ -7,7 +7,7 @@ import {
 } from 'react';
 import type { Manga, Position, Settings } from './model';
 import type { PageOffset } from './model';
-import type { PageStore } from './Reader';
+import type { PageStore } from './reader-tsx/pageStore';
 import { saveProgress, errorMessage, type SaveProgressResult } from './data';
 
 export interface UseProgressSaveOptions {

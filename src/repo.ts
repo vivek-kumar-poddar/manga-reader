@@ -387,7 +387,7 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
   }
 }
 
-export type LegacyReadResult =
+type LegacyReadResult =
   | { status: 'unavailable' }
   | { status: 'empty' }
   | { status: 'failed'; error: Error }

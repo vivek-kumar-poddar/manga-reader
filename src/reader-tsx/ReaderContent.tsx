@@ -12,7 +12,6 @@ export interface ReaderContentProps {
   activeContinuousPage: number;
   windowRange: WindowRange;
   onSetFailure: (msg: string) => void;
-  onRetryPreparation: () => void;
   onDimensionsResolved: (pageIndex: number, width: number, height: number) => void;
 }
 
@@ -26,7 +25,6 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
     activeContinuousPage,
     windowRange,
     onSetFailure,
-    onRetryPreparation,
     onDimensionsResolved,
   },
   ref,
@@ -62,7 +60,6 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
                 activePage={activeContinuousPage}
                 lowQuality={s.lowQuality}
                 report={onSetFailure}
-                retryPreparation={onRetryPreparation}
                 onDimensionsResolved={onDimensionsResolved}
               />
             );
@@ -85,7 +82,6 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
             activePage={singlePage}
             lowQuality={s.lowQuality}
             report={onSetFailure}
-            retryPreparation={onRetryPreparation}
             onDimensionsResolved={onDimensionsResolved}
           />
         ))
