@@ -31,6 +31,8 @@ export interface LibraryRepo {
   deleteManga(id: string): Promise<void>;
   clearLibrary(): Promise<void>;
   resetProgress(): Promise<void>;
+  toggleMangaBookmark(mangaId: string): Promise<boolean>;
+  markAllChapters(mangaId: string, read: boolean): Promise<void>;
   getStoredSettings(): Promise<Settings | undefined>;
   saveStoredSettings(settings: Settings): Promise<Settings>;
   exportBackup?(): Promise<string>;
@@ -320,6 +322,27 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
     await desktopAPI.sqliteResetProgress();
     this.invalidateCaches();
     broadcastSync({ type: 'progress' });
+  }
+
+  async toggleMangaBookmark(mangaId: string): Promise<boolean> {
+    if (!desktopAPI.sqliteToggleMangaBookmark) {
+      throw new Error('desktopAPI.sqliteToggleMangaBookmark is required on desktop');
+    }
+    const bookmarked = await desktopAPI.sqliteToggleMangaBookmark(mangaId);
+    this.cachedAllBookmarkedIds = null;
+    this.cachedMangaBookmarkedIds = null;
+    this.bookmarkGeneration++;
+    broadcastSync({ type: 'progress', id: mangaId });
+    return bookmarked;
+  }
+
+  async markAllChapters(mangaId: string, read: boolean): Promise<void> {
+    if (!desktopAPI.sqliteMarkAllChapters) {
+      throw new Error('desktopAPI.sqliteMarkAllChapters is required on desktop');
+    }
+    await desktopAPI.sqliteMarkAllChapters(mangaId, read);
+    this.invalidateCaches();
+    broadcastSync({ type: 'library', id: mangaId });
   }
 
   async getStoredSettings(): Promise<Settings | undefined> {

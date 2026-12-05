@@ -4,8 +4,9 @@ use super::models::{
     BookmarkCardsQuery, ChapterRecord, LegacyBackupPayload, MangaRecord, PageRecord, PositionRecord,
 };
 use super::queries::{
-    add_bookmark, get_bookmarked_ids, get_manga, get_settings, list_library, query_bookmark_cards,
-    remove_bookmark, save_manga, save_progress, save_settings,
+    add_bookmark, get_bookmarked_ids, get_manga, get_settings, list_library, mark_all_chapters,
+    query_bookmark_cards, remove_bookmark, save_manga, save_progress, save_settings,
+    toggle_manga_bookmark,
 };
 use super::schema::{import_legacy_library_tx, init_db, is_migrated, run_migrations, set_migrated};
 use super::state::DbState;
@@ -816,4 +817,95 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
     assert_eq!(ind_page2.total, 2);
     assert_eq!(ind_page2.cards.len(), 1);
     assert_eq!(ind_page2.cards[0].manga_id, "manga-bm-1");
+}
+
+#[test]
+fn test_toggle_manga_bookmark_and_mark_all_chapters() {
+    let mut conn = create_test_conn();
+    let manga = MangaRecord {
+        id: "manga-bulk-1".into(),
+        slug: Some("manga-bulk-1".into()),
+        title: "Bulk Test".into(),
+        local_path: Some("C:/Manga/Bulk".into()),
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 200.0,
+        revision: Some(1),
+        sort: Some("natural".into()),
+        chapters: vec![
+            ChapterRecord {
+                id: Some("ch1".into()),
+                name: "Chapter 1".into(),
+                pages: vec![PageRecord {
+                    dimensions_pending: None,
+                    name: "01.jpg".into(),
+                    path: "Chapter 1/01.jpg".into(),
+                    width: 800,
+                    height: 1200,
+                    size: Some(100),
+                    modified: Some(10.0),
+                }],
+                read: false,
+                position: Some(PositionRecord {
+                    page: 0,
+                    path: Some("Chapter 1/01.jpg".into()),
+                    fraction: 0.4,
+                    manga_bookmark: None,
+                    timestamp: None,
+                }),
+                bookmarks: Some(vec![PositionRecord {
+                    page: 0,
+                    path: Some("Chapter 1/01.jpg".into()),
+                    fraction: 0.4,
+                    manga_bookmark: Some(false),
+                    timestamp: Some(150.0),
+                }]),
+            },
+            ChapterRecord {
+                id: Some("ch2".into()),
+                name: "Chapter 2".into(),
+                pages: vec![PageRecord {
+                    dimensions_pending: None,
+                    name: "01.jpg".into(),
+                    path: "Chapter 2/01.jpg".into(),
+                    width: 800,
+                    height: 1200,
+                    size: Some(100),
+                    modified: Some(10.0),
+                }],
+                read: false,
+                position: None,
+                bookmarks: None,
+            },
+        ],
+    };
+    save_manga(&mut conn, &manga).unwrap();
+
+    // Toggle on -> creates manga bookmark on chapter 1 without touching page bookmark
+    assert!(toggle_manga_bookmark(&mut conn, "manga-bulk-1").unwrap());
+    let bm_ids = get_bookmarked_ids(&conn).unwrap();
+    assert!(bm_ids.manga_bookmarked_ids.contains(&"manga-bulk-1".to_string()));
+    assert!(bm_ids.all_bookmarked_ids.contains(&"manga-bulk-1".to_string()));
+
+    // Toggle off -> removes only manga_bookmark = 1, leaving page bookmark intact
+    assert!(!toggle_manga_bookmark(&mut conn, "manga-bulk-1").unwrap());
+    let bm_ids_after = get_bookmarked_ids(&conn).unwrap();
+    assert!(!bm_ids_after.manga_bookmarked_ids.contains(&"manga-bulk-1".to_string()));
+    assert!(bm_ids_after.all_bookmarked_ids.contains(&"manga-bulk-1".to_string()));
+
+    // Missing manga returns false cleanly
+    assert!(!toggle_manga_bookmark(&mut conn, "nonexistent").unwrap());
+
+    // Mark all chapters read -> inserts/updates progress for all chapters, preserves ch1 position, bumps revision
+    mark_all_chapters(&mut conn, "manga-bulk-1", true).unwrap();
+    let after_read = get_manga(&conn, "manga-bulk-1").unwrap().unwrap();
+    assert!(after_read.chapters.iter().all(|c| c.read));
+    assert_eq!(after_read.chapters[0].position.as_ref().unwrap().fraction, 0.4);
+    assert_eq!(after_read.revision, Some(2));
+
+    // Mark all chapters unread -> clears read and position across all chapters, bumps revision
+    mark_all_chapters(&mut conn, "manga-bulk-1", false).unwrap();
+    let after_unread = get_manga(&conn, "manga-bulk-1").unwrap().unwrap();
+    assert!(after_unread.chapters.iter().all(|c| !c.read && c.position.is_none()));
+    assert_eq!(after_unread.revision, Some(3));
 }

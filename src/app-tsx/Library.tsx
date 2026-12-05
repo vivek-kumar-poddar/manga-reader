@@ -19,16 +19,14 @@ import { desktopAPI } from '../tauriBridge';
 import {
   getManga,
   deleteManga,
-  saveManga,
   getMangaBookmarkedIds,
-  addBookmark,
-  removeBookmark,
+  toggleMangaBookmark as toggleMangaBookmarkRepo,
+  markAllChapters,
   access,
   syncChannel,
   errorMessage,
   type Summary,
   type Settings,
-  type Position,
   type ScanState,
 } from '../data';
 import { useApp } from './AppContext';
@@ -140,42 +138,18 @@ export function Library({
   async function toggleMangaBookmark(m: Summary, e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    const isBookmarked = bookmarkedIds.has(m.id);
+    const wasBookmarked = bookmarkedIds.has(m.id);
     try {
-      const manga = await getManga(m.id);
-      if (!manga) return;
-      if (isBookmarked) {
-        for (const ch of manga.chapters) {
-          for (const b of ch.bookmarks || []) {
-            if (b.mangaBookmark) {
-              await removeBookmark(m.id, ch.name, b);
-            }
-          }
-        }
-        setBookmarkedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(m.id);
-          return next;
-        });
-        await refresh();
-        notify('Bookmark removed.');
-      } else {
-        const ch = manga.chapters[0];
-        if (ch) {
-          const pagePath = ch.pages[0]?.path;
-          const pos: Position = {
-            page: 0,
-            fraction: 0,
-            path: pagePath,
-            mangaBookmark: true,
-            timestamp: Date.now(),
-          };
-          await addBookmark(m.id, ch.name, pos);
-          setBookmarkedIds((prev) => new Set(prev).add(m.id));
-          await refresh();
-          notify(`Bookmarked ${m.title}.`);
-        }
-      }
+      const isBookmarked = await toggleMangaBookmarkRepo(m.id);
+      if (isBookmarked === wasBookmarked) return;
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (isBookmarked) next.add(m.id);
+        else next.delete(m.id);
+        return next;
+      });
+      await refresh();
+      notify(isBookmarked ? `Bookmarked ${m.title}.` : 'Bookmark removed.');
     } catch (err) {
       notify(errorMessage(err));
     }
@@ -204,16 +178,7 @@ export function Library({
   }, [library]);
 
   async function mark(id: string, read: boolean) {
-    const m = await getManga(id);
-    if (!m) return;
-    await saveManga({
-      ...m,
-      chapters: m.chapters.map((c) => ({
-        ...c,
-        read,
-        ...(read ? {} : { position: undefined }),
-      })),
-    });
+    await markAllChapters(id, read);
     await refresh();
   }
 

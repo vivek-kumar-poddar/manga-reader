@@ -75,6 +75,8 @@ pub fn run() {
             db::sqlite_delete_manga,
             db::sqlite_clear_library,
             db::sqlite_reset_progress,
+            db::sqlite_toggle_manga_bookmark,
+            db::sqlite_mark_all_chapters,
             db::sqlite_get_settings,
             db::sqlite_save_settings,
             db::validate_library_backup,

@@ -314,6 +314,8 @@ export interface TauriCommands {
   sqlite_delete_manga: { args: { id: string }; return: void };
   sqlite_clear_library: { args: Record<string, never>; return: void };
   sqlite_reset_progress: { args: Record<string, never>; return: void };
+  sqlite_toggle_manga_bookmark: { args: { mangaId: string }; return: boolean };
+  sqlite_mark_all_chapters: { args: { mangaId: string; read: boolean }; return: void };
   sqlite_get_settings: { args: Record<string, never>; return: Settings | null };
   sqlite_save_settings: { args: { settings: Settings }; return: void };
   validate_library_backup: { args: { backupJson: string }; return: unknown };
@@ -470,6 +472,8 @@ export interface DesktopAPI {
   sqliteDeleteManga?(id: string): Promise<void>;
   sqliteClearLibrary?(): Promise<void>;
   sqliteResetProgress?(): Promise<void>;
+  sqliteToggleMangaBookmark?(mangaId: string): Promise<boolean>;
+  sqliteMarkAllChapters?(mangaId: string, read: boolean): Promise<void>;
   sqliteGetSettings?(): Promise<Settings | undefined>;
   sqliteSaveSettings?(settings: Settings): Promise<Settings>;
   exportBackup?(): Promise<string>;

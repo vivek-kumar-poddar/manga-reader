@@ -170,6 +170,12 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async sqliteResetProgress(): Promise<void> { }
 
+  async sqliteToggleMangaBookmark(): Promise<boolean> {
+    return false;
+  }
+
+  async sqliteMarkAllChapters(): Promise<void> { }
+
   async sqliteGetSettings(): Promise<Settings | undefined> {
     return undefined;
   }

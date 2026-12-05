@@ -34,6 +34,8 @@ fn main() {
             "sqlite_delete_manga",
             "sqlite_clear_library",
             "sqlite_reset_progress",
+            "sqlite_toggle_manga_bookmark",
+            "sqlite_mark_all_chapters",
             "sqlite_get_settings",
             "sqlite_save_settings",
             "validate_library_backup",

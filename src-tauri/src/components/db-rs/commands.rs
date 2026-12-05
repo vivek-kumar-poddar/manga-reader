@@ -6,8 +6,8 @@ use super::models::{
 };
 use super::queries::{
     add_bookmark, clear_library, delete_manga, get_bookmarked_ids, get_manga, get_settings,
-    list_library, query_bookmark_cards, remove_bookmark, reset_progress, save_manga, save_progress,
-    save_settings,
+    list_library, mark_all_chapters, query_bookmark_cards, remove_bookmark, reset_progress,
+    save_manga, save_progress, save_settings, toggle_manga_bookmark,
 };
 use super::schema::{import_legacy_library_tx, is_migrated};
 use super::state::DbState;
@@ -129,6 +129,27 @@ pub async fn sqlite_clear_library(state: State<'_, DbState>) -> DbResult<()> {
 #[tauri::command]
 pub async fn sqlite_reset_progress(state: State<'_, DbState>) -> DbResult<()> {
     state.write(reset_progress).await
+}
+
+#[tauri::command]
+pub async fn sqlite_toggle_manga_bookmark(
+    state: State<'_, DbState>,
+    manga_id: String,
+) -> DbResult<bool> {
+    state
+        .write(move |conn| toggle_manga_bookmark(conn, &manga_id))
+        .await
+}
+
+#[tauri::command]
+pub async fn sqlite_mark_all_chapters(
+    state: State<'_, DbState>,
+    manga_id: String,
+    read: bool,
+) -> DbResult<()> {
+    state
+        .write(move |conn| mark_all_chapters(conn, &manga_id, read))
+        .await
 }
 
 #[tauri::command]

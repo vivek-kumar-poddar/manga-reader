@@ -134,6 +134,14 @@ export async function sqliteResetProgress(): Promise<void> {
   await invokeCommand('sqlite_reset_progress');
 }
 
+export async function sqliteToggleMangaBookmark(mangaId: string): Promise<boolean> {
+  return await invokeCommand('sqlite_toggle_manga_bookmark', { mangaId });
+}
+
+export async function sqliteMarkAllChapters(mangaId: string, read: boolean): Promise<void> {
+  await invokeCommand('sqlite_mark_all_chapters', { mangaId, read });
+}
+
 export async function sqliteGetSettings(): Promise<Settings | undefined> {
   try {
     const record = await invokeCommand('sqlite_get_settings');

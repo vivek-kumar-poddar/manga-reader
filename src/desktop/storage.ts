@@ -105,6 +105,8 @@ export const repo: LibraryRepo = {
   deleteManga: (id: string) => activeRepo.deleteManga(id),
   clearLibrary: () => activeRepo.clearLibrary(),
   resetProgress: () => activeRepo.resetProgress(),
+  toggleMangaBookmark: (mangaId: string) => activeRepo.toggleMangaBookmark(mangaId),
+  markAllChapters: (mangaId: string, read: boolean) => activeRepo.markAllChapters(mangaId, read),
   getStoredSettings: () => activeRepo.getStoredSettings(),
   saveStoredSettings: (settings: Settings) => activeRepo.saveStoredSettings(settings),
   exportBackup: () => (activeRepo.exportBackup ? activeRepo.exportBackup() : Promise.resolve('')),
@@ -141,6 +143,10 @@ export const removeBookmark = async (
 export const deleteManga = async (id: string): Promise<void> => repo.deleteManga(id);
 export const clearLibrary = async (): Promise<void> => repo.clearLibrary();
 export const resetProgress = async (): Promise<void> => repo.resetProgress();
+export const toggleMangaBookmark = async (mangaId: string): Promise<boolean> =>
+  repo.toggleMangaBookmark(mangaId);
+export const markAllChapters = async (mangaId: string, read: boolean): Promise<void> =>
+  repo.markAllChapters(mangaId, read);
 export const getStoredSettings = async (): Promise<Settings | undefined> =>
   repo.getStoredSettings();
 export const saveStoredSettings = async (settings: Settings): Promise<Settings> =>

@@ -653,6 +653,103 @@ pub fn reset_progress(conn: &mut Connection) -> DbResult<()> {
     Ok(())
 }
 
+pub fn toggle_manga_bookmark(conn: &mut Connection, manga_id: &str) -> DbResult<bool> {
+    let tx = conn.transaction()?;
+
+    let has_manga_bookmark: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE manga_id = ?1 AND manga_bookmark = 1)",
+            params![manga_id],
+            |row| row.get(0),
+        )?;
+
+    if has_manga_bookmark {
+        tx.execute(
+            "DELETE FROM bookmarks WHERE manga_id = ?1 AND manga_bookmark = 1",
+            params![manga_id],
+        )?;
+        tx.commit()?;
+        return Ok(false);
+    }
+
+    let first_chapter: Option<(String, String)> = tx
+        .query_row(
+            "SELECT chapter_id, name FROM chapters WHERE manga_id = ?1 ORDER BY chapter_idx ASC LIMIT 1",
+            params![manga_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+
+    let (ch_id, ch_name) = match first_chapter {
+        Some(ch) => ch,
+        None => {
+            tx.commit()?;
+            return Ok(false);
+        }
+    };
+
+    let first_page_path: Option<String> = tx
+        .query_row(
+            "SELECT path FROM pages WHERE manga_id = ?1 AND chapter_id = ?2 ORDER BY idx ASC LIMIT 1",
+            params![manga_id, ch_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as f64;
+
+    tx.execute(
+        r#"
+        INSERT INTO bookmarks (manga_id, chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp)
+        VALUES (?1, ?2, ?3, 0, ?4, 0.0, 1, ?5)
+        "#,
+        params![manga_id, ch_id, ch_name, first_page_path, now],
+    )?;
+
+    tx.commit()?;
+    Ok(true)
+}
+
+pub fn mark_all_chapters(conn: &mut Connection, manga_id: &str, read: bool) -> DbResult<()> {
+    let tx = conn.transaction()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as f64;
+
+    if read {
+        tx.execute(
+            r#"
+            INSERT INTO progress (manga_id, chapter_id, chapter_name, read, updated_at)
+            SELECT manga_id, chapter_id, name, 1, ?2
+            FROM chapters
+            WHERE manga_id = ?1
+            ON CONFLICT(manga_id, chapter_id) DO UPDATE SET
+                chapter_name = excluded.chapter_name,
+                read = 1,
+                updated_at = excluded.updated_at
+            "#,
+            params![manga_id, now],
+        )?;
+    } else {
+        tx.execute(
+            "UPDATE progress SET read = 0, page = NULL, path = NULL, fraction = NULL, updated_at = ?2 WHERE manga_id = ?1",
+            params![manga_id, now],
+        )?;
+    }
+
+    tx.execute(
+        "UPDATE manga SET updated_at = ?2, revision = revision + 1 WHERE id = ?1",
+        params![manga_id, now],
+    )?;
+
+    tx.commit()?;
+    Ok(())
+}
+
 pub fn get_settings(conn: &Connection, key: &str) -> DbResult<Option<serde_json::Value>> {
     let val: Option<String> = conn
         .query_row(

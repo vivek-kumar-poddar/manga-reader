@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sqlite-mark-all-chapters"
+description = "Enables the sqlite_mark_all_chapters command without any pre-configured scope."
+commands.allow = ["sqlite_mark_all_chapters"]
+
+[[permission]]
+identifier = "deny-sqlite-mark-all-chapters"
+description = "Denies the sqlite_mark_all_chapters command without any pre-configured scope."
+commands.deny = ["sqlite_mark_all_chapters"]

@@ -891,6 +891,42 @@ export class IndexedDBLibraryRepo implements LibraryRepo {
   resetProgress(): Promise<void> {
     return resetProgressIdb();
   }
+  async toggleMangaBookmark(mangaId: string): Promise<boolean> {
+    const manga = await getMangaIdb(mangaId);
+    if (!manga || !manga.chapters.length) return false;
+    const hasMangaBm = manga.chapters.some((c) => c.bookmarks?.some((b) => b.mangaBookmark));
+    if (hasMangaBm) {
+      for (const ch of manga.chapters) {
+        for (const b of ch.bookmarks || []) {
+          if (b.mangaBookmark) {
+            await removeBookmarkIdb(mangaId, ch.name, b);
+          }
+        }
+      }
+      return false;
+    }
+    const ch = manga.chapters[0];
+    await addBookmarkIdb(mangaId, ch.name, {
+      page: 0,
+      fraction: 0,
+      path: ch.pages[0]?.path,
+      mangaBookmark: true,
+      timestamp: Date.now(),
+    });
+    return true;
+  }
+  async markAllChapters(mangaId: string, read: boolean): Promise<void> {
+    const m = await getMangaIdb(mangaId);
+    if (!m) return;
+    await saveMangaIdb({
+      ...m,
+      chapters: m.chapters.map((c) => ({
+        ...c,
+        read,
+        ...(read ? {} : { position: undefined }),
+      })),
+    });
+  }
   getStoredSettings(): Promise<Settings | undefined> {
     return getStoredSettingsIdb();
   }
@@ -944,6 +980,8 @@ export const repo: LibraryRepo = {
   deleteManga: (id) => getRepo().deleteManga(id),
   clearLibrary: () => getRepo().clearLibrary(),
   resetProgress: () => getRepo().resetProgress(),
+  toggleMangaBookmark: (mangaId) => getRepo().toggleMangaBookmark(mangaId),
+  markAllChapters: (mangaId, read) => getRepo().markAllChapters(mangaId, read),
   getStoredSettings: () => getRepo().getStoredSettings(),
   saveStoredSettings: (s) => getRepo().saveStoredSettings(s),
   exportBackup: () => (getRepo().exportBackup ? getRepo().exportBackup!() : Promise.resolve('')),
@@ -980,6 +1018,10 @@ export const removeBookmark = async (
 export const deleteManga = async (id: string): Promise<void> => repo.deleteManga(id);
 export const clearLibrary = async (): Promise<void> => repo.clearLibrary();
 export const resetProgress = async (): Promise<void> => repo.resetProgress();
+export const toggleMangaBookmark = async (mangaId: string): Promise<boolean> =>
+  repo.toggleMangaBookmark(mangaId);
+export const markAllChapters = async (mangaId: string, read: boolean): Promise<void> =>
+  repo.markAllChapters(mangaId, read);
 export const getStoredSettings = async (): Promise<Settings | undefined> =>
   repo.getStoredSettings();
 export const saveStoredSettings = async (settings: Settings): Promise<Settings> =>

@@ -54,6 +54,8 @@ export class TauriDesktopBridge implements DesktopAPI {
   sqliteDeleteManga = tauriDb.sqliteDeleteManga;
   sqliteClearLibrary = tauriDb.sqliteClearLibrary;
   sqliteResetProgress = tauriDb.sqliteResetProgress;
+  sqliteToggleMangaBookmark = tauriDb.sqliteToggleMangaBookmark;
+  sqliteMarkAllChapters = tauriDb.sqliteMarkAllChapters;
   sqliteGetSettings = tauriDb.sqliteGetSettings;
   sqliteSaveSettings = tauriDb.sqliteSaveSettings;
   exportBackup = tauriDb.exportBackup;

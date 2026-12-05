@@ -46,6 +46,8 @@ export {
   exportBackup,
   restoreBackup,
   resetProgress,
+  toggleMangaBookmark,
+  markAllChapters,
   getStoredSettings,
   saveStoredSettings,
   ensureLibraryMigrated,

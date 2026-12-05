@@ -46,6 +46,8 @@
     "allow-sqlite-delete-manga",
     "allow-sqlite-clear-library",
     "allow-sqlite-reset-progress",
+    "allow-sqlite-toggle-manga-bookmark",
+    "allow-sqlite-mark-all-chapters",
     "allow-sqlite-get-settings",
     "allow-sqlite-save-settings",
     "allow-validate-library-backup",
