@@ -844,11 +844,15 @@ export function ReaderView({ manga }: { manga: Manga }) {
 
   const [, setDimRevision] = useState(0);
   const dimSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDimUpdates = useRef<
+    Map<number, { pageIndex: number; width: number; height: number }>
+  >(new Map());
   useEffect(() => {
+    pendingDimUpdates.current.clear();
     return () => {
       if (dimSaveTimer.current) clearTimeout(dimSaveTimer.current);
     };
-  }, []);
+  }, [ci]);
 
   const onDimensionsResolved = useCallback(
     (pageIndex: number, width: number, height: number) => {
@@ -860,11 +864,20 @@ export function ReaderView({ manga }: { manga: Manga }) {
           height,
           dimensionsPending: false,
         };
+        pendingDimUpdates.current.set(pageIndex, { pageIndex, width, height });
         setDimRevision((v) => v + 1);
         actions.current.measure(false);
         if (dimSaveTimer.current) clearTimeout(dimSaveTimer.current);
         dimSaveTimer.current = setTimeout(() => {
-          void saveManga(metadata.current).catch(() => {});
+          const batch = Array.from(pendingDimUpdates.current.values());
+          pendingDimUpdates.current.clear();
+          if (desktopAPI.isDesktop && desktopAPI.sqliteUpdatePageDimensions && batch.length > 0) {
+            void desktopAPI
+              .sqliteUpdatePageDimensions(metadata.current.id, ci, batch)
+              .catch(() => {});
+          } else {
+            void saveManga(metadata.current).catch(() => {});
+          }
         }, 500);
       }
     },

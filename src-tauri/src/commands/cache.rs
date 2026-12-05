@@ -404,6 +404,50 @@ pub async fn save_file_dialog(
     }
 }
 
+#[tauri::command]
+pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
+    let db = app
+        .try_state::<crate::db::DbState>()
+        .ok_or_else(|| "Database state not initialized".to_string())?;
+    let json_str = db
+        .read(crate::db::export_backup_json)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let app_clone = app.clone();
+    let path_opt = tokio::task::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .set_file_name("manga-reader-backup.json")
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog task join error: {e}"))?;
+
+    if let Some(file_path) = path_opt {
+        let pb = file_path
+            .into_path()
+            .map_err(|e| format!("Invalid selected file path: {e}"))?;
+        let ext = pb
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        if ext != "json" {
+            return Err("Only .json backup exports are permitted".to_string());
+        }
+        let bytes = json_str.into_bytes();
+        tokio::task::spawn_blocking(move || crate::commands::fs::write_atomic(&pb, &bytes))
+            .await
+            .map_err(|e| format!("Write task join error: {e}"))?
+            .map_err(|e| format!("Failed to write backup file: {e}"))?;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

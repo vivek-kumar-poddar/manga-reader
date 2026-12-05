@@ -1,12 +1,13 @@
 use super::backup::{export_backup_json, restore_backup_tx};
 use super::error::DbError;
 use super::models::{
-    BookmarkCardsQuery, ChapterRecord, LegacyBackupPayload, MangaRecord, PageRecord, PositionRecord,
+    BookmarkCardsQuery, ChapterRecord, LegacyBackupPayload, MangaRecord, PageDimensionUpdate,
+    PageRecord, PositionRecord,
 };
 use super::queries::{
-    add_bookmark, get_bookmarked_ids, get_manga, get_settings, list_library, mark_all_chapters,
-    query_bookmark_cards, remove_bookmark, save_manga, save_progress, save_settings,
-    toggle_manga_bookmark,
+    add_bookmark, get_bookmarked_ids, get_manga, get_manga_details, get_settings, list_library,
+    mark_all_chapters, query_bookmark_cards, remove_bookmark, save_manga, save_manga_allocated,
+    save_progress, save_settings, toggle_manga_bookmark, update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, init_db, is_migrated, run_migrations, set_migrated};
 use super::state::DbState;
@@ -932,4 +933,205 @@ fn test_toggle_manga_bookmark_and_mark_all_chapters() {
             .all(|c| !c.read && c.position.is_none())
     );
     assert_eq!(after_unread.revision, Some(3));
+}
+
+#[test]
+fn test_get_manga_details_overview() {
+    let mut conn = create_test_conn();
+    let manga = MangaRecord {
+        id: "details-1".into(),
+        slug: Some("details-slug".into()),
+        title: "Details Title".into(),
+        local_path: Some("C:/Manga/Details".into()),
+        last_chapter: 1,
+        added_at: 100.0,
+        updated_at: 200.0,
+        revision: Some(2),
+        sort: Some("natural".into()),
+        chapters: vec![
+            ChapterRecord {
+                id: Some("ch-0".into()),
+                name: "Chapter 1".into(),
+                read: true,
+                position: None,
+                bookmarks: None,
+                pages: vec![
+                    PageRecord {
+                        name: "01.jpg".into(),
+                        path: "ch1/01.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(100),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                    PageRecord {
+                        name: "02.jpg".into(),
+                        path: "ch1/02.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(100),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                ],
+            },
+            ChapterRecord {
+                id: Some("ch-1".into()),
+                name: "Chapter 2".into(),
+                read: false,
+                position: Some(PositionRecord {
+                    page: 1,
+                    path: Some("ch2/02.jpg".into()),
+                    fraction: 0.5,
+                    manga_bookmark: None,
+                    timestamp: None,
+                }),
+                bookmarks: None,
+                pages: vec![
+                    PageRecord {
+                        name: "01.jpg".into(),
+                        path: "ch2/01.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(100),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                    PageRecord {
+                        name: "02.jpg".into(),
+                        path: "ch2/02.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(100),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                    PageRecord {
+                        name: "03.jpg".into(),
+                        path: "ch2/03.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(100),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                ],
+            },
+        ],
+    };
+    save_manga(&mut conn, &manga).unwrap();
+
+    let details = get_manga_details(&conn, "details-1").unwrap().unwrap();
+    assert_eq!(details.id, "details-1");
+    assert_eq!(details.slug.as_deref(), Some("details-slug"));
+    assert_eq!(details.total_pages, 5);
+    assert_eq!(details.chapters.len(), 2);
+    assert_eq!(details.chapters[0].index, 0);
+    assert_eq!(details.chapters[0].page_count, 2);
+    assert!(details.chapters[0].read);
+    assert_eq!(details.chapters[0].current_page, None);
+    assert_eq!(details.chapters[1].index, 1);
+    assert_eq!(details.chapters[1].page_count, 3);
+    assert!(!details.chapters[1].read);
+    assert_eq!(details.chapters[1].current_page, Some(1));
+
+    assert!(get_manga_details(&conn, "missing-id").unwrap().is_none());
+}
+
+#[test]
+fn test_save_manga_allocated_slug_and_revision() {
+    let mut conn = create_test_conn();
+    let m1 = MangaRecord {
+        id: "alloc-1".into(),
+        slug: None,
+        title: "Same Title".into(),
+        local_path: None,
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 100.0,
+        revision: None,
+        sort: None,
+        chapters: vec![],
+    };
+    let r1 = save_manga_allocated(&mut conn, &m1).unwrap();
+    assert_eq!(r1.slug, "same-title");
+    assert_eq!(r1.revision, 1);
+    assert!(r1.updated_at > 0.0);
+
+    // Second distinct title with identical name gets unique suffixed slug
+    let m2 = MangaRecord {
+        id: "alloc-2".into(),
+        slug: None,
+        title: "Same Title".into(),
+        local_path: None,
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 100.0,
+        revision: None,
+        sort: None,
+        chapters: vec![],
+    };
+    let r2 = save_manga_allocated(&mut conn, &m2).unwrap();
+    assert_eq!(r2.slug, "same-title-2");
+    assert_eq!(r2.revision, 1);
+
+    // Re-saving m1 keeps its slug and bumps revision
+    let r1_again = save_manga_allocated(&mut conn, &m1).unwrap();
+    assert_eq!(r1_again.slug, "same-title");
+    assert_eq!(r1_again.revision, 2);
+}
+
+#[test]
+fn test_update_page_dimensions() {
+    let mut conn = create_test_conn();
+    let manga = MangaRecord {
+        id: "dim-1".into(),
+        slug: Some("dim-1".into()),
+        title: "Dim Manga".into(),
+        local_path: None,
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 100.0,
+        revision: Some(1),
+        sort: None,
+        chapters: vec![ChapterRecord {
+            id: Some("ch-0".into()),
+            name: "Ch 1".into(),
+            read: false,
+            position: None,
+            bookmarks: None,
+            pages: vec![PageRecord {
+                name: "01.jpg".into(),
+                path: "ch1/01.jpg".into(),
+                width: 800,
+                height: 1200,
+                size: Some(10),
+                modified: Some(1.0),
+                dimensions_pending: Some(true),
+            }],
+        }],
+    };
+    save_manga(&mut conn, &manga).unwrap();
+
+    let count = update_page_dimensions(
+        &mut conn,
+        "dim-1",
+        0,
+        &[PageDimensionUpdate {
+            page_index: 0,
+            width: 1400,
+            height: 2100,
+        }],
+    )
+    .unwrap();
+    assert_eq!(count, 1);
+
+    let loaded = get_manga(&conn, "dim-1").unwrap().unwrap();
+    let page = &loaded.chapters[0].pages[0];
+    assert_eq!(page.width, 1400);
+    assert_eq!(page.height, 2100);
+    assert_eq!(page.dimensions_pending, None);
+    // Revision stays untouched to avoid saveProgress stale conflicts
+    assert_eq!(loaded.revision, Some(1));
 }

@@ -117,6 +117,55 @@ pub struct SummaryRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MangaDetailsChapterDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub index: usize,
+    pub page_count: usize,
+    pub read: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_page: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MangaDetailsDto {
+    pub id: String,
+    #[serde(default)]
+    pub slug: Option<String>,
+    pub title: String,
+    #[serde(default)]
+    pub local_path: Option<String>,
+    pub last_chapter: usize,
+    pub added_at: f64,
+    pub updated_at: f64,
+    #[serde(default)]
+    pub revision: Option<u64>,
+    #[serde(default)]
+    pub sort: Option<String>,
+    pub total_pages: usize,
+    pub chapters: Vec<MangaDetailsChapterDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PageDimensionUpdate {
+    pub page_index: usize,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveMangaResult {
+    pub slug: String,
+    pub revision: u64,
+    pub updated_at: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BookmarkedIdsResponse {
     pub all_bookmarked_ids: Vec<String>,
     pub manga_bookmarked_ids: Vec<String>,

@@ -14,6 +14,9 @@ import type {
   CachedImageResult,
   BookmarkCardsQuery,
   BookmarkCardsResult,
+  MangaDetailsDto,
+  PageDimensionUpdate,
+  SaveMangaResult,
   IndexTitleDto,
   PrepareChapterDto,
   DesktopImportPlanResponse,
@@ -55,6 +58,10 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async checkAccess(): Promise<boolean> {
     return true;
+  }
+
+  async checkLibraryAccess(): Promise<string[]> {
+    return [];
   }
 
   async cancelScan(): Promise<boolean> {
@@ -115,7 +122,25 @@ export class WebDesktopBridge implements DesktopAPI {
     return undefined;
   }
 
-  async sqliteSaveManga(): Promise<void> {}
+  async sqliteGetMangaDetails(): Promise<MangaDetailsDto | undefined> {
+    return undefined;
+  }
+
+  async sqliteSaveManga(manga: Manga): Promise<SaveMangaResult> {
+    return {
+      slug: manga.slug || '',
+      revision: manga.revision ?? 1,
+      updatedAt: manga.updatedAt ?? Date.now(),
+    };
+  }
+
+  async sqliteUpdatePageDimensions(
+    _mangaId: string,
+    _chapterIndex: number,
+    _updates: PageDimensionUpdate[],
+  ): Promise<number> {
+    return 0;
+  }
 
   async sqliteSaveProgress(): Promise<'saved' | 'stale' | 'missing'> {
     return 'saved';
@@ -207,6 +232,10 @@ export class WebDesktopBridge implements DesktopAPI {
   }
 
   async saveFileDialog(_defaultName: string, _content: string): Promise<boolean> {
+    return false;
+  }
+
+  async exportBackupToFile(): Promise<boolean> {
     return false;
   }
 

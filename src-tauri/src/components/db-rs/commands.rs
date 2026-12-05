@@ -2,12 +2,14 @@ use super::backup::{export_backup_json, restore_backup_tx};
 use super::error::{DbError, DbResult};
 use super::models::{
     BookmarkCardsQuery, BookmarkCardsResult, BookmarkedIdsResponse, LegacyBackupPayload,
-    MangaRecord, PositionRecord, SummaryRecord,
+    MangaDetailsDto, MangaRecord, PageDimensionUpdate, PositionRecord, SaveMangaResult,
+    SummaryRecord,
 };
 use super::queries::{
-    add_bookmark, clear_library, delete_manga, get_bookmarked_ids, get_manga, get_settings,
-    list_library, mark_all_chapters, query_bookmark_cards, remove_bookmark, reset_progress,
-    save_manga, save_progress, save_settings, toggle_manga_bookmark,
+    add_bookmark, clear_library, delete_manga, get_bookmarked_ids, get_manga, get_manga_details,
+    get_settings, list_library, mark_all_chapters, query_bookmark_cards, remove_bookmark,
+    reset_progress, save_manga_allocated, save_progress, save_settings, toggle_manga_bookmark,
+    update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, is_migrated};
 use super::state::DbState;
@@ -42,8 +44,33 @@ pub async fn sqlite_get_manga(
 }
 
 #[tauri::command]
-pub async fn sqlite_save_manga(state: State<'_, DbState>, manga: MangaRecord) -> DbResult<()> {
-    state.write(move |conn| save_manga(conn, &manga)).await
+pub async fn sqlite_get_manga_details(
+    state: State<'_, DbState>,
+    id: String,
+) -> DbResult<Option<MangaDetailsDto>> {
+    state.read(move |conn| get_manga_details(conn, &id)).await
+}
+
+#[tauri::command]
+pub async fn sqlite_save_manga(
+    state: State<'_, DbState>,
+    manga: MangaRecord,
+) -> DbResult<SaveMangaResult> {
+    state
+        .write(move |conn| save_manga_allocated(conn, &manga))
+        .await
+}
+
+#[tauri::command]
+pub async fn sqlite_update_page_dimensions(
+    state: State<'_, DbState>,
+    manga_id: String,
+    chapter_index: usize,
+    updates: Vec<PageDimensionUpdate>,
+) -> DbResult<usize> {
+    state
+        .write(move |conn| update_page_dimensions(conn, &manga_id, chapter_index, &updates))
+        .await
 }
 
 #[tauri::command]

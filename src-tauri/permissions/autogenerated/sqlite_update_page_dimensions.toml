@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sqlite-update-page-dimensions"
+description = "Enables the sqlite_update_page_dimensions command without any pre-configured scope."
+commands.allow = ["sqlite_update_page_dimensions"]
+
+[[permission]]
+identifier = "deny-sqlite-update-page-dimensions"
+description = "Denies the sqlite_update_page_dimensions command without any pre-configured scope."
+commands.deny = ["sqlite_update_page_dimensions"]

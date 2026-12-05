@@ -159,3 +159,49 @@ pub async fn check_access(
     let allowed = app.state::<AllowedRoots>();
     Ok(allowed.is_allowed(&canonical))
 }
+
+pub fn is_path_accessible(local_path: Option<&str>, allowed: &AllowedRoots) -> bool {
+    let trimmed = match local_path {
+        Some(p) if !p.trim().is_empty() => p.trim(),
+        _ => return false,
+    };
+    let canonical = match dunce::canonicalize(Path::new(trimmed)) {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
+    canonical.is_dir() && allowed.is_allowed(&canonical)
+}
+
+pub fn find_inaccessible_manga_ids(
+    entries: &[(String, Option<String>)],
+    allowed: &AllowedRoots,
+) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|(_, lp)| !is_path_accessible(lp.as_deref(), allowed))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+#[tauri::command]
+pub async fn check_library_access(
+    app: AppHandle,
+    manga_ids: Option<Vec<String>>,
+) -> Result<Vec<String>, FsError> {
+    let entries = if let Some(db) = app.try_state::<crate::db::DbState>() {
+        let ids_filter = manga_ids;
+        db.read(move |conn| crate::db::queries::list_manga_local_paths(conn, ids_filter.as_deref()))
+            .await
+            .map_err(|e| FsError::Io(e.to_string()))?
+    } else {
+        return Ok(Vec::new());
+    };
+
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let allowed = app_clone.state::<AllowedRoots>();
+        find_inaccessible_manga_ids(&entries, &allowed)
+    })
+    .await
+    .map_err(|e| FsError::Io(format!("Access check task join error: {e}")))
+}

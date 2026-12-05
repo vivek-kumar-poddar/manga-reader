@@ -397,3 +397,43 @@ fn test_revoke_root_and_get_authorized_roots() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_find_inaccessible_manga_ids() {
+    let base = std::env::temp_dir().join(format!(
+        "manga_batch_access_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let allowed_dir = base.join("allowed_series");
+    let unauth_dir = base.join("unauth_series");
+    let missing_dir = base.join("missing_series");
+    let _ = std::fs::create_dir_all(&allowed_dir);
+    let _ = std::fs::create_dir_all(&unauth_dir);
+
+    let allowed = AllowedRoots::default();
+    allowed.add_root(allowed_dir.clone());
+
+    let entries = vec![
+        (
+            "m-ok".to_string(),
+            Some(allowed_dir.to_string_lossy().to_string()),
+        ),
+        (
+            "m-unauth".to_string(),
+            Some(unauth_dir.to_string_lossy().to_string()),
+        ),
+        (
+            "m-missing".to_string(),
+            Some(missing_dir.to_string_lossy().to_string()),
+        ),
+        ("m-none".to_string(), None),
+    ];
+
+    let needs_relink = find_inaccessible_manga_ids(&entries, &allowed);
+    assert_eq!(needs_relink, vec!["m-unauth", "m-missing", "m-none"]);
+
+    let _ = std::fs::remove_dir_all(&base);
+}

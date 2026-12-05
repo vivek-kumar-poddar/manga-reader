@@ -1,7 +1,6 @@
 import { type Manga, type Summary, type Position, type Settings, defaults } from './model';
 import { parseSettings, validateBackup } from './validation';
 import { assertMangaLimits, assertAtMost, limits } from './limits';
-import { uniqueSlug } from './paths';
 import { desktopAPI } from './tauriBridge';
 import { type SaveProgressResult, broadcastSync, notifyDelete } from './sync';
 import { clearDirHandleCache } from './dirCache';
@@ -142,39 +141,24 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
     if (!desktopAPI.sqliteSaveManga) {
       throw new Error('desktopAPI.sqliteSaveManga is required on desktop');
     }
-    const existingSummaries = await this.listLibrary();
-    const existing = existingSummaries.find((x) => x.id === manga.id);
-    const revision = (existing?.revision ?? manga.revision ?? 0) + 1;
-    const now = Date.now();
-    const usedSlugs = new Set(
-      existingSummaries.filter((x) => x.id !== manga.id).map((x) => x.slug || ''),
-    );
-    const slug =
-      manga.slug || existing?.slug || uniqueSlug(manga.title || manga.id || 'manga', usedSlugs);
-    const m: Manga = {
-      ...manga,
-      revision,
-      updatedAt: now,
-      slug,
-    };
-    await desktopAPI.sqliteSaveManga(m);
-    manga.updatedAt = now;
-    manga.revision = revision;
-    manga.slug = slug;
-    if (m.cover instanceof Blob && desktopAPI.saveThumbnail) {
-      void m.cover
+    const meta = await desktopAPI.sqliteSaveManga(manga);
+    manga.updatedAt = meta.updatedAt;
+    manga.revision = meta.revision;
+    manga.slug = meta.slug;
+    if (manga.cover instanceof Blob && desktopAPI.saveThumbnail) {
+      void manga.cover
         .arrayBuffer()
-        .then((ab) => desktopAPI.saveThumbnail?.(m.id, ab))
+        .then((ab) => desktopAPI.saveThumbnail?.(manga.id, ab))
         .catch((err) => {
           console.warn(
-            `[TauriSqliteLibraryRepo.saveManga] Failed to cache thumbnail for "${m.id}":`,
+            `[TauriSqliteLibraryRepo.saveManga] Failed to cache thumbnail for "${manga.id}":`,
             err,
           );
         });
     }
     this.invalidateCaches();
-    clearDirHandleCache(m.id);
-    broadcastSync({ type: 'library', id: m.id });
+    clearDirHandleCache(manga.id);
+    broadcastSync({ type: 'library', id: manga.id });
   }
 
   async saveProgress(

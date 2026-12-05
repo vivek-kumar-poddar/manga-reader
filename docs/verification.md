@@ -622,12 +622,31 @@ Verification battery:
 
 ---
 
+### Moving Remaining Desktop Logic to Rust (Steps 59–62)
+
+- **Scope**:
+  - **Step 59 — Batch Library Access Verification (`check_library_access`)**: Added `list_manga_local_paths` (`src-tauri/src/components/db-rs/queries.rs`) and `check_library_access` / `find_inaccessible_manga_ids` (`src-tauri/src/components/fs/paths.rs`) to verify all shelf folder paths against `AllowedRoots` in one Rust call. Updated `src/app-tsx/Library.tsx` to call `desktopAPI.checkLibraryAccess(ids)` on desktop instead of firing N per-title `check_access` IPC calls.
+  - **Step 60 — Manga Details SQLite Overview (`sqlite_get_manga_details`)**: Added `MangaDetailsDto`, `MangaDetailsChapterDto`, `get_manga_details`, and `sqlite_get_manga_details` (`src-tauri/src/components/db-rs/{models.rs,queries.rs,commands.rs}`) computing chapter page counts via SQL `COUNT(*)` and joining `progress` without loading `pages` rows. Updated `src/MangaDetails.tsx` to fetch `MangaDetailsDto` on desktop.
+  - **Step 61 — Direct Backup Export & Atomic Save Metadata (`export_backup_to_file`, `sqlite_save_manga`)**: Added `export_backup_to_file` (`src-tauri/src/commands/cache.rs`) reading SQLite backup JSON and writing directly through the native Save dialog without copying backup JSON into JS; updated `sqlite_save_manga` via `save_manga_allocated` to atomically allocate unique slugs (`generate_slug`), bump `revision`, and stamp `updated_at` inside SQLite, removing the extra `listLibrary()` IPC round-trip in `src/repo.ts`.
+  - **Step 62 — Incremental Page Dimension Persistence (`sqlite_update_page_dimensions`) & Native Report Export**: Added `PageDimensionUpdate`, `update_page_dimensions`, and `sqlite_update_page_dimensions` (`src-tauri/src/components/db-rs/*`) updating only resolved `(width, height, dimensions_pending = 0)` rows without bumping `manga.revision` or re-serializing the full `Manga` object from `src/reader-tsx/ReaderView.tsx`. Updated `exportReport` in `src/App.tsx` to use `desktopAPI.saveFileDialog` on desktop.
+- **Verification**:
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`: PASS.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`: PASS (0 warnings).
+  - `cargo test --manifest-path src-tauri/Cargo.toml --locked`: 86/86 PASS (including `test_find_inaccessible_manga_ids`, `test_get_manga_details_overview`, `test_save_manga_allocated_slug_and_revision`, `test_update_page_dimensions`).
+  - `npx tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npx tsc -p tsconfig.desktop.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npm run build`: PASS (`dist/assets/App-Bqkwmi7i.js` `154.54 kB`).
+  - `npm run build:desktop`: PASS (`dist/assets/main.desktop-BMIzr79L.js` `107.15 kB`).
+  - `npm run format:check`: PASS.
+
+---
+
 ## 3. Command Reference & Acceptance Benchmarks
 
 | Command                                                                     | Target             | Purpose / Invariant                                                                         |
 | --------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------- |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`                 | Backend            | Enforces standard Rust formatting.                                                          |
-| `cargo test --manifest-path src-tauri/Cargo.toml --locked`                  | Backend            | Runs 82 Rust unit tests across DB, FS, protocol, image, config, indexing, and validation.   |
+| `cargo test --manifest-path src-tauri/Cargo.toml --locked`                  | Backend            | Runs 86 Rust unit tests across DB, FS, protocol, image, config, indexing, and validation.   |
 | `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings` | Backend            | Zero Clippy warnings across whole crate.                                                    |
 | `npm run typecheck`                                                         | Frontend           | Runs `tsc -b && tsc -p tsconfig.desktop.json --noEmit` with zero errors across platforms.   |
 | `npm run build`                                                             | Web Production     | Builds production client with PWA service worker.                                           |

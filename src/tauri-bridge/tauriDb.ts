@@ -1,6 +1,12 @@
 import { invokeCommand } from './runtime';
 import type { Manga, Summary, Position, Settings } from '../model';
-import type { BookmarkCardsQuery, BookmarkCardsResult } from './types';
+import type {
+  BookmarkCardsQuery,
+  BookmarkCardsResult,
+  MangaDetailsDto,
+  PageDimensionUpdate,
+  SaveMangaResult,
+} from './types';
 
 export async function isLibraryMigrated(): Promise<boolean> {
   try {
@@ -40,8 +46,30 @@ export async function sqliteGetManga(id: string): Promise<Manga | undefined> {
   }
 }
 
-export async function sqliteSaveManga(manga: Manga): Promise<void> {
-  await invokeCommand('sqlite_save_manga', { manga });
+export async function sqliteGetMangaDetails(id: string): Promise<MangaDetailsDto | undefined> {
+  try {
+    const record = await invokeCommand('sqlite_get_manga_details', { id });
+    return record ?? undefined;
+  } catch (err) {
+    console.warn('Tauri sqliteGetMangaDetails failed for', id, err);
+    return undefined;
+  }
+}
+
+export async function sqliteSaveManga(manga: Manga): Promise<SaveMangaResult> {
+  return await invokeCommand('sqlite_save_manga', { manga });
+}
+
+export async function sqliteUpdatePageDimensions(
+  mangaId: string,
+  chapterIndex: number,
+  updates: PageDimensionUpdate[],
+): Promise<number> {
+  return await invokeCommand('sqlite_update_page_dimensions', {
+    mangaId,
+    chapterIndex,
+    updates,
+  });
 }
 
 export async function sqliteSaveProgress(params: {

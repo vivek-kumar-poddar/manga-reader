@@ -91,6 +91,15 @@ export async function checkAccess(mangaId?: string, localPath?: string): Promise
   }
 }
 
+export async function checkLibraryAccess(mangaIds?: string[]): Promise<string[]> {
+  try {
+    return await invokeCommand('check_library_access', { mangaIds });
+  } catch (err) {
+    console.warn('Tauri checkLibraryAccess failed:', parseFsError(err) ?? err);
+    return mangaIds ?? [];
+  }
+}
+
 export async function cancelScan(scanId: string): Promise<boolean> {
   try {
     return await invokeCommand('cancel_scan', { scanId });

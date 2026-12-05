@@ -4,9 +4,38 @@ import { BookOpen, BookMarked, Home, Search, Settings, FolderSync } from 'lucide
 import { Cover, IconButton, ThemeButton, useApp } from './app-tsx';
 import Dropdown from './Dropdown';
 import { getManga, errorMessage, syncChannel, access, type Manga } from './data';
+import { desktopAPI, type MangaDetailsDto } from './tauriBridge';
 import { folderSlug, mangaPath } from './paths';
 
 type ChapterSort = 'first' | 'last' | 'unread';
+
+function toDetailsDto(m: Manga): MangaDetailsDto {
+  let totalPages = 0;
+  const chapters = m.chapters.map((chapter, index) => {
+    totalPages += chapter.pages.length;
+    return {
+      id: chapter.id,
+      name: chapter.name,
+      index,
+      pageCount: chapter.pages.length,
+      read: chapter.read,
+      currentPage: chapter.position?.page,
+    };
+  });
+  return {
+    id: m.id,
+    slug: m.slug,
+    title: m.title,
+    localPath: m.localPath,
+    lastChapter: m.lastChapter,
+    addedAt: m.addedAt,
+    updatedAt: m.updatedAt,
+    revision: m.revision,
+    sort: m.sort,
+    totalPages,
+    chapters,
+  };
+}
 
 export default function MangaDetails() {
   const { slug } = useParams();
@@ -14,7 +43,8 @@ export default function MangaDetails() {
   const { library, openSettings, relink, notify } = useApp();
   const summary = library.find((entry) => (entry.slug || folderSlug(entry.title)) === slug);
   const summaryId = summary?.id;
-  const [manga, setManga] = useState<Manga>();
+  const [manga, setManga] = useState<MangaDetailsDto>();
+  const [relinkModel, setRelinkModel] = useState<Manga>();
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState('');
   const [sort, setSort] = useState<ChapterSort>('first');
@@ -26,7 +56,7 @@ export default function MangaDetails() {
   const summaryRef = useRef(summary);
   summaryRef.current = summary;
 
-  const checkFolderAccess = useCallback(async (target?: Manga | typeof summary) => {
+  const checkFolderAccess = useCallback(async (target?: Pick<Manga, 'id' | 'localPath'>) => {
     const item = target || mangaRef.current || summaryRef.current;
     if (!item) return;
     try {
@@ -48,19 +78,29 @@ export default function MangaDetails() {
     let revision = 0;
     if (!summaryId) {
       setManga(undefined);
+      setRelinkModel(undefined);
       setLoading(false);
       return;
     }
     setManga(undefined);
+    setRelinkModel(undefined);
     setLoading(true);
     const load = async () => {
       const request = ++revision;
       try {
-        const result = await getManga(summaryId);
+        let details: MangaDetailsDto | undefined;
+        let fullManga: Manga | undefined;
+        if (desktopAPI.isDesktop && desktopAPI.sqliteGetMangaDetails) {
+          details = await desktopAPI.sqliteGetMangaDetails(summaryId);
+        } else {
+          fullManga = await getManga(summaryId);
+          details = fullManga ? toDetailsDto(fullManga) : undefined;
+        }
         if (live && request === revision) {
-          setManga(result);
+          setManga(details);
+          setRelinkModel(fullManga);
           setFailure('');
-          if (result) void checkFolderAccess(result);
+          if (details) void checkFolderAccess(details);
         }
       } catch (error) {
         if (live && request === revision) setFailure(errorMessage(error));
@@ -94,7 +134,7 @@ export default function MangaDetails() {
   }, [summaryId, retry, checkFolderAccess]);
 
   const handleRelink = async () => {
-    const target = manga || summary;
+    const target = relinkModel || summary;
     if (!target) return;
     try {
       const ok = await relink(target);
@@ -108,15 +148,15 @@ export default function MangaDetails() {
   };
 
   const chapters = useMemo(() => {
-    const entries = manga?.chapters.map((chapter, index) => ({ chapter, index })) || [];
+    const entries = manga?.chapters.slice() || [];
     if (sort === 'last') entries.reverse();
     if (sort === 'unread')
-      entries.sort((a, b) => Number(a.chapter.read) - Number(b.chapter.read) || a.index - b.index);
+      entries.sort((a, b) => Number(a.read) - Number(b.read) || a.index - b.index);
     const query = chapterQuery.trim().toLowerCase();
     if (!query) return entries;
     const number = Number(query);
-    return entries.filter(({ chapter, index }) => {
-      if (Number.isFinite(number) && index + 1 === number) return true;
+    return entries.filter((chapter) => {
+      if (Number.isFinite(number) && chapter.index + 1 === number) return true;
       const match = chapter.name.toLowerCase().match(/\d+(?:\.\d+)?/g);
       const numTokens: string[] = match ? Array.from(match) : [];
       return numTokens.includes(query) || chapter.name.toLowerCase().includes(query);
@@ -124,7 +164,7 @@ export default function MangaDetails() {
   }, [manga, sort, chapterQuery]);
 
   const current = manga?.chapters[manga.lastChapter];
-  const hasProgress = !!current?.position;
+  const hasProgress = current?.currentPage !== undefined;
 
   return (
     <>
@@ -180,9 +220,7 @@ export default function MangaDetails() {
                   </div>
                   <div>
                     <dt>Total pages</dt>
-                    <dd>
-                      {manga.chapters.reduce((total, chapter) => total + chapter.pages.length, 0)}
-                    </dd>
+                    <dd>{manga.totalPages}</dd>
                   </div>
                 </dl>
                 {needsRelink && (
@@ -202,7 +240,7 @@ export default function MangaDetails() {
                   className="btn blue continue-reading"
                   onClick={async () => {
                     if (needsRelink) {
-                      const target = manga || summary;
+                      const target = relinkModel || summary;
                       if (target) {
                         const ok = await relink(target);
                         if (ok) {
@@ -219,7 +257,7 @@ export default function MangaDetails() {
                     <>
                       Continue from{' '}
                       <span className="text-semibold">Ch. {manga.lastChapter + 1}</span>{' '}
-                      <span className="text-semibold">Pg. {current.position!.page + 1}</span>
+                      <span className="text-semibold">Pg. {current.currentPage! + 1}</span>
                     </>
                   ) : (
                     'Start reading'
@@ -260,33 +298,35 @@ export default function MangaDetails() {
               </div>
               {chapters.length === 0 && <p role="status">No chapter found for this number.</p>}
               <div className="chapter-grid">
-                {chapters.map(({ chapter, index }) => (
+                {chapters.map((chapter) => (
                   <Link
                     className="chapter-card"
                     key={chapter.name}
-                    to={mangaPath(manga, index)}
+                    to={mangaPath(manga, chapter.index)}
                     onClick={async (e) => {
                       if (needsRelink) {
                         e.preventDefault();
-                        const target = manga || summary;
+                        const target = relinkModel || summary;
                         if (target) {
                           const ok = await relink(target);
                           if (ok) {
                             setNeedsRelink(false);
-                            nav(mangaPath(manga, index));
+                            nav(mangaPath(manga, chapter.index));
                           }
                         }
                       }
                     }}
-                    aria-current={hasProgress && index === manga.lastChapter ? 'true' : undefined}
+                    aria-current={
+                      hasProgress && chapter.index === manga.lastChapter ? 'true' : undefined
+                    }
                   >
                     <strong>{chapter.name}</strong>
-                    <span>{chapter.pages.length} pages</span>
+                    <span>{chapter.pageCount} pages</span>
                     <small>
                       {chapter.read
                         ? 'Completed'
-                        : chapter.position
-                          ? `Reading · Page ${chapter.position.page + 1}`
+                        : chapter.currentPage !== undefined
+                          ? `Reading · Page ${chapter.currentPage + 1}`
                           : 'Not started'}
                     </small>
                   </Link>

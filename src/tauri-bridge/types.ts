@@ -139,6 +139,41 @@ export interface IndexTitleOptions {
   signal?: AbortSignal;
 }
 
+export interface MangaDetailsChapterDto {
+  id?: string;
+  name: string;
+  index: number;
+  pageCount: number;
+  read: boolean;
+  currentPage?: number;
+}
+
+export interface MangaDetailsDto {
+  id: string;
+  slug?: string;
+  title: string;
+  localPath?: string;
+  lastChapter: number;
+  addedAt: number;
+  updatedAt: number;
+  revision?: number;
+  sort?: string;
+  totalPages: number;
+  chapters: MangaDetailsChapterDto[];
+}
+
+export interface PageDimensionUpdate {
+  pageIndex: number;
+  width: number;
+  height: number;
+}
+
+export interface SaveMangaResult {
+  slug: string;
+  revision: number;
+  updatedAt: number;
+}
+
 export interface BookmarkCardsQuery {
   tab?: 'all' | 'manga' | 'individual' | string;
   sort?: 'newest' | 'oldest' | 'title-asc' | 'title-desc' | 'chapter' | string;
@@ -248,6 +283,10 @@ export interface TauriCommands {
     args: { mangaId?: string; localPath?: string };
     return: boolean;
   };
+  check_library_access: {
+    args: { mangaIds?: string[] };
+    return: string[];
+  };
   discover_library: {
     args: { folderPath: string; scanId?: string };
     return: LibraryDiscovery | null;
@@ -268,7 +307,12 @@ export interface TauriCommands {
   import_legacy_library: { args: { payload: unknown }; return: boolean };
   sqlite_list_library: { args: Record<string, never>; return: Summary[] };
   sqlite_get_manga: { args: { id: string }; return: Manga | undefined };
-  sqlite_save_manga: { args: { manga: Manga }; return: void };
+  sqlite_get_manga_details: { args: { id: string }; return: MangaDetailsDto | undefined };
+  sqlite_save_manga: { args: { manga: Manga }; return: SaveMangaResult };
+  sqlite_update_page_dimensions: {
+    args: { mangaId: string; chapterIndex: number; updates: PageDimensionUpdate[] };
+    return: number;
+  };
   sqlite_save_progress: {
     args: {
       mangaId: string;
@@ -350,6 +394,7 @@ export interface TauriCommands {
 
   get_storage_stats: { args: Record<string, never>; return: StorageStats };
   save_file_dialog: { args: { defaultName: string; content: string }; return: boolean };
+  export_backup_to_file: { args: Record<string, never>; return: boolean };
   record_diagnostic: {
     args: { entry: DiagnosticInputPayload };
     return: DiagnosticRecordPayload | null;
@@ -394,6 +439,7 @@ export interface DesktopAPI {
   naturalSortPaths?(paths: string[]): Promise<string[]>;
   resolvePath?(mangaId?: string, relativePath?: string, localPath?: string): Promise<string>;
   checkAccess?(mangaId?: string, localPath?: string): Promise<boolean>;
+  checkLibraryAccess?(mangaIds?: string[]): Promise<string[]>;
   cancelScan?(scanId: string): Promise<boolean>;
   readFile(absolutePath: string): Promise<ArrayBuffer | null>;
   getImageDimensions?(absolutePath: string): Promise<{ width: number; height: number } | null>;
@@ -414,7 +460,13 @@ export interface DesktopAPI {
   importLegacyLibrary?(payload: unknown): Promise<boolean>;
   sqliteListLibrary?(): Promise<Summary[]>;
   sqliteGetManga?(id: string): Promise<Manga | undefined>;
-  sqliteSaveManga?(manga: Manga): Promise<void>;
+  sqliteGetMangaDetails?(id: string): Promise<MangaDetailsDto | undefined>;
+  sqliteSaveManga?(manga: Manga): Promise<SaveMangaResult>;
+  sqliteUpdatePageDimensions?(
+    mangaId: string,
+    chapterIndex: number,
+    updates: PageDimensionUpdate[],
+  ): Promise<number>;
   sqliteSaveProgress?(params: {
     mangaId: string;
     chapterIndex: number;
@@ -481,6 +533,7 @@ export interface DesktopAPI {
   installUpdate?(): Promise<void>;
   getStorageStats?(): Promise<StorageStats>;
   saveFileDialog?(defaultName: string, content: string): Promise<boolean>;
+  exportBackupToFile?(): Promise<boolean>;
   recordDiagnostic?(entry: DiagnosticInputPayload): Promise<DiagnosticRecordPayload | null>;
   getDiagnostics?(): Promise<DiagnosticRecordPayload[]>;
   computeOffsets(

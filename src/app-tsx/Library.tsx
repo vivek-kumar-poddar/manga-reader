@@ -160,6 +160,18 @@ export function Library({
     let revision = 0;
     function checkAccess() {
       const current = ++revision;
+      if (desktopAPI.isDesktop && desktopAPI.checkLibraryAccess) {
+        const ids = library.map((m) => m.id);
+        if (ids.length === 0) {
+          setNeeds(new Set());
+          return;
+        }
+        void desktopAPI.checkLibraryAccess(ids).then(
+          (inaccessible) => live && current === revision && setNeeds(new Set(inaccessible)),
+          () => live && current === revision && setNeeds(new Set()),
+        );
+        return;
+      }
       void Promise.all(library.map(async (m) => (!(await access(m)) ? m.id : ''))).then(
         (ids) => live && current === revision && setNeeds(new Set(ids.filter(Boolean))),
       );

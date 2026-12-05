@@ -126,6 +126,10 @@ export async function saveFileDialog(defaultName: string, content: string): Prom
   return invokeCommand('save_file_dialog', { defaultName, content });
 }
 
+export async function exportBackupToFile(): Promise<boolean> {
+  return invokeCommand('export_backup_to_file', {});
+}
+
 export async function recordDiagnostic(
   entry: DiagnosticInputPayload,
 ): Promise<DiagnosticRecordPayload | null> {

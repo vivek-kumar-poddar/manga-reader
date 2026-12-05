@@ -1,7 +1,8 @@
 use super::error::DbResult;
 use super::models::{
     BookmarkCardDto, BookmarkCardsQuery, BookmarkCardsResult, BookmarkedIdsResponse, ChapterRecord,
-    MangaRecord, PageRecord, PositionRecord, SummaryRecord,
+    MangaDetailsChapterDto, MangaDetailsDto, MangaRecord, PageDimensionUpdate, PageRecord,
+    PositionRecord, SaveMangaResult, SummaryRecord,
 };
 use super::schema::insert_or_replace_manga;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -210,6 +211,116 @@ pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
     }))
 }
 
+pub fn get_manga_details(conn: &Connection, id: &str) -> DbResult<Option<MangaDetailsDto>> {
+    let manga_row = conn
+        .query_row(
+            "SELECT id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort FROM manga WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, i64>(4)? as usize,
+                    row.get::<_, f64>(5)?,
+                    row.get::<_, f64>(6)?,
+                    row.get::<_, i64>(7)? as u64,
+                    row.get::<_, Option<String>>(8)?,
+                ))
+            },
+        )
+        .optional()?;
+
+    let (m_id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort) =
+        match manga_row {
+            Some(tuple) => tuple,
+            None => return Ok(None),
+        };
+
+    let mut prog_map: std::collections::HashMap<String, (bool, Option<u32>)> =
+        std::collections::HashMap::new();
+    {
+        let mut p_stmt = conn.prepare(
+            "SELECT chapter_id, chapter_name, read, page FROM progress WHERE manga_id = ?1",
+        )?;
+        let p_rows = p_stmt.query_map(params![id], |row| {
+            let ch_id: String = row.get(0)?;
+            let ch_name: String = row.get(1)?;
+            let read_int: i64 = row.get(2)?;
+            let page: Option<i64> = row.get(3)?;
+            Ok((ch_id, ch_name, read_int == 1, page.map(|p| p as u32)))
+        })?;
+        for r in p_rows {
+            let (ch_id, ch_name, read, page) = r?;
+            prog_map.insert(ch_id, (read, page));
+            prog_map.insert(ch_name, (read, page));
+        }
+    }
+
+    let mut page_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    {
+        let mut cnt_stmt = conn.prepare(
+            "SELECT chapter_id, COUNT(*) FROM pages WHERE manga_id = ?1 GROUP BY chapter_id",
+        )?;
+        let cnt_rows = cnt_stmt.query_map(params![id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as usize))
+        })?;
+        for r in cnt_rows {
+            let (ch_id, count) = r?;
+            page_counts.insert(ch_id, count);
+        }
+    }
+
+    let mut chapters = Vec::new();
+    let mut total_pages = 0usize;
+    let mut c_stmt = conn.prepare(
+        "SELECT chapter_id, chapter_idx, name FROM chapters WHERE manga_id = ?1 ORDER BY chapter_idx ASC",
+    )?;
+    let c_rows = c_stmt.query_map(params![id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)? as usize,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
+
+    for cr in c_rows {
+        let (ch_id, c_idx, c_name) = cr?;
+        let page_count = page_counts.get(&ch_id).copied().unwrap_or(0);
+        total_pages += page_count;
+        let (read, current_page) = prog_map
+            .get(&ch_id)
+            .or_else(|| prog_map.get(&c_name))
+            .copied()
+            .unwrap_or((false, None));
+
+        chapters.push(MangaDetailsChapterDto {
+            id: Some(ch_id),
+            name: c_name,
+            index: c_idx,
+            page_count,
+            read,
+            current_page,
+        });
+    }
+
+    Ok(Some(MangaDetailsDto {
+        id: m_id,
+        slug,
+        title,
+        local_path,
+        last_chapter,
+        added_at,
+        updated_at,
+        revision: Some(revision),
+        sort,
+        total_pages,
+        chapters,
+    }))
+}
+
 pub type MangaMismatchInfo = (String, Option<String>, Vec<(String, u64, f64)>);
 
 pub fn get_manga_mismatch_info(conn: &Connection, id: &str) -> DbResult<Option<MangaMismatchInfo>> {
@@ -256,6 +367,97 @@ pub fn save_manga(conn: &mut Connection, manga: &MangaRecord) -> DbResult<()> {
     insert_or_replace_manga(&tx, manga)?;
     tx.commit()?;
     Ok(())
+}
+
+pub fn save_manga_allocated(
+    conn: &mut Connection,
+    manga: &MangaRecord,
+) -> DbResult<SaveMangaResult> {
+    let tx = conn.transaction()?;
+
+    let existing: Option<(Option<String>, i64)> = tx
+        .query_row(
+            "SELECT slug, revision FROM manga WHERE id = ?1",
+            params![manga.id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+
+    let existing_slug = existing
+        .as_ref()
+        .and_then(|(s, _)| s.as_ref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let provided_slug = manga
+        .slug
+        .as_ref()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let slug = match provided_slug.or(existing_slug) {
+        Some(s) => s,
+        None => {
+            let mut used = std::collections::HashSet::new();
+            {
+                let mut stmt =
+                    tx.prepare("SELECT slug FROM manga WHERE id != ?1 AND slug IS NOT NULL")?;
+                let rows = stmt.query_map(params![manga.id], |row| row.get::<_, String>(0))?;
+                for r in rows {
+                    used.insert(r?);
+                }
+            }
+            let base =
+                crate::commands::indexing::generate_slug(if !manga.title.trim().is_empty() {
+                    &manga.title
+                } else if !manga.id.trim().is_empty() {
+                    &manga.id
+                } else {
+                    "manga"
+                });
+            let mut attempt = 0usize;
+            loop {
+                let candidate = if attempt == 0 {
+                    base.clone()
+                } else {
+                    format!("{}-{}", base, attempt + 1)
+                };
+                if !used.contains(&candidate)
+                    && !matches!(
+                        candidate.as_str(),
+                        "read" | "assets" | "api" | "bookmarks" | "index.html"
+                    )
+                {
+                    break candidate;
+                }
+                attempt += 1;
+            }
+        }
+    };
+
+    let revision = existing
+        .map(|(_, r)| r as u64)
+        .or(manga.revision)
+        .unwrap_or(0)
+        + 1;
+    let updated_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as f64;
+
+    let mut prepared = manga.clone();
+    prepared.slug = Some(slug.clone());
+    prepared.revision = Some(revision);
+    prepared.updated_at = updated_at;
+
+    insert_or_replace_manga(&tx, &prepared)?;
+    tx.commit()?;
+
+    Ok(SaveMangaResult {
+        slug,
+        revision,
+        updated_at,
+    })
 }
 
 pub fn save_progress(
@@ -815,4 +1017,60 @@ pub fn save_settings(conn: &mut Connection, key: &str, val: &serde_json::Value) 
         params![key, s],
     )?;
     Ok(())
+}
+
+pub fn list_manga_local_paths(
+    conn: &Connection,
+    ids: Option<&[String]>,
+) -> DbResult<Vec<(String, Option<String>)>> {
+    let mut stmt = conn.prepare("SELECT id, local_path FROM manga")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+
+    let filter: Option<std::collections::HashSet<&str>> =
+        ids.map(|slice| slice.iter().map(|s| s.as_str()).collect());
+    let mut out = Vec::new();
+    for row in rows {
+        let entry = row?;
+        if let Some(ref set) = filter {
+            if !set.contains(entry.0.as_str()) {
+                continue;
+            }
+        }
+        out.push(entry);
+    }
+    Ok(out)
+}
+
+pub fn update_page_dimensions(
+    conn: &mut Connection,
+    manga_id: &str,
+    chapter_index: usize,
+    updates: &[PageDimensionUpdate],
+) -> DbResult<usize> {
+    if updates.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.transaction()?;
+    let mut updated = 0usize;
+    {
+        let mut stmt = tx.prepare(
+            "UPDATE pages SET width = ?1, height = ?2, dimensions_pending = 0 WHERE manga_id = ?3 AND chapter_idx = ?4 AND idx = ?5",
+        )?;
+        for u in updates {
+            if u.width == 0 || u.height == 0 {
+                continue;
+            }
+            updated += stmt.execute(params![
+                u.width as i64,
+                u.height as i64,
+                manga_id,
+                chapter_index as i64,
+                u.page_index as i64,
+            ])?;
+        }
+    }
+    tx.commit()?;
+    Ok(updated)
 }

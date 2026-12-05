@@ -58,14 +58,14 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
     setSettings({ ...s, [key]: value });
 
   async function exportData() {
-    const jsonStr = await exportBackup();
-    if (desktopAPI.isDesktop && desktopAPI.saveFileDialog) {
-      const saved = await desktopAPI.saveFileDialog('manga-reader-backup.json', jsonStr);
+    if (desktopAPI.isDesktop && desktopAPI.exportBackupToFile) {
+      const saved = await desktopAPI.exportBackupToFile();
       if (saved) {
         notify('Backup saved successfully.');
       }
       return;
     }
+    const jsonStr = await exportBackup();
     const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;

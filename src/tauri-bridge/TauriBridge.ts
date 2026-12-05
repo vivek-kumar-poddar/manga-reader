@@ -16,6 +16,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   naturalSortPaths = tauriFs.naturalSortPaths;
   resolvePath = tauriFs.resolvePath;
   checkAccess = tauriFs.checkAccess;
+  checkLibraryAccess = tauriFs.checkLibraryAccess;
   cancelScan = tauriFs.cancelScan;
   readFile = tauriFs.readFile;
   convertFileSrc = tauriFs.convertFileSrc;
@@ -38,7 +39,9 @@ export class TauriDesktopBridge implements DesktopAPI {
   importLegacyLibrary = tauriDb.importLegacyLibrary;
   sqliteListLibrary = tauriDb.sqliteListLibrary;
   sqliteGetManga = tauriDb.sqliteGetManga;
+  sqliteGetMangaDetails = tauriDb.sqliteGetMangaDetails;
   sqliteSaveManga = tauriDb.sqliteSaveManga;
+  sqliteUpdatePageDimensions = tauriDb.sqliteUpdatePageDimensions;
   sqliteSaveProgress = tauriDb.sqliteSaveProgress;
   sqliteAddBookmark = tauriDb.sqliteAddBookmark;
   sqliteRemoveBookmark = tauriDb.sqliteRemoveBookmark;
@@ -73,6 +76,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   installUpdate = tauriApp.installUpdate;
   getStorageStats = tauriApp.getStorageStats;
   saveFileDialog = tauriApp.saveFileDialog;
+  exportBackupToFile = tauriApp.exportBackupToFile;
   recordDiagnostic = tauriApp.recordDiagnostic;
   getDiagnostics = tauriApp.getDiagnostics;
   computeOffsets = tauriApp.computeOffsets;

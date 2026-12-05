@@ -298,11 +298,17 @@ export default function App() {
 
   function exportReport() {
     if (importState.status !== 'complete') return;
-    const url = URL.createObjectURL(
-      new Blob([importState.report.issues.map((i) => `${i.path}: ${i.reason}`).join('\n')], {
-        type: 'text/plain',
-      }),
-    );
+    const text = importState.report.issues.map((i) => `${i.path}: ${i.reason}`).join('\n');
+    if (desktopAPI.isDesktop && desktopAPI.saveFileDialog) {
+      void desktopAPI
+        .saveFileDialog('manga-report.txt', text)
+        .then((saved) => {
+          if (saved) notify('Report saved.');
+        })
+        .catch((e) => notify(errorMessage(e)));
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'manga-report.txt';
