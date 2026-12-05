@@ -55,13 +55,12 @@ pub fn resolve_relative_path(base_dir: &Path, rel_path: &str) -> Result<PathBuf,
     Ok(canonical)
 }
 
-#[tauri::command]
-pub async fn resolve_manga_path(
-    app: AppHandle,
+pub async fn resolve_manga_path_buf(
+    app: &AppHandle,
     manga_id: Option<String>,
-    relative_path: String,
+    relative_path: &str,
     local_path: Option<String>,
-) -> Result<String, FsError> {
+) -> Result<PathBuf, FsError> {
     let base_str = if let Some(ref lp) = local_path {
         if !lp.trim().is_empty() {
             Some(lp.trim().to_string())
@@ -94,7 +93,7 @@ pub async fn resolve_manga_path(
     };
 
     let base_dir = PathBuf::from(base_str);
-    let resolved = resolve_relative_path(&base_dir, &relative_path)?;
+    let resolved = resolve_relative_path(&base_dir, relative_path)?;
 
     let allowed = app.state::<AllowedRoots>();
     if !allowed.is_allowed(&resolved) {
@@ -104,6 +103,17 @@ pub async fn resolve_manga_path(
         )));
     }
 
+    Ok(resolved)
+}
+
+#[tauri::command]
+pub async fn resolve_manga_path(
+    app: AppHandle,
+    manga_id: Option<String>,
+    relative_path: String,
+    local_path: Option<String>,
+) -> Result<String, FsError> {
+    let resolved = resolve_manga_path_buf(&app, manga_id, &relative_path, local_path).await?;
     Ok(resolved.to_string_lossy().to_string())
 }
 

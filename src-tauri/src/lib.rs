@@ -11,6 +11,8 @@ pub mod migration;
 pub mod protocol;
 #[path = "components/repo/mod.rs"]
 pub mod repo;
+#[path = "components/storage/mod.rs"]
+pub mod storage;
 #[path = "components/validation/mod.rs"]
 pub mod validation;
 
@@ -92,6 +94,12 @@ pub fn run() {
             repo::repo_delete_manga,
             repo::repo_clear_library,
             repo::repo_migrate_legacy_library,
+            storage::storage_list_library,
+            storage::storage_get_bookmarked_manga_ids,
+            storage::storage_check_access,
+            storage::storage_read_manga_page,
+            storage::storage_get_settings,
+            storage::storage_save_settings,
             commands::indexing::index_title,
             commands::indexing::prepare_chapter,
             commands::indexing::schedule_background,
@@ -137,6 +145,7 @@ pub fn run() {
                         }
                         commands::fs::save_persisted_roots(app, &allowed);
                     }
+                    storage::invalidate_access_cache(app);
                     let path_strings: Vec<String> =
                         paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
                     let _ = window.emit("native-drag-drop", path_strings);
@@ -153,6 +162,8 @@ pub fn run() {
             app.manage(commands::fs::DiscoveryState::default());
             app.manage(config_state);
             app.manage(commands::diagnostics::DiagnosticsState::default());
+            app.manage(storage::StorageCacheState::default());
+            app.manage(storage::AccessCacheState::default());
 
             app.manage(commands::indexing::BackgroundQueueState::default());
 

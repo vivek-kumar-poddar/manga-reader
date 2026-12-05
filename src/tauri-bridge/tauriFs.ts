@@ -109,23 +109,61 @@ export async function cancelScan(scanId: string): Promise<boolean> {
   }
 }
 
+function toArrayBuffer(response: unknown): ArrayBuffer | null {
+  if (response instanceof ArrayBuffer) {
+    return response;
+  }
+  if (response instanceof Uint8Array) {
+    return response.buffer.slice(
+      response.byteOffset,
+      response.byteOffset + response.byteLength,
+    ) as ArrayBuffer;
+  }
+  if (Array.isArray(response)) {
+    return new Uint8Array(response).buffer;
+  }
+  return null;
+}
+
 export async function readFile(absolutePath: string): Promise<ArrayBuffer | null> {
   try {
     const response = await invokeCommand('read_file', {
       absolutePath,
     });
-    if (response instanceof ArrayBuffer) {
-      return response;
-    }
-    if (response instanceof Uint8Array) {
-      return response.buffer.slice(
-        response.byteOffset,
-        response.byteOffset + response.byteLength,
-      ) as ArrayBuffer;
-    }
-    return null;
+    return toArrayBuffer(response);
   } catch (err) {
     console.error('Tauri readFile failed for', absolutePath, parseFsError(err) ?? err);
+    return null;
+  }
+}
+
+export async function storageCheckAccess(
+  mangaId?: string,
+  localPath?: string,
+  force?: boolean,
+): Promise<boolean> {
+  try {
+    return await invokeCommand('storage_check_access', { mangaId, localPath, force });
+  } catch (err) {
+    console.warn('Tauri storageCheckAccess failed:', parseFsError(err) ?? err);
+    return false;
+  }
+}
+
+export async function storageReadMangaPage(
+  mangaId?: string,
+  relativePath = '',
+  localPath?: string,
+): Promise<ArrayBuffer | null> {
+  try {
+    const response = await invokeCommand('storage_read_manga_page', {
+      mangaId,
+      relativePath,
+      localPath,
+    });
+    return toArrayBuffer(response);
+  } catch (err) {
+    console.error('Tauri storageReadMangaPage failed for', relativePath, parseFsError(err) ?? err);
     return null;
   }
 }

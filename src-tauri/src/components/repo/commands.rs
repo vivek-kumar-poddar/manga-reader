@@ -9,18 +9,25 @@ pub async fn repo_delete_manga(
     state: State<'_, DbState>,
     id: String,
 ) -> DbResult<()> {
-    delete_manga_with_assets(&app, &state, id).await
+    delete_manga_with_assets(&app, &state, id).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn repo_clear_library(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
-    clear_library_with_assets(&app, &state).await
+    clear_library_with_assets(&app, &state).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn repo_migrate_legacy_library(
+    app: AppHandle,
     state: State<'_, DbState>,
     payload: RawLegacyMigrationInput,
 ) -> DbResult<bool> {
-    migrate_legacy_library(&state, payload).await
+    let ok = migrate_legacy_library(&state, payload).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(ok)
 }

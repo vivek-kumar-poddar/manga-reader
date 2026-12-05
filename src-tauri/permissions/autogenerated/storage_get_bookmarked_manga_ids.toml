@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-get-bookmarked-manga-ids"
+description = "Enables the storage_get_bookmarked_manga_ids command without any pre-configured scope."
+commands.allow = ["storage_get_bookmarked_manga_ids"]
+
+[[permission]]
+identifier = "deny-storage-get-bookmarked-manga-ids"
+description = "Denies the storage_get_bookmarked_manga_ids command without any pre-configured scope."
+commands.deny = ["storage_get_bookmarked_manga_ids"]

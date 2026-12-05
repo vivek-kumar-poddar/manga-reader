@@ -204,6 +204,33 @@ export class WebDesktopBridge implements DesktopAPI {
     return settings;
   }
 
+  async storageListLibrary(): Promise<Summary[]> {
+    return [];
+  }
+
+  async storageGetBookmarkedMangaIds(): Promise<{
+    allBookmarkedIds: string[];
+    mangaBookmarkedIds: string[];
+  }> {
+    return { allBookmarkedIds: [], mangaBookmarkedIds: [] };
+  }
+
+  async storageCheckAccess(): Promise<boolean> {
+    return false;
+  }
+
+  async storageReadMangaPage(): Promise<ArrayBuffer | null> {
+    return null;
+  }
+
+  async storageGetSettings(): Promise<Settings | undefined> {
+    return undefined;
+  }
+
+  async storageSaveSettings(settings: Settings): Promise<Settings> {
+    return settings;
+  }
+
   async exportBackup(): Promise<string> {
     return '';
   }

@@ -24,6 +24,7 @@ pub async fn select_folder(app: AppHandle) -> Result<Option<String>, FsError> {
         let allowed = app.state::<AllowedRoots>();
         allowed.add_root(pb);
         save_persisted_roots(&app, &allowed);
+        crate::storage::invalidate_access_cache(&app);
     }
     Ok(folder.map(|p| p.to_string()))
 }
@@ -380,22 +381,12 @@ pub async fn discover_library(
     })
 }
 
-#[tauri::command]
-pub async fn read_file(
-    app: AppHandle,
-    absolute_path: String,
-) -> Result<tauri::ipc::Response, FsError> {
-    let trimmed = absolute_path.trim();
-    if trimmed.is_empty() {
-        return Err(FsError::NotFound("Path cannot be empty".into()));
-    }
-
-    let path = std::path::Path::new(trimmed);
-    let resolved = dunce::canonicalize(path)
-        .map_err(|e| FsError::NotFound(format!("Failed to resolve path: {e}")))?;
-
+pub async fn read_verified_image_bytes(
+    app: &AppHandle,
+    resolved: &Path,
+) -> Result<Vec<u8>, FsError> {
     let allowed = app.state::<AllowedRoots>();
-    if !allowed.is_allowed(&resolved) {
+    if !allowed.is_allowed(resolved) {
         return Err(FsError::PathNotAllowed(format!(
             "Path '{}' is not under an allowed library root",
             resolved.display()
@@ -415,7 +406,7 @@ pub async fn read_file(
     }
 
     // Open file directly - holding the descriptor prevents TOCTOU junction / link substitution
-    let mut file = tokio::fs::File::open(&resolved)
+    let mut file = tokio::fs::File::open(resolved)
         .await
         .map_err(|e| FsError::Io(format!("Failed to open file: {e}")))?;
 
@@ -443,5 +434,23 @@ pub async fn read_file(
         .await
         .map_err(|e| FsError::Io(format!("Failed to read file bytes: {e}")))?;
 
+    Ok(bytes)
+}
+
+#[tauri::command]
+pub async fn read_file(
+    app: AppHandle,
+    absolute_path: String,
+) -> Result<tauri::ipc::Response, FsError> {
+    let trimmed = absolute_path.trim();
+    if trimmed.is_empty() {
+        return Err(FsError::NotFound("Path cannot be empty".into()));
+    }
+
+    let path = std::path::Path::new(trimmed);
+    let resolved = dunce::canonicalize(path)
+        .map_err(|e| FsError::NotFound(format!("Failed to resolve path: {e}")))?;
+
+    let bytes = read_verified_image_bytes(&app, &resolved).await?;
     Ok(tauri::ipc::Response::new(bytes))
 }

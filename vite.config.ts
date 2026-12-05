@@ -19,7 +19,7 @@ const srcDir = path.resolve(__dirname, 'src');
 function platformEntryPlugin(desktop: boolean): Plugin {
   const desktopMap: Record<string, string> = {
     [path.resolve(srcDir, 'data')]: path.resolve(srcDir, 'data.desktop.ts'),
-    [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'desktop/storage.ts'),
+    [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'desktop/storageClient.ts'),
     [path.resolve(srcDir, 'importScan')]: path.resolve(srcDir, 'desktop/importScan.ts'),
     [path.resolve(srcDir, 'validation')]: path.resolve(srcDir, 'desktop/validation.ts'),
   };
@@ -69,7 +69,7 @@ export default defineConfig({
           },
           {
             find: /^\.\/storage$/,
-            replacement: path.resolve(__dirname, 'src/desktop/storage.ts'),
+            replacement: path.resolve(__dirname, 'src/desktop/storageClient.ts'),
           },
           {
             find: /^\.\/importScan$/,

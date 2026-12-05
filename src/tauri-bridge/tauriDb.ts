@@ -221,6 +221,46 @@ export async function sqliteSaveSettings(settings: Settings): Promise<Settings> 
   return settings;
 }
 
+export async function storageListLibrary(): Promise<Summary[]> {
+  try {
+    const records = await invokeCommand('storage_list_library');
+    return Array.isArray(records) ? records : [];
+  } catch (err) {
+    console.warn('Tauri storageListLibrary failed:', err);
+    return [];
+  }
+}
+
+export async function storageGetBookmarkedMangaIds(): Promise<{
+  allBookmarkedIds: string[];
+  mangaBookmarkedIds: string[];
+}> {
+  try {
+    const res = await invokeCommand('storage_get_bookmarked_manga_ids');
+    return {
+      allBookmarkedIds: res?.allBookmarkedIds ?? [],
+      mangaBookmarkedIds: res?.mangaBookmarkedIds ?? [],
+    };
+  } catch (err) {
+    console.warn('Tauri storageGetBookmarkedMangaIds failed:', err);
+    return { allBookmarkedIds: [], mangaBookmarkedIds: [] };
+  }
+}
+
+export async function storageGetSettings(): Promise<Settings | undefined> {
+  try {
+    const record = await invokeCommand('storage_get_settings');
+    return record ?? undefined;
+  } catch (err) {
+    console.warn('Tauri storageGetSettings failed:', err);
+    return undefined;
+  }
+}
+
+export async function storageSaveSettings(settings: Settings): Promise<Settings> {
+  return await invokeCommand('storage_save_settings', { settings });
+}
+
 export async function exportBackup(): Promise<string> {
   return await invokeCommand('export_library_backup');
 }

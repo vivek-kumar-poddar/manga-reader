@@ -384,6 +384,21 @@ export interface TauriCommands {
     args: { payload: { titles: unknown[]; settings?: unknown } };
     return: boolean;
   };
+  storage_list_library: { args: Record<string, never>; return: Summary[] };
+  storage_get_bookmarked_manga_ids: {
+    args: Record<string, never>;
+    return: { allBookmarkedIds: string[]; mangaBookmarkedIds: string[] };
+  };
+  storage_check_access: {
+    args: { mangaId?: string; localPath?: string; force?: boolean };
+    return: boolean;
+  };
+  storage_read_manga_page: {
+    args: { mangaId?: string; relativePath: string; localPath?: string };
+    return: ArrayBuffer | number[] | Uint8Array;
+  };
+  storage_get_settings: { args: Record<string, never>; return: Settings | null };
+  storage_save_settings: { args: { settings: Settings }; return: Settings };
   index_title: {
     args: {
       root: string;
@@ -531,6 +546,19 @@ export interface DesktopAPI {
   repoDeleteManga?(id: string): Promise<void>;
   repoClearLibrary?(): Promise<void>;
   repoMigrateLegacyLibrary?(payload: { titles: unknown[]; settings?: unknown }): Promise<boolean>;
+  storageListLibrary?(): Promise<Summary[]>;
+  storageGetBookmarkedMangaIds?(): Promise<{
+    allBookmarkedIds: string[];
+    mangaBookmarkedIds: string[];
+  }>;
+  storageCheckAccess?(mangaId?: string, localPath?: string, force?: boolean): Promise<boolean>;
+  storageReadMangaPage?(
+    mangaId?: string,
+    relativePath?: string,
+    localPath?: string,
+  ): Promise<ArrayBuffer | null>;
+  storageGetSettings?(): Promise<Settings | undefined>;
+  storageSaveSettings?(settings: Settings): Promise<Settings>;
   sqliteResetProgress?(): Promise<void>;
   sqliteToggleMangaBookmark?(mangaId: string): Promise<boolean>;
   sqliteMarkAllChapters?(mangaId: string, read: boolean): Promise<void>;

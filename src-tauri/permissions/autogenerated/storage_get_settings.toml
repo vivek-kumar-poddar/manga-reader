@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-get-settings"
+description = "Enables the storage_get_settings command without any pre-configured scope."
+commands.allow = ["storage_get_settings"]
+
+[[permission]]
+identifier = "deny-storage-get-settings"
+description = "Denies the storage_get_settings command without any pre-configured scope."
+commands.deny = ["storage_get_settings"]

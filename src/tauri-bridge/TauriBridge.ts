@@ -19,6 +19,8 @@ export class TauriDesktopBridge implements DesktopAPI {
   checkLibraryAccess = tauriFs.checkLibraryAccess;
   cancelScan = tauriFs.cancelScan;
   readFile = tauriFs.readFile;
+  storageCheckAccess = tauriFs.storageCheckAccess;
+  storageReadMangaPage = tauriFs.storageReadMangaPage;
   convertFileSrc = tauriFs.convertFileSrc;
 
   // Images & dimensions
@@ -59,6 +61,10 @@ export class TauriDesktopBridge implements DesktopAPI {
   sqliteMarkAllChapters = tauriDb.sqliteMarkAllChapters;
   sqliteGetSettings = tauriDb.sqliteGetSettings;
   sqliteSaveSettings = tauriDb.sqliteSaveSettings;
+  storageListLibrary = tauriDb.storageListLibrary;
+  storageGetBookmarkedMangaIds = tauriDb.storageGetBookmarkedMangaIds;
+  storageGetSettings = tauriDb.storageGetSettings;
+  storageSaveSettings = tauriDb.storageSaveSettings;
   exportBackup = tauriDb.exportBackup;
   restoreBackup = tauriDb.restoreBackup;
   validateBackup = tauriDb.validateBackup;

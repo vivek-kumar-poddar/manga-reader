@@ -524,6 +524,7 @@ pub async fn import_backup_from_file(app: AppHandle) -> Result<Option<serde_json
         .write(move |conn| crate::db::restore_backup_tx(conn, &payload))
         .await
         .map_err(|e| e.to_string())?;
+    crate::storage::invalidate_storage_cache(&app);
 
     Ok(Some(applied_settings))
 }

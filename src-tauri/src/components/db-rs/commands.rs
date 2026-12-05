@@ -22,12 +22,15 @@ pub async fn is_library_migrated(state: State<'_, DbState>) -> DbResult<bool> {
 
 #[tauri::command]
 pub async fn import_legacy_library(
+    app: AppHandle,
     state: State<'_, DbState>,
     payload: LegacyBackupPayload,
 ) -> DbResult<bool> {
-    state
+    let ok = state
         .write(move |conn| import_legacy_library_tx(conn, &payload).map(|_| true))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(ok)
 }
 
 #[tauri::command]
@@ -113,12 +116,15 @@ pub async fn sqlite_open_reader(
 
 #[tauri::command]
 pub async fn sqlite_save_manga(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga: MangaRecord,
 ) -> DbResult<SaveMangaResult> {
-    state
+    let res = state
         .write(move |conn| crate::repo::save_manga_checked(conn, &manga))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(res)
 }
 
 #[tauri::command]
@@ -135,6 +141,7 @@ pub async fn sqlite_update_page_dimensions(
 
 #[tauri::command]
 pub async fn sqlite_save_progress(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga_id: String,
     chapter_index: usize,
@@ -148,7 +155,7 @@ pub async fn sqlite_save_progress(
     if let Some(ref bms) = bookmarks {
         crate::repo::validate_bookmarks_limit(bms.len())?;
     }
-    state
+    let res = state
         .write(move |conn| {
             save_progress(
                 conn,
@@ -162,31 +169,41 @@ pub async fn sqlite_save_progress(
                 expected_updated_at,
             )
         })
-        .await
+        .await?;
+    if res == "saved" {
+        crate::storage::invalidate_storage_cache(&app);
+    }
+    Ok(res)
 }
 
 #[tauri::command]
 pub async fn sqlite_add_bookmark(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga_id: String,
     chapter_name: String,
     position: PositionRecord,
 ) -> DbResult<Vec<PositionRecord>> {
-    state
+    let res = state
         .write(move |conn| add_bookmark(conn, &manga_id, &chapter_name, &position))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_bookmarks(&app);
+    Ok(res)
 }
 
 #[tauri::command]
 pub async fn sqlite_remove_bookmark(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga_id: String,
     chapter_name: String,
     position: PositionRecord,
 ) -> DbResult<Vec<PositionRecord>> {
-    state
+    let res = state
         .write(move |conn| remove_bookmark(conn, &manga_id, &chapter_name, &position))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_bookmarks(&app);
+    Ok(res)
 }
 
 #[tauri::command]
@@ -207,39 +224,55 @@ pub async fn get_bookmark_cards(
 }
 
 #[tauri::command]
-pub async fn sqlite_delete_manga(state: State<'_, DbState>, id: String) -> DbResult<()> {
-    state.write(move |conn| delete_manga(conn, &id)).await
+pub async fn sqlite_delete_manga(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    id: String,
+) -> DbResult<()> {
+    state.write(move |conn| delete_manga(conn, &id)).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn sqlite_clear_library(state: State<'_, DbState>) -> DbResult<()> {
-    state.write(clear_library).await
+pub async fn sqlite_clear_library(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
+    state.write(clear_library).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn sqlite_reset_progress(state: State<'_, DbState>) -> DbResult<()> {
-    state.write(reset_progress).await
+pub async fn sqlite_reset_progress(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
+    state.write(reset_progress).await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn sqlite_toggle_manga_bookmark(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga_id: String,
 ) -> DbResult<bool> {
-    state
+    let res = state
         .write(move |conn| toggle_manga_bookmark(conn, &manga_id))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_bookmarks(&app);
+    Ok(res)
 }
 
 #[tauri::command]
 pub async fn sqlite_mark_all_chapters(
+    app: AppHandle,
     state: State<'_, DbState>,
     manga_id: String,
     read: bool,
 ) -> DbResult<()> {
     state
         .write(move |conn| mark_all_chapters(conn, &manga_id, read))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -284,6 +317,7 @@ pub async fn export_library_backup(state: State<'_, DbState>) -> DbResult<String
 
 #[tauri::command]
 pub async fn restore_library_backup(
+    app: AppHandle,
     state: State<'_, DbState>,
     backup_json: String,
 ) -> DbResult<serde_json::Value> {
@@ -295,7 +329,9 @@ pub async fn restore_library_backup(
     .map_err(|e| DbError::Task(format!("Validation task failed: {e}")))?
     .map_err(DbError::Validation)?;
 
-    state
+    let res = state
         .write(move |conn| restore_backup_tx(conn, &payload))
-        .await
+        .await?;
+    crate::storage::invalidate_storage_cache(&app);
+    Ok(res)
 }

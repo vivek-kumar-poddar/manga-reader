@@ -45,7 +45,7 @@ export {
   access,
   sessionFiles,
   type SaveProgressResult,
-} from './desktop/storage';
+} from './desktop/storageClient';
 
 export { clearImageQueue } from './imageQueue';
 export { clearObjectUrlPool } from './objectUrlPool';

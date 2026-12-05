@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-list-library"
+description = "Enables the storage_list_library command without any pre-configured scope."
+commands.allow = ["storage_list_library"]
+
+[[permission]]
+identifier = "deny-storage-list-library"
+description = "Denies the storage_list_library command without any pre-configured scope."
+commands.deny = ["storage_list_library"]

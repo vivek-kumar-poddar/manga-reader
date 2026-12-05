@@ -1600,6 +1600,7 @@ pub async fn index_title(
             db_state
                 .save_manga_sync(&rec)
                 .map_err(|e| format!("Failed to save indexed manga to database: {e}"))?;
+            crate::storage::invalidate_storage_cache(&app_for_commit);
         }
 
         Ok(resolved_slug)
@@ -1828,6 +1829,7 @@ pub async fn prepare_chapter_core(
             .write(move |conn| crate::db::save_manga(conn, &manga_to_save))
             .await
             .map_err(|e| format!("Failed to save prepared chapter: {e}"))?;
+        crate::storage::invalidate_storage_cache(app);
     }
 
     let pages = manga.chapters[chapter_index]

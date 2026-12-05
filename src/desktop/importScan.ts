@@ -7,7 +7,7 @@ import {
   clearDirHandleCache,
   broadcastSync,
   type SourceFile,
-} from './storage';
+} from './storageClient';
 
 export interface Issue {
   path: string;
