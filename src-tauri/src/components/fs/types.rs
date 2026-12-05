@@ -47,17 +47,6 @@ pub enum FsError {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FolderEntry {
-    pub relative_path: String,
-    pub absolute_path: String,
-    pub size: u64,
-    pub modified: f64,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct DiscoveredPage {
     pub name: String,
     pub relative_path: String,

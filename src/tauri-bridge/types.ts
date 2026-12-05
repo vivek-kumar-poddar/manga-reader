@@ -9,15 +9,6 @@ import type {
   WindowRange,
 } from '../model';
 
-export interface FolderEntry {
-  relativePath: string;
-  absolutePath: string;
-  size: number;
-  modified: number;
-  width?: number | null;
-  height?: number | null;
-}
-
 export interface DiscoveredPage {
   name: string;
   relativePath: string;
@@ -113,6 +104,29 @@ export interface PrepareChapterDto {
   updatedAt: number;
   revision: number;
   issues: Array<{ path: string; reason: string }>;
+}
+
+export interface ChapterPreviewDto {
+  name: string;
+  pageCount: number;
+}
+
+export interface PlannedDesktopTitleDto {
+  title: string;
+  localPath: string;
+  candidateCount: number;
+  chapters: ChapterPreviewDto[];
+  targetId?: string | null;
+  targetTitle?: string | null;
+  sort: string;
+  contentMismatch: boolean;
+  titleMismatch: boolean;
+  issues: Array<{ path: string; reason: string }>;
+}
+
+export interface DesktopImportPlanResponse {
+  rootPath: string;
+  plans: PlannedDesktopTitleDto[];
 }
 
 export interface IndexTitleOptions {
@@ -222,7 +236,6 @@ export interface SortableSummary {
 
 export interface TauriCommands {
   select_folder: { args: Record<string, never>; return: string | null };
-  list_folder: { args: { folderPath: string; scanId?: string }; return: FolderEntry[] };
   read_file: { args: { absolutePath: string }; return: ArrayBuffer | number[] | Uint8Array };
   get_image_dimensions: { args: { absolutePath: string }; return: [number, number] | null };
   get_header_dimensions: {
@@ -260,7 +273,6 @@ export interface TauriCommands {
     args: { folderPath: string; scanId?: string };
     return: LibraryDiscovery | null;
   };
-  is_same_path: { args: { pathA: string; pathB: string }; return: boolean };
   set_progress_bar: { args: { progress: number }; return: void };
   show_main_window: { args: Record<string, never>; return: void };
   save_thumbnail: { args: Uint8Array | ArrayBuffer; return: void };
@@ -346,6 +358,15 @@ export interface TauriCommands {
     };
     return: PrepareChapterDto;
   };
+  plan_desktop_import: {
+    args: {
+      rootPath: string;
+      splitCollection: boolean;
+      targetId?: string;
+      targetOverrides?: Record<string, string | null>;
+    };
+    return: DesktopImportPlanResponse;
+  };
 
   schedule_background: { args: { mangaId: string; priorityChapter?: number }; return: boolean };
   stop_background: { args: { mangaId: string }; return: void };
@@ -391,7 +412,6 @@ export interface DesktopAPI {
   readonly isDesktop: boolean;
   readonly isTauri: boolean;
   selectFolder(): Promise<string | null>;
-  listFolder(folderPath: string, options?: ListFolderOptions): Promise<FolderEntry[]>;
   discoverLibrary?(
     folderPath: string,
     options?: ListFolderOptions,
@@ -399,7 +419,6 @@ export interface DesktopAPI {
   naturalSortPaths?(paths: string[]): Promise<string[]>;
   resolvePath?(mangaId?: string, relativePath?: string, localPath?: string): Promise<string>;
   checkAccess?(mangaId?: string, localPath?: string): Promise<boolean>;
-  isSamePath?(pathA: string, pathB: string): Promise<boolean>;
   cancelScan?(scanId: string): Promise<boolean>;
   readFile(absolutePath: string): Promise<ArrayBuffer | null>;
   getImageDimensions?(absolutePath: string): Promise<{ width: number; height: number } | null>;
@@ -490,6 +509,12 @@ export interface DesktopAPI {
     onProgress?: (progress: IndexScanProgress) => void,
     signal?: AbortSignal,
   ): Promise<PrepareChapterDto>;
+  planDesktopImport?(
+    rootPath: string,
+    splitCollection: boolean,
+    targetId?: string,
+    targetOverrides?: Record<string, string | null>,
+  ): Promise<DesktopImportPlanResponse>;
 
   scheduleBackground?(mangaId: string, priorityChapter?: number): Promise<boolean>;
   stopBackground?(mangaId: string): Promise<void>;

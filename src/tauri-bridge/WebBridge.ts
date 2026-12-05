@@ -10,13 +10,13 @@ import type {
 } from '../model';
 import type {
   DesktopAPI,
-  FolderEntry,
   LibraryDiscovery,
   CachedImageResult,
   BookmarkCardsQuery,
   BookmarkCardsResult,
   IndexTitleDto,
   PrepareChapterDto,
+  DesktopImportPlanResponse,
   PageImageResourceOptions,
   DesktopUpdateInfo,
   StorageStats,
@@ -35,10 +35,6 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async selectFolder(): Promise<string | null> {
     return null;
-  }
-
-  async listFolder(): Promise<FolderEntry[]> {
-    return [];
   }
 
   async discoverLibrary(): Promise<LibraryDiscovery | null> {
@@ -196,19 +192,16 @@ export class WebDesktopBridge implements DesktopAPI {
     return null;
   }
 
-  async isSamePath(pathA: string, pathB: string): Promise<boolean> {
-    return (
-      pathA.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() ===
-      pathB.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-    );
-  }
-
   async indexTitle(): Promise<IndexTitleDto> {
     throw new Error('indexTitle is only available in desktop environment.');
   }
 
   async prepareChapter(): Promise<PrepareChapterDto> {
     throw new Error('prepareChapter is only available in desktop environment.');
+  }
+
+  async planDesktopImport(): Promise<DesktopImportPlanResponse> {
+    throw new Error('planDesktopImport is only available in desktop environment.');
   }
 
   convertFileSrc(filePath: string): string {

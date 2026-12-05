@@ -210,6 +210,47 @@ pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
     }))
 }
 
+pub type MangaMismatchInfo = (String, Option<String>, Vec<(String, u64, f64)>);
+
+pub fn get_manga_mismatch_info(conn: &Connection, id: &str) -> DbResult<Option<MangaMismatchInfo>> {
+    let row = conn
+        .query_row(
+            "SELECT title, sort FROM manga WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()?;
+
+    let (title, sort) = match row {
+        Some(v) => v,
+        None => return Ok(None),
+    };
+
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT p.path, p.size, p.modified
+        FROM pages p
+        JOIN chapters c ON p.manga_id = c.manga_id AND p.chapter_id = c.chapter_id
+        WHERE p.manga_id = ?1
+        ORDER BY c.chapter_idx ASC, p.idx ASC
+        "#,
+    )?;
+    let rows = stmt.query_map(params![id], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)? as u64,
+            r.get::<_, f64>(2)?,
+        ))
+    })?;
+
+    let mut pages = Vec::new();
+    for r in rows {
+        pages.push(r?);
+    }
+
+    Ok(Some((title, sort, pages)))
+}
+
 pub fn save_manga(conn: &mut Connection, manga: &MangaRecord) -> DbResult<()> {
     let tx = conn.transaction()?;
     insert_or_replace_manga(&tx, manga)?;

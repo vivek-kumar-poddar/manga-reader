@@ -1,0 +1,130 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use rusqlite::Connection;
+
+use crate::commands::fs::DiscoveredPage;
+use crate::db::{ChapterRecord, MangaRecord, PageRecord, init_db, save_manga};
+
+use super::planner::build_import_plans;
+
+fn setup_conn() -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    init_db(&conn).unwrap();
+    conn
+}
+
+fn page(rel: &str, root: &str, size: u64, modified: f64) -> DiscoveredPage {
+    let name = rel.split('/').next_back().unwrap_or(rel).to_string();
+    DiscoveredPage {
+        name,
+        relative_path: rel.to_string(),
+        absolute_path: format!("{root}/{rel}"),
+        width: Some(800),
+        height: Some(1200),
+        size,
+        modified,
+    }
+}
+
+#[test]
+fn test_plan_single_title_with_duplicate_and_mismatch_detection() {
+    let mut conn = setup_conn();
+    let root = PathBuf::from("C:/Manga/OnePiece");
+    let root_str = "C:/Manga/OnePiece";
+
+    let existing = MangaRecord {
+        id: "op-id".into(),
+        slug: Some("one-piece".into()),
+        title: "OnePiece".into(),
+        local_path: Some(root_str.into()),
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 200.0,
+        revision: Some(2),
+        sort: Some("reverse".into()),
+        chapters: vec![ChapterRecord {
+            id: Some("ch1".into()),
+            name: "Ch 1".into(),
+            pages: vec![
+                PageRecord {
+                    dimensions_pending: None,
+                    name: "01.jpg".into(),
+                    path: "Ch 1/01.jpg".into(),
+                    width: 800,
+                    height: 1200,
+                    size: Some(1000),
+                    modified: Some(5000.0),
+                },
+                PageRecord {
+                    dimensions_pending: None,
+                    name: "02.jpg".into(),
+                    path: "Ch 1/02.jpg".into(),
+                    width: 800,
+                    height: 1200,
+                    size: Some(2000),
+                    modified: Some(6000.0),
+                },
+            ],
+            read: false,
+            position: None,
+            bookmarks: None,
+        }],
+    };
+    save_manga(&mut conn, &existing).unwrap();
+
+    // Matching folder -> duplicate detected, no mismatch, preserves sort = "reverse"
+    let matching = vec![
+        page("cover.jpg", root_str, 500, 1000.0),
+        page("Ch 1/01.jpg", root_str, 1000, 5000.0),
+        page("Ch 1/02.jpg", root_str, 2000, 6000.0),
+    ];
+    let res = build_import_plans(&root, &matching, false, None, &HashMap::new(), &conn).unwrap();
+    assert_eq!(res.plans.len(), 1);
+    assert_eq!(res.plans[0].target_id.as_deref(), Some("op-id"));
+    assert_eq!(res.plans[0].sort, "reverse");
+    assert!(!res.plans[0].content_mismatch);
+    assert!(!res.plans[0].title_mismatch);
+    assert_eq!(res.plans[0].candidate_count, 3);
+    // Cover skipped in chapter previews when total > 1
+    assert_eq!(res.plans[0].chapters.len(), 1);
+    assert_eq!(res.plans[0].chapters[0].name, "Ch 1");
+    assert_eq!(res.plans[0].chapters[0].page_count, 2);
+
+    // Explicit override to "new" clears target_id and mismatch flags
+    let mut overrides = HashMap::new();
+    overrides.insert("0".to_string(), None);
+    let res_new = build_import_plans(&root, &matching, false, None, &overrides, &conn).unwrap();
+    assert_eq!(res_new.plans[0].target_id, None);
+    assert_eq!(res_new.plans[0].sort, "natural");
+
+    // Different pages when explicitly targeting op-id -> flags contentMismatch
+    let mismatched = vec![page("Ch 99/01.jpg", root_str, 999, 9999.0)];
+    let res_mis =
+        build_import_plans(&root, &mismatched, false, Some("op-id"), &HashMap::new(), &conn)
+            .unwrap();
+    assert!(res_mis.plans[0].content_mismatch);
+    assert!(!res_mis.plans[0].title_mismatch);
+}
+
+#[test]
+fn test_plan_collection_split() {
+    let conn = setup_conn();
+    let root = PathBuf::from("C:/Manga/Collection");
+    let root_str = "C:/Manga/Collection";
+
+    let candidates = vec![
+        page("Alpha/Ch 1/01.jpg", root_str, 100, 10.0),
+        page("Alpha/Ch 2/01.jpg", root_str, 100, 10.0),
+        page("Beta/01.jpg", root_str, 100, 10.0),
+        page("loose.jpg", root_str, 100, 10.0),
+    ];
+
+    let res = build_import_plans(&root, &candidates, true, None, &HashMap::new(), &conn).unwrap();
+    assert_eq!(res.plans.len(), 3);
+    assert_eq!(res.plans[0].title, "Alpha");
+    assert_eq!(res.plans[0].chapters.len(), 2);
+    assert_eq!(res.plans[1].title, "Beta");
+    assert_eq!(res.plans[1].chapters[0].name, "Root pages");
+    assert_eq!(res.plans[2].title, "Collection — root pages");
+}

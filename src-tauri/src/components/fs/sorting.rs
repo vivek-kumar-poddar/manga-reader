@@ -162,7 +162,6 @@ pub fn natural_sort_paths(mut paths: Vec<String>) -> Vec<String> {
     paths
 }
 
-#[tauri::command(async)]
 pub fn is_same_path(path_a: String, path_b: String) -> bool {
     let pa = Path::new(path_a.trim());
     let pb = Path::new(path_b.trim());

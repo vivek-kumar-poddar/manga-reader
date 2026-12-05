@@ -96,7 +96,6 @@ export { normalizePath } from './paths';
 export { getPageImageUrl, getCoverImageUrl, type PageImageResourceOptions } from './tauriBridge';
 
 export {
-  DesktopHandle,
   naturalOrder,
   naturalSortPaths,
   ignored,

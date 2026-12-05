@@ -569,6 +569,21 @@ Verification battery:
 
 ---
 
+### Move Import Preview, Collection Splitting & Mismatch Detection to Rust (Step 56)
+
+- **Scope**:
+  - `src-tauri/src/components/import/{mod.rs,types.rs,planner.rs,commands.rs,tests.rs}`: Implemented `plan_desktop_import` reading `DiscoveryState` (with fast metadata-only fallback scan if expired) and `DbState` directly in Rust to compute single/split collection plans, chapter preview counts, duplicate `local_path` matching, `target_overrides`, and 24-page `contentMismatch`/`titleMismatch` checks without IPC marshaling of `DesktopHandle` maps or full `Manga` records.
+  - `src-tauri/src/components/db-rs/queries.rs`: Added lightweight `get_manga_mismatch_info`.
+  - `src/tauri-bridge/*`, `src/web/importScan.ts`, `src/data*.ts`, `src/useImport.ts`, `src/ImportDialogs.tsx`: Added `planDesktopImport`; removed obsolete `DesktopHandle`, `discoveredTitles`, `listFolder`/`list_folder`, `FolderEntry`, and `isSamePath`/`is_same_path` IPC command; skipped desktop `warmSources` and `getManga(plan.targetId)` round-trips while keeping web `FileSystemDirectoryHandle`/`File[]` preview/import paths intact.
+- **Verification**:
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`: PASS (0 warnings).
+  - `cargo test --manifest-path src-tauri/Cargo.toml --locked`: 88/88 PASS (including `test_plan_single_title_with_duplicate_and_mismatch_detection` and `test_plan_collection_split`).
+  - `npm run typecheck`: PASS (0 errors across `tsconfig.json` and `tsconfig.desktop.json`).
+  - `npm run build`: PASS (web PWA build).
+  - `npm run build:desktop`: PASS (desktop production build).
+
+---
+
 ## 3. Command Reference & Acceptance Benchmarks
 
 | Command                                                                     | Target             | Purpose / Invariant                                                                         |

@@ -128,7 +128,9 @@ export function useImport({
         sources = await read(options);
         if (activeOp.current !== opId) return;
         stagedSources.current = sources;
-        await warmSources(sources, options);
+        if (!desktopAPI.isDesktop || sources.some((s) => !s.localPath)) {
+          await warmSources(sources, options);
+        }
         if (activeOp.current !== opId) return;
         options.signal?.throwIfAborted();
 
@@ -196,8 +198,16 @@ export function useImport({
           if (activeOp.current !== opId) break;
           options.signal?.throwIfAborted();
           try {
-            const previous = plan.targetId ? await getManga(plan.targetId) : undefined;
-            const result = await indexSource(plan.source, options, previous, plan.sort);
+            const isDesktopSource = Boolean(desktopAPI.isDesktop && plan.source.localPath);
+            const previous =
+              !isDesktopSource && plan.targetId ? await getManga(plan.targetId) : undefined;
+            const result = await indexSource(
+              plan.source,
+              options,
+              previous,
+              plan.sort,
+              plan.targetId,
+            );
             if (activeOp.current !== opId || options.signal?.aborted) {
               break;
             }

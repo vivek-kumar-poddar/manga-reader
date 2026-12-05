@@ -2,13 +2,11 @@ fn main() {
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "select_folder",
-            "list_folder",
             "read_file",
             "get_image_dimensions",
             "cancel_scan",
             "natural_sort_paths",
             "discover_library",
-            "is_same_path",
             "resolve_manga_path",
             "check_access",
             "set_progress_bar",
@@ -42,6 +40,7 @@ fn main() {
             "export_library_backup",
             "restore_library_backup",
             "index_title",
+            "plan_desktop_import",
             "get_storage_stats",
             "save_file_dialog",
             "compute_offsets",

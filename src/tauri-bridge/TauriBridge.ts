@@ -12,14 +12,12 @@ export class TauriDesktopBridge implements DesktopAPI {
 
   // File system & directories
   selectFolder = tauriFs.selectFolder;
-  listFolder = tauriFs.listFolder;
   discoverLibrary = tauriFs.discoverLibrary;
   naturalSortPaths = tauriFs.naturalSortPaths;
   resolvePath = tauriFs.resolvePath;
   checkAccess = tauriFs.checkAccess;
   cancelScan = tauriFs.cancelScan;
   readFile = tauriFs.readFile;
-  isSamePath = tauriFs.isSamePath;
   convertFileSrc = tauriFs.convertFileSrc;
 
   // Images & dimensions
@@ -65,6 +63,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   // Indexing & background tasks
   indexTitle = tauriIndexing.indexTitle;
   prepareChapter = tauriIndexing.prepareChapter;
+  planDesktopImport = tauriIndexing.planDesktopImport;
   scheduleBackground = tauriIndexing.scheduleBackground;
   stopBackground = tauriIndexing.stopBackground;
   stopAllBackground = tauriIndexing.stopAllBackground;

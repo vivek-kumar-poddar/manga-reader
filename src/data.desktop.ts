@@ -94,7 +94,6 @@ export { getPageImageUrl, getCoverImageUrl, type PageImageResourceOptions } from
 export { stopBackground, scheduleBackground, resumeBackground } from './tauriBridge';
 
 export {
-  DesktopHandle,
   naturalOrder,
   naturalSortPaths,
   ignored,

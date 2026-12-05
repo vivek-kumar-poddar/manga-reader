@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plan-desktop-import"
+description = "Enables the plan_desktop_import command without any pre-configured scope."
+commands.allow = ["plan_desktop_import"]
+
+[[permission]]
+identifier = "deny-plan-desktop-import"
+description = "Denies the plan_desktop_import command without any pre-configured scope."
+commands.deny = ["plan_desktop_import"]

@@ -7,6 +7,7 @@ import type {
   IndexScanProgress,
   IndexTitleDto,
   PrepareChapterDto,
+  DesktopImportPlanResponse,
 } from './types';
 
 export async function indexTitle(
@@ -148,6 +149,20 @@ export async function prepareChapter(
       signal.removeEventListener('abort', abortHandler);
     }
   }
+}
+
+export async function planDesktopImport(
+  rootPath: string,
+  splitCollection: boolean,
+  targetId?: string,
+  targetOverrides?: Record<string, string | null>,
+): Promise<DesktopImportPlanResponse> {
+  return await invokeCommand('plan_desktop_import', {
+    rootPath,
+    splitCollection,
+    targetId,
+    targetOverrides,
+  });
 }
 
 export async function scheduleBackground(

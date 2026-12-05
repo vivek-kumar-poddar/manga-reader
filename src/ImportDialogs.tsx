@@ -1,5 +1,5 @@
 import Dropdown from './Dropdown';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Folder, FileImage } from 'lucide-react';
 import {
@@ -247,6 +247,13 @@ export interface ImportPlan {
   source: Source;
   targetId?: string;
   sort: Manga['sort'];
+  sourceIdx?: number;
+  subIdx?: number;
+  chapters?: ChapterPreview[];
+  candidateCount?: number;
+  targetTitle?: string;
+  contentMismatch?: boolean;
+  titleMismatch?: boolean;
 }
 
 export function ImportDialog({
@@ -262,7 +269,16 @@ export function ImportDialog({
   onClose: () => void;
   onImport: (plans: ImportPlan[]) => void;
 }) {
+  const isDesktopPlanning =
+    desktopAPI.isDesktop &&
+    Boolean(desktopAPI.planDesktopImport) &&
+    sources.every((s) => Boolean(s.localPath));
+
   const [modes, setModes] = useState<boolean[]>(sources.map(() => false));
+  const [targetOverrides, setTargetOverrides] = useState<Array<Record<string, string | null>>>(() =>
+    sources.map(() => ({})),
+  );
+  const editedTitlesRef = useRef<Map<string, string>>(new Map());
   const [plans, setPlans] = useState<ImportPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
@@ -275,38 +291,68 @@ export function ImportDialog({
     let live = true;
     setLoading(true);
     setError('');
+    setConfirmed(false);
     void (async () => {
       const list: ImportPlan[] = [];
-      for (let i = 0; i < sources.length; i++) {
-        const children = modes[i] ? await splitSource(sources[i]) : [sources[i]];
-        for (const source of children) {
-          let duplicate: Summary | undefined;
-          for (const candidate of library) {
-            if (source.handle && candidate.handle) {
-              try {
-                if (await source.handle.isSameEntry(candidate.handle)) {
-                  duplicate = candidate;
-                  break;
-                }
-              } catch {}
-            } else if (source.localPath && candidate.localPath) {
-              try {
-                const same = desktopAPI.isSamePath
-                  ? await desktopAPI.isSamePath(source.localPath, candidate.localPath)
-                  : source.localPath.toLowerCase().replace(/[\\/]+$/, '') ===
-                    candidate.localPath.toLowerCase().replace(/[\\/]+$/, '');
-                if (same) {
-                  duplicate = candidate;
-                  break;
-                }
-              } catch {}
-            }
+      if (isDesktopPlanning) {
+        for (let i = 0; i < sources.length; i++) {
+          const source = sources[i];
+          const overrides = targetOverrides[i];
+          const res = await desktopAPI.planDesktopImport!(
+            source.localPath!,
+            modes[i],
+            target?.id,
+            overrides && Object.keys(overrides).length > 0 ? overrides : undefined,
+          );
+          for (let j = 0; j < res.plans.length; j++) {
+            const p = res.plans[j];
+            const editedTitle = editedTitlesRef.current.get(`${i}:${j}`);
+            const title = editedTitle !== undefined ? editedTitle : p.title;
+            list.push({
+              source: {
+                title,
+                localPath: p.localPath,
+                files: new Map(),
+                issues: p.issues,
+                desktopCandidateCount: p.candidateCount,
+                desktopChapters: p.chapters,
+              },
+              targetId: p.targetId ?? undefined,
+              sort: (p.sort as Manga['sort']) || 'natural',
+              sourceIdx: i,
+              subIdx: j,
+              chapters: p.chapters,
+              candidateCount: p.candidateCount,
+              targetTitle: p.targetTitle ?? undefined,
+              contentMismatch: p.contentMismatch,
+              titleMismatch:
+                p.targetTitle !== undefined && p.targetTitle !== null
+                  ? p.targetTitle !== title
+                  : false,
+            });
           }
-          list.push({
-            source,
-            targetId: target?.id || duplicate?.id,
-            sort: target?.sort || 'natural',
-          });
+        }
+      } else {
+        for (let i = 0; i < sources.length; i++) {
+          const children = modes[i] ? await splitSource(sources[i]) : [sources[i]];
+          for (const source of children) {
+            let duplicate: Summary | undefined;
+            for (const candidate of library) {
+              if (source.handle && candidate.handle) {
+                try {
+                  if (await source.handle.isSameEntry(candidate.handle)) {
+                    duplicate = candidate;
+                    break;
+                  }
+                } catch {}
+              }
+            }
+            list.push({
+              source,
+              targetId: target?.id || duplicate?.id,
+              sort: target?.sort || 'natural',
+            });
+          }
         }
       }
       if (live) {
@@ -322,7 +368,7 @@ export function ImportDialog({
     return () => {
       live = false;
     };
-  }, [sources, modes, library, target]);
+  }, [sources, modes, targetOverrides, library, target, isDesktopPlanning]);
 
   const structuralKey = useMemo(
     () => plans.map((p, idx) => `${idx}:${p.targetId ?? 'new'}:${p.sort ?? 'natural'}`).join('|'),
@@ -330,7 +376,10 @@ export function ImportDialog({
   );
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || isDesktopPlanning) {
+      setChecking(false);
+      return;
+    }
     let live = true;
     const controller = new AbortController();
     setConfirmed(false);
@@ -409,16 +458,19 @@ export function ImportDialog({
       live = false;
       controller.abort();
     };
-  }, [structuralKey, loading]);
+  }, [structuralKey, loading, isDesktopPlanning]);
 
   const titleMismatch = plans.some((p) => {
     if (!p.targetId) return false;
-    const savedTitle =
-      targetTitles.get(p.targetId) ?? library.find((m) => m.id === p.targetId)?.title;
+    const savedTitle = isDesktopPlanning
+      ? p.targetTitle
+      : (targetTitles.get(p.targetId) ?? library.find((m) => m.id === p.targetId)?.title);
     return savedTitle !== undefined && savedTitle !== p.source.title;
   });
 
-  const mismatch = contentMismatch || titleMismatch;
+  const mismatch =
+    (isDesktopPlanning ? plans.some((p) => Boolean(p.contentMismatch)) : contentMismatch) ||
+    titleMismatch;
 
   const duplicateTargets = plans.some(
     (p, i) => p.targetId && plans.some((q, j) => j < i && q.targetId === p.targetId),
@@ -437,9 +489,14 @@ export function ImportDialog({
             <Dropdown
               aria-label={'Folder grouping for ' + source.title}
               value={modes[i] ? 'collection' : 'single'}
-              onChange={(e) =>
-                setModes((m) => m.map((v, j) => (j === i ? e.target.value === 'collection' : v)))
-              }
+              onChange={(e) => {
+                const isCollection = e.target.value === 'collection';
+                for (const key of Array.from(editedTitlesRef.current.keys())) {
+                  if (key.startsWith(`${i}:`)) editedTitlesRef.current.delete(key);
+                }
+                setTargetOverrides((prev) => prev.map((v, j) => (j === i ? {} : v)));
+                setModes((m) => m.map((v, j) => (j === i ? isCollection : v)));
+              }}
             >
               <option value="single">One title</option>
               <option value="collection">Multiple titles (one per subfolder)</option>
@@ -452,20 +509,25 @@ export function ImportDialog({
         <p role="alert">{error}</p>
       ) : (
         plans.map((plan, i) => {
-          const groups: ChapterPreview[] = chapterPreviews(plan.source);
+          const groups: ChapterPreview[] = plan.chapters ?? chapterPreviews(plan.source);
+          const candidateCount = plan.candidateCount ?? plan.source.files.size;
           return (
             <section className="import-preview" key={i}>
               <label>
                 Title
                 <input
                   value={plan.source.title}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    if (plan.sourceIdx !== undefined && plan.subIdx !== undefined) {
+                      editedTitlesRef.current.set(`${plan.sourceIdx}:${plan.subIdx}`, nextTitle);
+                    }
                     setPlans((p) =>
                       p.map((v, j) =>
-                        j === i ? { ...v, source: { ...v.source, title: e.target.value } } : v,
+                        j === i ? { ...v, source: { ...v.source, title: nextTitle } } : v,
                       ),
-                    )
-                  }
+                    );
+                  }}
                 />
               </label>
               <div className="import-options">
@@ -474,18 +536,26 @@ export function ImportDialog({
                   <Dropdown
                     aria-label="Save as"
                     value={plan.targetId || 'new'}
-                    onChange={(e) =>
-                      setPlans((p) =>
-                        p.map((v, j) =>
-                          j === i
-                            ? {
-                                ...v,
-                                targetId: e.target.value === 'new' ? undefined : e.target.value,
-                              }
-                            : v,
-                        ),
-                      )
-                    }
+                    onChange={(e) => {
+                      const nextTarget = e.target.value === 'new' ? null : e.target.value;
+                      if (
+                        isDesktopPlanning &&
+                        plan.sourceIdx !== undefined &&
+                        plan.subIdx !== undefined
+                      ) {
+                        const sIdx = plan.sourceIdx;
+                        const subKey = String(plan.subIdx);
+                        setTargetOverrides((prev) =>
+                          prev.map((ov, j) => (j === sIdx ? { ...ov, [subKey]: nextTarget } : ov)),
+                        );
+                      } else {
+                        setPlans((p) =>
+                          p.map((v, j) =>
+                            j === i ? { ...v, targetId: nextTarget ?? undefined } : v,
+                          ),
+                        );
+                      }
+                    }}
                   >
                     <option value="new">Add separate title</option>
                     {library.map((m) => (
@@ -516,8 +586,7 @@ export function ImportDialog({
               </div>
               <details>
                 <summary>
-                  {groups.length} chapters · {plan.source.files.size} candidate images — view
-                  grouping
+                  {groups.length} chapters · {candidateCount} candidate images — view grouping
                 </summary>
                 <ul>
                   {groups.map(({ name, pageCount }) => (
@@ -568,7 +637,11 @@ export function ImportDialog({
             checking ||
             !!error ||
             !plans.length ||
-            plans.some((p) => !p.source.title.trim() || !chapterGroups(p.source).size) ||
+            plans.some(
+              (p) =>
+                !p.source.title.trim() ||
+                !(p.chapters ? p.chapters.length : chapterGroups(p.source).size),
+            ) ||
             duplicateTargets ||
             (mismatch && !confirmed)
           }

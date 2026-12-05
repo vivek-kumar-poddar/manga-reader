@@ -3,6 +3,8 @@
 
 pub mod commands;
 pub mod db;
+#[path = "components/import/mod.rs"]
+pub mod import;
 pub mod migration;
 pub mod protocol;
 pub mod validation;
@@ -37,13 +39,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::fs::select_folder,
-            commands::fs::list_folder,
             commands::fs::read_file,
             commands::fs::get_image_dimensions,
             commands::fs::cancel_scan,
             commands::fs::natural_sort_paths,
             commands::fs::discover_library,
-            commands::fs::is_same_path,
             commands::fs::resolve_manga_path,
             commands::fs::check_access,
             commands::window::set_progress_bar,
@@ -88,6 +88,7 @@ pub fn run() {
             commands::indexing::stop_background,
             commands::indexing::stop_all_background,
             commands::indexing::resume_background,
+            import::plan_desktop_import,
             commands::diagnostics::record_diagnostic,
             commands::diagnostics::get_diagnostics,
             commands::geometry::compute_offsets,

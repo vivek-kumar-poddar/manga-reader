@@ -1,4 +1,4 @@
-import { uniqueSlug, normalizeRelativePath } from '../paths';
+import { uniqueSlug } from '../paths';
 import { type Directory, type Page, type Manga } from '../model';
 import { matchingPosition } from './validation';
 import {
@@ -11,7 +11,6 @@ import {
 } from '../limits';
 import { desktopAPI } from '../tauri-bridge/api';
 import { dimensions, thumbnail, imageFile } from '../tauri-bridge/imageUtils';
-import type { FolderEntry } from '../tauri-bridge/types';
 import {
   db,
   getManga,
@@ -162,35 +161,6 @@ function alive(signal?: AbortSignal) {
   signal?.throwIfAborted();
 }
 
-export class DesktopHandle {
-  readonly kind = 'file';
-  constructor(
-    readonly name: string,
-    readonly absolutePath: string,
-    readonly size: number,
-    readonly modified: number,
-    readonly width?: number | null,
-    readonly height?: number | null,
-  ) {}
-
-  get absPath(): string {
-    return this.absolutePath;
-  }
-
-  get lastModified(): number {
-    return this.modified;
-  }
-
-  async getFile(): Promise<File> {
-    if (!desktopAPI.isDesktop) throw new Error('Desktop API not available.');
-    const buffer = await desktopAPI.readFile(this.absolutePath);
-    if (!buffer) {
-      throw new Error(`Failed to read file from desktop path: ${this.absolutePath}`);
-    }
-    return new File([buffer], this.name, { lastModified: this.modified });
-  }
-}
-
 export type { SourceFile };
 
 export type Source = {
@@ -199,7 +169,8 @@ export type Source = {
   localPath?: string;
   files: Map<string, SourceFile>;
   issues: Issue[];
-  discoveredTitles?: import('../tauriBridge').LibraryDiscovery['titles'];
+  desktopCandidateCount?: number;
+  desktopChapters?: ChapterPreview[];
 };
 
 const readFile = (f: SourceFile) =>
@@ -241,6 +212,7 @@ export async function warmSources(
 ) {
   assertSourcesLimits(sources);
   for (const source of sources) {
+    if (desktopAPI.isDesktop && source.localPath) continue;
     options.update?.({ phase: 'discover', done: source.files.size, total: 0, title: source.title });
     const compare =
       sort === 'name'
@@ -248,20 +220,12 @@ export async function warmSources(
         : sort === 'reverse'
           ? (a: string, b: string) => naturalOrder(b, a)
           : naturalOrder;
-    let chapterKeys = [...chapterGroups(source).keys()];
-    if (desktopAPI.isDesktop && desktopAPI.naturalSortPaths && sort !== 'name') {
-      chapterKeys = await desktopAPI.naturalSortPaths(chapterKeys);
-      if (sort === 'reverse') chapterKeys.reverse();
-    } else {
-      chapterKeys.sort(compare);
-    }
+    const chapterKeys = [...chapterGroups(source).keys()];
+    chapterKeys.sort(compare);
     const chapters = new Set(chapterKeys.slice(0, limits.warmChapters));
-    const entries = [...source.files].filter(([path, entry]) => {
-      if (entry instanceof DesktopHandle && entry.width && entry.height) return false;
-      return chapters.has(
-        path.includes('/') ? path.split('/').slice(0, -1).join(' / ') : 'Root pages',
-      );
-    });
+    const entries = [...source.files].filter(([path]) =>
+      chapters.has(path.includes('/') ? path.split('/').slice(0, -1).join(' / ') : 'Root pages'),
+    );
     await pooled(
       entries,
       async ([, entry]) => {
@@ -285,6 +249,15 @@ export async function warmSources(
 }
 
 function assertSourceLimits(source: Source) {
+  if (source.desktopCandidateCount !== undefined) {
+    assertAtMost(source.desktopCandidateCount, limits.pagesPerTitle, 'Image candidates per title');
+    assertAtMost(
+      source.desktopChapters?.length ?? 0,
+      limits.chaptersPerTitle,
+      'Chapters per title',
+    );
+    return;
+  }
   assertAtMost(source.files.size, limits.pagesPerTitle, 'Image candidates per title');
   for (const path of source.files.keys()) assertPathLimits(path);
   assertAtMost(chapterGroups(source).size, limits.chaptersPerTitle, 'Chapters per title');
@@ -294,7 +267,7 @@ function assertSourcesLimits(sources: Source[]) {
   assertAtMost(sources.length, limits.titles, 'Selected titles');
   let total = 0;
   for (const source of sources) {
-    total += source.files.size;
+    total += source.desktopCandidateCount ?? source.files.size;
     assertAtMost(total, limits.discoveryEntries, 'Selected image candidates');
     assertSourceLimits(source);
   }
@@ -484,137 +457,54 @@ export async function fromDesktopFolder(
   folderPath: string,
   options: ScanOptions = {},
 ): Promise<Source> {
-  if (!desktopAPI.isDesktop) throw new Error('Desktop API not available.');
+  if (!desktopAPI.isDesktop || !desktopAPI.discoverLibrary) {
+    throw new Error('Desktop API not available.');
+  }
   void desktopAPI.recordOpenedRoot?.(folderPath);
   const folderName = folderPath.split(/[\\/]/).at(-1) ?? folderPath;
-  const source: Source = { title: folderName, localPath: folderPath, files: new Map(), issues: [] };
 
-  if (desktopAPI.discoverLibrary) {
-    try {
-      const discovery = await withinTime(
-        desktopAPI.discoverLibrary(folderPath, {
-          signal: options.signal,
-          onProgress: (prog) => {
-            options.update?.({
-              phase: 'discover',
-              done: prog.done,
-              total: prog.total,
-              title: folderName,
-            });
-            if (prog.total > 0) {
-              desktopAPI.setProgressBar(prog.done / prog.total);
-            }
-          },
-        }),
-        limits.ioTimeoutMs * 5,
-        'Discovering library',
-        options.signal,
-      );
-
-      if (discovery && discovery.titles.length > 0) {
-        source.discoveredTitles = discovery.titles;
-        let discovered = 0;
-        for (const title of discovery.titles) {
-          for (const ch of title.chapters) {
-            for (const p of ch.pages) {
-              alive(options.signal);
-              const relPath =
-                discovery.titles.length > 1 ? `${title.title}/${p.relativePath}` : p.relativePath;
-              assertPathLimits(relPath);
-              assertAtMost(++discovered, limits.discoveryEntries, 'Discovered entries');
-              assertAtMost(
-                source.files.size + 1,
-                limits.pagesPerTitle,
-                'Image candidates per title',
-              );
-              source.files.set(
-                relPath,
-                new DesktopHandle(
-                  p.name,
-                  p.absolutePath,
-                  p.size,
-                  p.modified,
-                  p.width,
-                  p.height,
-                ) as unknown as FileSystemFileHandle,
-              );
-            }
-          }
-        }
+  const discovery = await withinTime(
+    desktopAPI.discoverLibrary(folderPath, {
+      signal: options.signal,
+      onProgress: (prog) => {
         options.update?.({
           phase: 'discover',
-          done: source.files.size,
-          total: source.files.size,
+          done: prog.done,
+          total: prog.total,
           title: folderName,
         });
-        return source;
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') throw e;
-      if (e instanceof LimitError) throw e;
-    }
-  }
+        if (prog.total > 0) {
+          desktopAPI.setProgressBar(prog.done / prog.total);
+        }
+      },
+    }),
+    limits.ioTimeoutMs * 5,
+    'Discovering library',
+    options.signal,
+  );
 
-  let entries: FolderEntry[];
-  try {
-    entries = await withinTime(
-      desktopAPI.listFolder(folderPath, {
-        signal: options.signal,
-        onProgress: (prog) => {
-          options.update?.({
-            phase: 'discover',
-            done: prog.done,
-            total: prog.total,
-            title: folderName,
-          });
-          if (prog.total > 0) {
-            desktopAPI.setProgressBar(prog.done / prog.total);
-          }
-        },
-      }),
-      limits.ioTimeoutMs * 5,
-      'Listing folder',
-      options.signal,
-    );
-  } catch (e) {
-    throw new Error(errorMessage(e));
-  }
-  let discovered = 0;
-  for (const entry of entries) {
-    alive(options.signal);
-    const relPath = normalizeRelativePath(entry.relativePath);
-    if (ignored(relPath) || !imageFile({ name: relPath, type: '' })) continue;
-    try {
-      assertPathLimits(relPath);
-      assertAtMost(++discovered, limits.discoveryEntries, 'Discovered entries');
-      assertAtMost(source.files.size + 1, limits.pagesPerTitle, 'Image candidates per title');
-      const name = relPath.split('/').at(-1) ?? relPath;
-      source.files.set(
-        relPath,
-        new DesktopHandle(
-          name,
-          entry.absolutePath,
-          entry.size,
-          entry.modified,
-          entry.width,
-          entry.height,
-        ) as unknown as FileSystemFileHandle,
-      );
-    } catch (e) {
-      if (e instanceof LimitError) throw e;
-      source.issues.push({ path: relPath, reason: errorMessage(e) });
-    }
-    if (discovered % 256 === 0)
-      options.update?.({ phase: 'discover', done: source.files.size, total: 0, title: folderName });
-  }
+  const totalFiles = discovery?.totalFiles ?? 0;
+  const firstTitle = discovery?.titles?.[0];
+  const desktopChapters: ChapterPreview[] = (firstTitle?.chapters ?? []).map((c) => ({
+    name: c.name,
+    pageCount: c.pages.length,
+  }));
+
   options.update?.({
     phase: 'discover',
-    done: source.files.size,
-    total: source.files.size,
+    done: totalFiles,
+    total: totalFiles,
     title: folderName,
   });
-  await warmSources([source], options);
-  return source;
+
+  return {
+    title: folderName,
+    localPath: discovery?.rootPath || folderPath,
+    files: new Map(),
+    issues: [],
+    desktopCandidateCount: totalFiles,
+    desktopChapters,
+  };
 }
 
 interface Entry {
@@ -745,35 +635,6 @@ export function droppedSources(
 
 export async function splitSource(source: Source): Promise<Source[]> {
   assertSourceLimits(source);
-  if (source.discoveredTitles && source.discoveredTitles.length > 1) {
-    const splitTitles: Source[] = [];
-    for (const dt of source.discoveredTitles) {
-      const s: Source = {
-        title: dt.title,
-        localPath: dt.rootPath,
-        files: new Map(),
-        issues: [],
-      };
-      for (const ch of dt.chapters) {
-        for (const p of ch.pages) {
-          s.files.set(
-            p.relativePath,
-            new DesktopHandle(
-              p.name,
-              p.absolutePath,
-              p.size,
-              p.modified,
-              p.width,
-              p.height,
-            ) as unknown as FileSystemFileHandle,
-          );
-        }
-      }
-      splitTitles.push(s);
-      assertAtMost(splitTitles.length, limits.titles, 'Selected titles');
-    }
-    return splitTitles.length > 0 ? splitTitles : [source];
-  }
 
   const result = new Map<string, Source>();
   const sep = source.localPath?.includes('\\') ? '\\' : '/';
@@ -820,6 +681,7 @@ export function chapterGroups(source: Source) {
 }
 
 export function chapterPreviews(source: Source): ChapterPreview[] {
+  if (source.desktopChapters) return source.desktopChapters;
   const groups = chapterGroups(source);
   return Array.from(groups.entries(), ([name, pageCount]) => ({ name, pageCount }));
 }
@@ -858,9 +720,11 @@ export async function indexSource(
   options: ScanOptions = {},
   previous?: Manga,
   sort: Manga['sort'] = 'natural',
+  targetId?: string,
 ) {
   assertSourceLimits(source);
-  if (previous) stopBackground(previous.id);
+  const resolvedTargetId = targetId ?? previous?.id;
+  if (resolvedTargetId) stopBackground(resolvedTargetId);
 
   if (desktopAPI.isDesktop && desktopAPI.indexTitle && source.localPath) {
     alive(options.signal);
@@ -881,7 +745,7 @@ export async function indexSource(
         {
           sort,
           previous,
-          targetId: previous?.id,
+          targetId: resolvedTargetId,
           title: confirmedTitle,
           jobId,
           signal: options.signal,
@@ -966,10 +830,8 @@ export async function indexSource(
     const parts = path.split('/');
     const name = parts.length === 1 ? 'Root pages' : parts.slice(0, -1).join(' / ');
     const cached = oldPages.get(path);
-    const desktop = entry instanceof DesktopHandle ? entry : undefined;
-    const known = entry instanceof File ? entry : desktop;
-    const knownModified = entry instanceof File ? entry.lastModified : desktop?.lastModified;
-    const hasDesktopDim = Boolean(desktop?.width && desktop?.height);
+    const known = entry instanceof File ? entry : undefined;
+    const knownModified = entry instanceof File ? entry.lastModified : undefined;
     const unchanged = Boolean(
       known &&
       cached &&
@@ -981,11 +843,11 @@ export async function indexSource(
     pages.push({
       name: parts.at(-1)!,
       path,
-      width: desktop?.width ?? cached?.width ?? 800,
-      height: desktop?.height ?? cached?.height ?? 1200,
+      width: cached?.width ?? 800,
+      height: cached?.height ?? 1200,
       size: known?.size ?? cached?.size,
       modified: knownModified ?? cached?.modified,
-      dimensionsPending: !unchanged && !hasDesktopDim,
+      dimensionsPending: !unchanged,
     });
     grouped.set(name, pages);
   }
@@ -1013,27 +875,6 @@ export async function indexSource(
     async (page) => {
       try {
         const entry = source.files.get(page.path)!;
-        const desktop = entry instanceof DesktopHandle ? entry : undefined;
-        if (desktop?.width && desktop?.height && !page.dimensionsPending) {
-          assertImageDimensions(desktop.width, desktop.height);
-          done++;
-          return;
-        }
-        if (desktop && desktopAPI.isDesktop && desktopAPI.getImageDimensions) {
-          const dim = await desktopAPI.getImageDimensions(desktop.absPath);
-          if (dim && dim.width > 0 && dim.height > 0) {
-            assertImageDimensions(dim.width, dim.height);
-            Object.assign(page, {
-              width: dim.width,
-              height: dim.height,
-              size: desktop.size,
-              modified: desktop.lastModified,
-              dimensionsPending: false,
-            });
-            done++;
-            return;
-          }
-        }
         const staged = scanned.get(entry);
         const measured = staged ? await staged : undefined;
         const f = measured?.file || (await readFile(entry));
@@ -1129,22 +970,6 @@ export async function indexSource(
     .find(([p]) => !p.includes('/') && /^(thumbnail|cover)\./i.test(p))?.[1];
   let cover = previous?.cover;
   const mangaId = previous?.id || generateUUID();
-
-  const targetEntry = coverEntry || source.files.get(chapters[0].pages[0].path);
-  if (
-    !cover &&
-    desktopAPI.isDesktop &&
-    desktopAPI.generateThumbnail &&
-    targetEntry &&
-    'absPath' in targetEntry &&
-    typeof (targetEntry as any).absPath === 'string'
-  ) {
-    try {
-      await desktopAPI.generateThumbnail((targetEntry as any).absPath, mangaId);
-    } catch {
-      // Fallback to JS canvas thumbnail path
-    }
-  }
 
   if (!cover && !desktopAPI.isDesktop) {
     try {
