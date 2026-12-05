@@ -12,6 +12,7 @@ interface StorageTabProps {
   updateStorage: () => Promise<void>;
   exportData: () => Promise<void>;
   importData: (file?: File) => Promise<void>;
+  importFromDialog: () => Promise<void>;
   clear: () => Promise<void>;
   confirmAction: 'progress' | 'all' | null;
   setConfirmAction: (action: 'progress' | 'all' | null) => void;
@@ -28,6 +29,7 @@ export default function StorageTab({
   updateStorage,
   exportData,
   importData,
+  importFromDialog,
   clear,
   confirmAction,
   setConfirmAction,
@@ -126,7 +128,16 @@ export default function StorageTab({
               >
                 <Download size={16} /> Export metadata
               </button>
-              <button className="btn blue" onClick={() => inputRef.current?.click()}>
+              <button
+                className="btn blue"
+                onClick={() => {
+                  if (desktopAPI.isDesktop && desktopAPI.importBackupFromFile) {
+                    void importFromDialog();
+                  } else {
+                    inputRef.current?.click();
+                  }
+                }}
+              >
                 <Upload size={16} /> Import backup
               </button>
               <input

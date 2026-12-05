@@ -1,13 +1,14 @@
 use super::backup::{export_backup_json, restore_backup_tx};
 use super::error::DbError;
 use super::models::{
-    BookmarkCardsQuery, ChapterRecord, LegacyBackupPayload, MangaRecord, PageDimensionUpdate,
-    PageRecord, PositionRecord,
+    BookmarkCardsQuery, ChapterRecord, LegacyBackupPayload, MangaRecord, OpenReaderRequest,
+    PageDimensionUpdate, PageRecord, PositionRecord,
 };
 use super::queries::{
-    add_bookmark, get_bookmarked_ids, get_manga, get_manga_details, get_settings, list_library,
-    mark_all_chapters, query_bookmark_cards, remove_bookmark, save_manga, save_manga_allocated,
-    save_progress, save_settings, toggle_manga_bookmark, update_page_dimensions,
+    add_bookmark, build_library_view_data, get_bookmarked_ids, get_manga, get_manga_details,
+    get_settings, list_library, mark_all_chapters, prepare_reader_manga, query_bookmark_cards,
+    remove_bookmark, save_manga, save_manga_allocated, save_progress, save_settings,
+    toggle_manga_bookmark, update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, init_db, is_migrated, run_migrations, set_migrated};
 use super::state::DbState;
@@ -1134,4 +1135,136 @@ fn test_update_page_dimensions() {
     assert_eq!(page.dimensions_pending, None);
     // Revision stays untouched to avoid saveProgress stale conflicts
     assert_eq!(loaded.revision, Some(1));
+}
+
+#[test]
+fn test_prepare_reader_manga_by_slug_and_page_override() {
+    let mut conn = create_test_conn();
+    let manga = MangaRecord {
+        id: "reader-1".into(),
+        slug: Some("solo-leveling".into()),
+        title: "Solo Leveling".into(),
+        local_path: None,
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 100.0,
+        revision: Some(1),
+        sort: None,
+        chapters: vec![
+            ChapterRecord {
+                id: Some("ch-0".into()),
+                name: "Chapter 1".into(),
+                read: false,
+                position: None,
+                bookmarks: None,
+                pages: vec![PageRecord {
+                    name: "01.jpg".into(),
+                    path: "ch1/01.jpg".into(),
+                    width: 800,
+                    height: 1200,
+                    size: Some(10),
+                    modified: Some(1.0),
+                    dimensions_pending: None,
+                }],
+            },
+            ChapterRecord {
+                id: Some("ch-1".into()),
+                name: "Chapter 2".into(),
+                read: false,
+                position: None,
+                bookmarks: None,
+                pages: vec![
+                    PageRecord {
+                        name: "01.jpg".into(),
+                        path: "ch2/01.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(10),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                    PageRecord {
+                        name: "02.jpg".into(),
+                        path: "ch2/02.jpg".into(),
+                        width: 800,
+                        height: 1200,
+                        size: Some(10),
+                        modified: Some(1.0),
+                        dimensions_pending: None,
+                    },
+                ],
+            },
+        ],
+    };
+    save_manga(&mut conn, &manga).unwrap();
+
+    let (opened, ci) = prepare_reader_manga(
+        &conn,
+        &OpenReaderRequest {
+            manga_id: None,
+            slug: Some("solo-leveling".into()),
+            chapter_segment: Some("ch2".into()),
+            query_chapter: None,
+            query_page: Some(2),
+            query_offset: Some(0.35),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(opened.id, "reader-1");
+    assert_eq!(ci, 1);
+    let pos = opened.chapters[1].position.as_ref().unwrap();
+    assert_eq!(pos.page, 1);
+    assert_eq!(pos.path.as_deref(), Some("ch2/02.jpg"));
+    assert!((pos.fraction - 0.35).abs() < 1e-6);
+}
+
+#[test]
+fn test_build_library_view_data() {
+    let mut conn = create_test_conn();
+    let m1 = MangaRecord {
+        id: "lib-a".into(),
+        slug: Some("lib-a".into()),
+        title: "Zebra".into(),
+        local_path: Some("C:/Manga/Zebra".into()),
+        last_chapter: 0,
+        added_at: 100.0,
+        updated_at: 200.0,
+        revision: Some(1),
+        sort: None,
+        chapters: vec![ChapterRecord {
+            id: Some("ch-0".into()),
+            name: "Ch 1".into(),
+            read: false,
+            position: None,
+            bookmarks: Some(vec![PositionRecord {
+                page: 0,
+                path: Some("01.jpg".into()),
+                fraction: 0.0,
+                manga_bookmark: Some(true),
+                timestamp: Some(100.0),
+            }]),
+            pages: vec![],
+        }],
+    };
+    let m2 = MangaRecord {
+        id: "lib-b".into(),
+        slug: Some("lib-b".into()),
+        title: "Alpha".into(),
+        local_path: None,
+        last_chapter: 0,
+        added_at: 150.0,
+        updated_at: 100.0,
+        revision: Some(1),
+        sort: None,
+        chapters: vec![],
+    };
+    save_manga(&mut conn, &m1).unwrap();
+    save_manga(&mut conn, &m2).unwrap();
+
+    let (sorted_title, bookmarked, access_entries) =
+        build_library_view_data(&conn, Some("title")).unwrap();
+    assert_eq!(sorted_title, vec!["lib-b", "lib-a"]);
+    assert_eq!(bookmarked, vec!["lib-a"]);
+    assert_eq!(access_entries.len(), 2);
 }

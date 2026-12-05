@@ -3,7 +3,10 @@ import type { Manga, Summary, Position, Settings } from '../model';
 import type {
   BookmarkCardsQuery,
   BookmarkCardsResult,
+  LibraryViewDto,
   MangaDetailsDto,
+  OpenReaderRequest,
+  OpenReaderResponse,
   PageDimensionUpdate,
   SaveMangaResult,
 } from './types';
@@ -36,6 +39,12 @@ export async function sqliteListLibrary(): Promise<Summary[]> {
   }
 }
 
+export async function sqliteGetLibraryView(
+  shelfSort?: Settings['shelfSort'],
+): Promise<LibraryViewDto> {
+  return await invokeCommand('sqlite_get_library_view', { shelfSort });
+}
+
 export async function sqliteGetManga(id: string): Promise<Manga | undefined> {
   try {
     const record = await invokeCommand('sqlite_get_manga', { id });
@@ -52,6 +61,18 @@ export async function sqliteGetMangaDetails(id: string): Promise<MangaDetailsDto
     return record ?? undefined;
   } catch (err) {
     console.warn('Tauri sqliteGetMangaDetails failed for', id, err);
+    return undefined;
+  }
+}
+
+export async function sqliteOpenReader(
+  request: OpenReaderRequest,
+): Promise<OpenReaderResponse | undefined> {
+  try {
+    const res = await invokeCommand('sqlite_open_reader', { request });
+    return res ?? undefined;
+  } catch (err) {
+    console.warn('Tauri sqliteOpenReader failed:', err);
     return undefined;
   }
 }
@@ -156,6 +177,21 @@ export async function sqliteDeleteManga(id: string): Promise<void> {
 
 export async function sqliteClearLibrary(): Promise<void> {
   await invokeCommand('sqlite_clear_library');
+}
+
+export async function repoDeleteManga(id: string): Promise<void> {
+  await invokeCommand('repo_delete_manga', { id });
+}
+
+export async function repoClearLibrary(): Promise<void> {
+  await invokeCommand('repo_clear_library');
+}
+
+export async function repoMigrateLegacyLibrary(payload: {
+  titles: unknown[];
+  settings?: unknown;
+}): Promise<boolean> {
+  return await invokeCommand('repo_migrate_legacy_library', { payload });
 }
 
 export async function sqliteResetProgress(): Promise<void> {

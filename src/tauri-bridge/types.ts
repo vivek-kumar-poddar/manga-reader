@@ -162,6 +162,27 @@ export interface MangaDetailsDto {
   chapters: MangaDetailsChapterDto[];
 }
 
+export interface LibraryViewDto {
+  sortedIds: string[];
+  mangaBookmarkedIds: string[];
+  inaccessibleIds: string[];
+}
+
+export interface OpenReaderRequest {
+  mangaId?: string;
+  slug?: string;
+  chapterSegment?: string;
+  queryChapter?: number;
+  queryPage?: number;
+  queryOffset?: number;
+}
+
+export interface OpenReaderResponse {
+  manga: Manga;
+  chapterIndex: number;
+  accessible: boolean;
+}
+
 export interface PageDimensionUpdate {
   pageIndex: number;
   width: number;
@@ -306,8 +327,13 @@ export interface TauriCommands {
   is_library_migrated: { args: Record<string, never>; return: boolean };
   import_legacy_library: { args: { payload: unknown }; return: boolean };
   sqlite_list_library: { args: Record<string, never>; return: Summary[] };
+  sqlite_get_library_view: { args: { shelfSort?: string }; return: LibraryViewDto };
   sqlite_get_manga: { args: { id: string }; return: Manga | undefined };
   sqlite_get_manga_details: { args: { id: string }; return: MangaDetailsDto | undefined };
+  sqlite_open_reader: {
+    args: { request: OpenReaderRequest };
+    return: OpenReaderResponse | undefined;
+  };
   sqlite_save_manga: { args: { manga: Manga }; return: SaveMangaResult };
   sqlite_update_page_dimensions: {
     args: { mangaId: string; chapterIndex: number; updates: PageDimensionUpdate[] };
@@ -350,9 +376,14 @@ export interface TauriCommands {
   sqlite_get_settings: { args: Record<string, never>; return: Settings | null };
   sqlite_save_settings: { args: { settings: Settings }; return: void };
   validate_library_backup: { args: { backupJson: string }; return: unknown };
-
   export_library_backup: { args: Record<string, never>; return: string };
   restore_library_backup: { args: { backupJson: string }; return: void };
+  repo_delete_manga: { args: { id: string }; return: void };
+  repo_clear_library: { args: Record<string, never>; return: void };
+  repo_migrate_legacy_library: {
+    args: { payload: { titles: unknown[]; settings?: unknown } };
+    return: boolean;
+  };
   index_title: {
     args: {
       root: string;
@@ -395,6 +426,7 @@ export interface TauriCommands {
   get_storage_stats: { args: Record<string, never>; return: StorageStats };
   save_file_dialog: { args: { defaultName: string; content: string }; return: boolean };
   export_backup_to_file: { args: Record<string, never>; return: boolean };
+  import_backup_from_file: { args: Record<string, never>; return: Settings | null };
   record_diagnostic: {
     args: { entry: DiagnosticInputPayload };
     return: DiagnosticRecordPayload | null;
@@ -459,8 +491,10 @@ export interface DesktopAPI {
   isLibraryMigrated?(): Promise<boolean>;
   importLegacyLibrary?(payload: unknown): Promise<boolean>;
   sqliteListLibrary?(): Promise<Summary[]>;
+  sqliteGetLibraryView?(shelfSort?: Settings['shelfSort']): Promise<LibraryViewDto>;
   sqliteGetManga?(id: string): Promise<Manga | undefined>;
   sqliteGetMangaDetails?(id: string): Promise<MangaDetailsDto | undefined>;
+  sqliteOpenReader?(request: OpenReaderRequest): Promise<OpenReaderResponse | undefined>;
   sqliteSaveManga?(manga: Manga): Promise<SaveMangaResult>;
   sqliteUpdatePageDimensions?(
     mangaId: string,
@@ -494,6 +528,9 @@ export interface DesktopAPI {
   getBookmarkCards?(query: BookmarkCardsQuery): Promise<BookmarkCardsResult>;
   sqliteDeleteManga?(id: string): Promise<void>;
   sqliteClearLibrary?(): Promise<void>;
+  repoDeleteManga?(id: string): Promise<void>;
+  repoClearLibrary?(): Promise<void>;
+  repoMigrateLegacyLibrary?(payload: { titles: unknown[]; settings?: unknown }): Promise<boolean>;
   sqliteResetProgress?(): Promise<void>;
   sqliteToggleMangaBookmark?(mangaId: string): Promise<boolean>;
   sqliteMarkAllChapters?(mangaId: string, read: boolean): Promise<void>;
@@ -534,6 +571,7 @@ export interface DesktopAPI {
   getStorageStats?(): Promise<StorageStats>;
   saveFileDialog?(defaultName: string, content: string): Promise<boolean>;
   exportBackupToFile?(): Promise<boolean>;
+  importBackupFromFile?(): Promise<Settings | null>;
   recordDiagnostic?(entry: DiagnosticInputPayload): Promise<DiagnosticRecordPayload | null>;
   getDiagnostics?(): Promise<DiagnosticRecordPayload[]>;
   computeOffsets(

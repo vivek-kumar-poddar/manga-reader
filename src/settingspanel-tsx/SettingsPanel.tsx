@@ -7,6 +7,7 @@ import { desktopAPI, type StorageStats } from '../tauriBridge';
 import {
   exportBackup,
   restoreBackup,
+  importBackupFromFile,
   resetProgress,
   clearLibrary,
   validateBackup,
@@ -81,6 +82,19 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
       const text = await withinTime(file.text(), limits.ioTimeoutMs, 'Reading backup');
       const parsed = desktopAPI.isDesktop ? text : validateBackup(JSON.parse(text));
       const appliedSettings = await restoreBackup(parsed);
+      setSettings(appliedSettings);
+      await refresh();
+      await updateStorage();
+      notify('Backup imported. Re-link folders when requested.');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not import backup.');
+    }
+  }
+
+  async function importFromDialog() {
+    try {
+      const appliedSettings = await importBackupFromFile();
+      if (!appliedSettings) return;
       setSettings(appliedSettings);
       await refresh();
       await updateStorage();
@@ -181,6 +195,7 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                 updateStorage={updateStorage}
                 exportData={exportData}
                 importData={importData}
+                importFromDialog={importFromDialog}
                 clear={clear}
                 confirmAction={confirmAction}
                 setConfirmAction={setConfirmAction}

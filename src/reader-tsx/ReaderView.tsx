@@ -45,7 +45,7 @@ import { ShortcutsModal } from './ShortcutsModal';
 const VIRTUALIZATION_THRESHOLD = 8;
 type Offset = PageOffset;
 
-export function ReaderView({ manga }: { manga: Manga }) {
+export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAllowed?: boolean }) {
   const [params] = useSearchParams();
   const { chapterSegment, mangaId } = useParams();
   const navigate = useNavigate();
@@ -64,6 +64,7 @@ export function ReaderView({ manga }: { manga: Manga }) {
   }, [manga.slug, ci, location.pathname, location.search, navigate]);
 
   const [allowed, setAllowed] = useState<boolean | null>(() => {
+    if (initialAllowed !== undefined) return initialAllowed;
     if (sessionFiles.has(manga.id)) return true;
     if (desktopAPI.isDesktop && manga.localPath) return true;
     const cached = accessCache.get(manga.id);
@@ -220,7 +221,11 @@ export function ReaderView({ manga }: { manga: Manga }) {
         clearTimeout(fallbackTimer);
       }
     };
-    void verify();
+    if (initialAllowed === undefined) {
+      void verify();
+    } else {
+      clearTimeout(fallbackTimer);
+    }
     const onSync = (e: MessageEvent) => {
       if (!e.data?.id || e.data.id === manga.id) {
         void verify();

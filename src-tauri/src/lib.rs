@@ -9,6 +9,8 @@ pub mod import;
 pub mod migration;
 #[path = "components/protocol/mod.rs"]
 pub mod protocol;
+#[path = "components/repo/mod.rs"]
+pub mod repo;
 #[path = "components/validation/mod.rs"]
 pub mod validation;
 
@@ -60,13 +62,16 @@ pub fn run() {
             commands::cache::get_storage_stats,
             commands::cache::save_file_dialog,
             commands::cache::export_backup_to_file,
+            commands::cache::import_backup_from_file,
             commands::image::generate_image_variant,
             commands::config::record_opened_root,
             db::is_library_migrated,
             db::import_legacy_library,
             db::sqlite_list_library,
+            db::sqlite_get_library_view,
             db::sqlite_get_manga,
             db::sqlite_get_manga_details,
+            db::sqlite_open_reader,
             db::sqlite_save_manga,
             db::sqlite_update_page_dimensions,
             db::sqlite_save_progress,
@@ -84,6 +89,9 @@ pub fn run() {
             db::validate_library_backup,
             db::export_library_backup,
             db::restore_library_backup,
+            repo::repo_delete_manga,
+            repo::repo_clear_library,
+            repo::repo_migrate_legacy_library,
             commands::indexing::index_title,
             commands::indexing::prepare_chapter,
             commands::indexing::schedule_background,

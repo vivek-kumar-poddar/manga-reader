@@ -2,18 +2,18 @@ use super::backup::{export_backup_json, restore_backup_tx};
 use super::error::{DbError, DbResult};
 use super::models::{
     BookmarkCardsQuery, BookmarkCardsResult, BookmarkedIdsResponse, LegacyBackupPayload,
-    MangaDetailsDto, MangaRecord, PageDimensionUpdate, PositionRecord, SaveMangaResult,
-    SummaryRecord,
+    LibraryViewDto, MangaDetailsDto, MangaRecord, OpenReaderRequest, OpenReaderResponse,
+    PageDimensionUpdate, PositionRecord, SaveMangaResult, SummaryRecord,
 };
 use super::queries::{
-    add_bookmark, clear_library, delete_manga, get_bookmarked_ids, get_manga, get_manga_details,
-    get_settings, list_library, mark_all_chapters, query_bookmark_cards, remove_bookmark,
-    reset_progress, save_manga_allocated, save_progress, save_settings, toggle_manga_bookmark,
-    update_page_dimensions,
+    add_bookmark, build_library_view_data, clear_library, delete_manga, finalize_library_view,
+    get_bookmarked_ids, get_manga, get_manga_details, get_settings, list_library,
+    mark_all_chapters, prepare_reader_manga, query_bookmark_cards, remove_bookmark, reset_progress,
+    save_progress, save_settings, toggle_manga_bookmark, update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, is_migrated};
 use super::state::DbState;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
 pub async fn is_library_migrated(state: State<'_, DbState>) -> DbResult<bool> {
@@ -36,6 +36,34 @@ pub async fn sqlite_list_library(state: State<'_, DbState>) -> DbResult<Vec<Summ
 }
 
 #[tauri::command]
+pub async fn sqlite_get_library_view(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    shelf_sort: Option<String>,
+) -> DbResult<LibraryViewDto> {
+    let (sorted_ids, manga_bookmarked_ids, access_entries) = state
+        .read(move |conn| build_library_view_data(conn, shelf_sort.as_deref()))
+        .await?;
+
+    let app_clone = app.clone();
+    let inaccessible_ids = tauri::async_runtime::spawn_blocking(move || {
+        if let Some(allowed) = app_clone.try_state::<crate::commands::fs::AllowedRoots>() {
+            crate::commands::fs::find_inaccessible_manga_ids(&access_entries, &allowed)
+        } else {
+            Vec::new()
+        }
+    })
+    .await
+    .map_err(|e| DbError::Task(format!("Access check task failed: {e}")))?;
+
+    Ok(finalize_library_view(
+        sorted_ids,
+        manga_bookmarked_ids,
+        inaccessible_ids,
+    ))
+}
+
+#[tauri::command]
 pub async fn sqlite_get_manga(
     state: State<'_, DbState>,
     id: String,
@@ -52,12 +80,44 @@ pub async fn sqlite_get_manga_details(
 }
 
 #[tauri::command]
+pub async fn sqlite_open_reader(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    request: OpenReaderRequest,
+) -> DbResult<Option<OpenReaderResponse>> {
+    let Some((manga, chapter_index)) = state
+        .read(move |conn| prepare_reader_manga(conn, &request))
+        .await?
+    else {
+        return Ok(None);
+    };
+
+    let local_path = manga.local_path.clone();
+    let app_clone = app.clone();
+    let accessible = tauri::async_runtime::spawn_blocking(move || {
+        if let Some(allowed) = app_clone.try_state::<crate::commands::fs::AllowedRoots>() {
+            crate::commands::fs::is_path_accessible(local_path.as_deref(), &allowed)
+        } else {
+            false
+        }
+    })
+    .await
+    .map_err(|e| DbError::Task(format!("Access check task failed: {e}")))?;
+
+    Ok(Some(OpenReaderResponse {
+        manga,
+        chapter_index,
+        accessible,
+    }))
+}
+
+#[tauri::command]
 pub async fn sqlite_save_manga(
     state: State<'_, DbState>,
     manga: MangaRecord,
 ) -> DbResult<SaveMangaResult> {
     state
-        .write(move |conn| save_manga_allocated(conn, &manga))
+        .write(move |conn| crate::repo::save_manga_checked(conn, &manga))
         .await
 }
 
@@ -85,6 +145,9 @@ pub async fn sqlite_save_progress(
     expected_revision: Option<u64>,
     expected_updated_at: Option<f64>,
 ) -> DbResult<String> {
+    if let Some(ref bms) = bookmarks {
+        crate::repo::validate_bookmarks_limit(bms.len())?;
+    }
     state
         .write(move |conn| {
             save_progress(

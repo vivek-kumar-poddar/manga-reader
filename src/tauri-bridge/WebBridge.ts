@@ -14,7 +14,10 @@ import type {
   CachedImageResult,
   BookmarkCardsQuery,
   BookmarkCardsResult,
+  LibraryViewDto,
   MangaDetailsDto,
+  OpenReaderRequest,
+  OpenReaderResponse,
   PageDimensionUpdate,
   SaveMangaResult,
   IndexTitleDto,
@@ -118,11 +121,19 @@ export class WebDesktopBridge implements DesktopAPI {
     return [];
   }
 
+  async sqliteGetLibraryView(_shelfSort?: Settings['shelfSort']): Promise<LibraryViewDto> {
+    return { sortedIds: [], mangaBookmarkedIds: [], inaccessibleIds: [] };
+  }
+
   async sqliteGetManga(): Promise<Manga | undefined> {
     return undefined;
   }
 
   async sqliteGetMangaDetails(): Promise<MangaDetailsDto | undefined> {
+    return undefined;
+  }
+
+  async sqliteOpenReader(_request: OpenReaderRequest): Promise<OpenReaderResponse | undefined> {
     return undefined;
   }
 
@@ -168,6 +179,14 @@ export class WebDesktopBridge implements DesktopAPI {
   async sqliteDeleteManga(): Promise<void> {}
 
   async sqliteClearLibrary(): Promise<void> {}
+
+  async repoDeleteManga(): Promise<void> {}
+
+  async repoClearLibrary(): Promise<void> {}
+
+  async repoMigrateLegacyLibrary(): Promise<boolean> {
+    return false;
+  }
 
   async sqliteResetProgress(): Promise<void> {}
 
@@ -237,6 +256,10 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async exportBackupToFile(): Promise<boolean> {
     return false;
+  }
+
+  async importBackupFromFile(): Promise<Settings | null> {
+    return null;
   }
 
   async recordDiagnostic(_entry: DiagnosticInputPayload): Promise<DiagnosticRecordPayload | null> {

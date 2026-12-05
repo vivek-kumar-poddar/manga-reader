@@ -30,6 +30,7 @@ export {
   clearLibrary,
   exportBackup,
   restoreBackup,
+  importBackupFromFile,
   resetProgress,
   toggleMangaBookmark,
   markAllChapters,

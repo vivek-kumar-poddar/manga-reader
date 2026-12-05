@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-repo-clear-library"
+description = "Enables the repo_clear_library command without any pre-configured scope."
+commands.allow = ["repo_clear_library"]
+
+[[permission]]
+identifier = "deny-repo-clear-library"
+description = "Denies the repo_clear_library command without any pre-configured scope."
+commands.deny = ["repo_clear_library"]

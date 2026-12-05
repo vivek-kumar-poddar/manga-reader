@@ -148,6 +148,39 @@ pub struct MangaDetailsDto {
     pub chapters: Vec<MangaDetailsChapterDto>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryViewDto {
+    pub sorted_ids: Vec<String>,
+    pub manga_bookmarked_ids: Vec<String>,
+    pub inaccessible_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenReaderRequest {
+    #[serde(default)]
+    pub manga_id: Option<String>,
+    #[serde(default)]
+    pub slug: Option<String>,
+    #[serde(default)]
+    pub chapter_segment: Option<String>,
+    #[serde(default)]
+    pub query_chapter: Option<usize>,
+    #[serde(default)]
+    pub query_page: Option<usize>,
+    #[serde(default)]
+    pub query_offset: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenReaderResponse {
+    pub manga: MangaRecord,
+    pub chapter_index: usize,
+    pub accessible: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PageDimensionUpdate {

@@ -266,29 +266,23 @@ pub fn prune_cache(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn delete_thumbnail(app: AppHandle, id: String) -> Result<(), String> {
-    let path = get_thumbnail_path(&app, &id)?;
-    if path.exists() {
-        let _ = tokio::fs::remove_file(&path).await;
+pub fn delete_thumbnail_files_sync(app: &AppHandle, id: &str) {
+    if let Ok(path) = get_thumbnail_path(app, id) {
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
     }
     for &size in &[512, 768, 1024] {
-        if let Ok(sized_path) = get_sized_thumbnail_path(&app, &id, size) {
+        if let Ok(sized_path) = get_sized_thumbnail_path(app, id, size) {
             if sized_path.exists() {
-                let _ = tokio::fs::remove_file(&sized_path).await;
+                let _ = std::fs::remove_file(&sized_path);
             }
         }
     }
-    let app_clone = app.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        let _ = prune_cache(&app_clone);
-    })
-    .await;
-    Ok(())
+    let _ = prune_cache(app);
 }
 
-#[tauri::command]
-pub async fn clear_thumbnails(app: AppHandle) -> Result<(), String> {
+pub fn clear_thumbnail_dirs_sync(app: &AppHandle) -> Result<(), String> {
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -296,13 +290,33 @@ pub async fn clear_thumbnails(app: AppHandle) -> Result<(), String> {
 
     let thumb_dir = cache_dir.join("thumbnails");
     if thumb_dir.exists() {
-        let _ = tokio::fs::remove_dir_all(&thumb_dir).await;
+        let _ = std::fs::remove_dir_all(&thumb_dir);
     }
     let var_dir = cache_dir.join("variants");
     if var_dir.exists() {
-        let _ = tokio::fs::remove_dir_all(&var_dir).await;
+        let _ = std::fs::remove_dir_all(&var_dir);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_thumbnail(app: AppHandle, id: String) -> Result<(), String> {
+    let _ = get_thumbnail_path(&app, &id)?;
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        delete_thumbnail_files_sync(&app_clone, &id);
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn clear_thumbnails(app: AppHandle) -> Result<(), String> {
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || clear_thumbnail_dirs_sync(&app_clone))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -448,6 +462,72 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
     }
 }
 
+pub fn read_and_validate_backup_file(
+    pb: &Path,
+) -> Result<crate::validation::BackupPayload, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(pb).map_err(|e| format!("Failed to open backup file: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Failed to inspect backup file: {e}"))?;
+    if !meta.is_file() {
+        return Err("Selected backup path is not a regular file.".to_string());
+    }
+    let limit = crate::validation::LIMIT_BACKUP_BYTES;
+    if meta.len() > limit as u64 {
+        return Err(format!("Backup size (bytes) exceeds limit of {limit}."));
+    }
+
+    let mut raw = Vec::with_capacity((meta.len() as usize).min(limit));
+    file.take((limit + 1) as u64)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("Failed to read backup file: {e}"))?;
+    if raw.len() > limit {
+        return Err(format!("Backup size (bytes) exceeds limit of {limit}."));
+    }
+
+    let text =
+        String::from_utf8(raw).map_err(|_| "Backup file is not valid UTF-8 text.".to_string())?;
+    crate::validation::validate_backup_json(&text)
+}
+
+#[tauri::command]
+pub async fn import_backup_from_file(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    let db = app
+        .try_state::<crate::db::DbState>()
+        .ok_or_else(|| "Database state not initialized".to_string())?;
+
+    let app_clone = app.clone();
+    let path_opt = tokio::task::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter("JSON Backup", &["json"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog task join error: {e}"))?;
+
+    let Some(file_path) = path_opt else {
+        return Ok(None);
+    };
+
+    let pb = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid selected file path: {e}"))?;
+
+    let payload = tauri::async_runtime::spawn_blocking(move || read_and_validate_backup_file(&pb))
+        .await
+        .map_err(|e| format!("Validation task join error: {e}"))??;
+
+    let applied_settings = db
+        .write(move |conn| crate::db::restore_backup_tx(conn, &payload))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(Some(applied_settings))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,5 +596,33 @@ mod tests {
             "Hash key must be 66-char prefixed SHA-256 string"
         );
         assert!(hash1[2..].chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn test_read_and_validate_backup_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "manga_backup_read_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+
+        let valid_path = dir.join("valid.json");
+        std::fs::write(
+            &valid_path,
+            r#"{"version": 2, "manga": [], "settings": {}}"#,
+        )
+        .unwrap();
+        let parsed = read_and_validate_backup_file(&valid_path).unwrap();
+        assert_eq!(parsed.version, 2);
+        assert!(parsed.manga.is_empty());
+
+        let invalid_path = dir.join("invalid.json");
+        std::fs::write(&invalid_path, r#"{"version": 99, "manga": []}"#).unwrap();
+        assert!(read_and_validate_backup_file(&invalid_path).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

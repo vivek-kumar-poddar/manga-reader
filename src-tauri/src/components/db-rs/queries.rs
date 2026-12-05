@@ -1,8 +1,8 @@
 use super::error::DbResult;
 use super::models::{
     BookmarkCardDto, BookmarkCardsQuery, BookmarkCardsResult, BookmarkedIdsResponse, ChapterRecord,
-    MangaDetailsChapterDto, MangaDetailsDto, MangaRecord, PageDimensionUpdate, PageRecord,
-    PositionRecord, SaveMangaResult, SummaryRecord,
+    LibraryViewDto, MangaDetailsChapterDto, MangaDetailsDto, MangaRecord, OpenReaderRequest,
+    PageDimensionUpdate, PageRecord, PositionRecord, SaveMangaResult, SummaryRecord,
 };
 use super::schema::insert_or_replace_manga;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -1073,4 +1073,123 @@ pub fn update_page_dimensions(
     }
     tx.commit()?;
     Ok(updated)
+}
+
+pub fn resolve_chapter_index(segment: Option<&str>, count: usize, fallback: usize) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let parsed = segment.and_then(|seg| {
+        let rest = seg.strip_prefix("ch")?;
+        if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) || rest.starts_with('0') {
+            return None;
+        }
+        rest.parse::<usize>().ok().map(|n| n - 1)
+    });
+    let idx = parsed.unwrap_or(fallback);
+    idx.min(count - 1)
+}
+
+pub fn prepare_reader_manga(
+    conn: &Connection,
+    req: &OpenReaderRequest,
+) -> DbResult<Option<(MangaRecord, usize)>> {
+    let target_id = if let Some(ref id) = req.manga_id {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    } else if let Some(ref slug) = req.slug {
+        conn.query_row(
+            "SELECT id FROM manga WHERE slug = ?1 LIMIT 1",
+            params![slug],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+
+    let Some(id) = target_id else {
+        return Ok(None);
+    };
+    let Some(mut manga) = get_manga(conn, &id)? else {
+        return Ok(None);
+    };
+
+    let fallback = if req.manga_id.is_some() {
+        req.query_chapter.unwrap_or(manga.last_chapter)
+    } else {
+        manga.last_chapter
+    };
+    let ci = resolve_chapter_index(
+        req.chapter_segment.as_deref(),
+        manga.chapters.len(),
+        fallback,
+    );
+
+    if let Some(page_num) = req.query_page {
+        if page_num > 0 {
+            if let Some(ch) = manga.chapters.get_mut(ci) {
+                if !ch.pages.is_empty() {
+                    let page_idx = (page_num - 1).min(ch.pages.len() - 1);
+                    let fraction = req
+                        .query_offset
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0)
+                        .clamp(0.0, 1.0);
+                    ch.position = Some(PositionRecord {
+                        page: page_idx as u32,
+                        path: Some(ch.pages[page_idx].path.clone()),
+                        fraction,
+                        manga_bookmark: None,
+                        timestamp: None,
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(Some((manga, ci)))
+}
+
+pub type LibraryViewRaw = (Vec<String>, Vec<String>, Vec<(String, Option<String>)>);
+
+pub fn build_library_view_data(
+    conn: &Connection,
+    shelf_sort: Option<&str>,
+) -> DbResult<LibraryViewRaw> {
+    let summaries = list_library(conn)?;
+    let access_entries: Vec<(String, Option<String>)> = summaries
+        .iter()
+        .map(|s| (s.id.clone(), s.local_path.clone()))
+        .collect();
+    let sortable: Vec<crate::commands::sort::SortableSummary> = summaries
+        .into_iter()
+        .map(|s| crate::commands::sort::SortableSummary {
+            id: s.id,
+            title: s.title,
+            added_at: s.added_at,
+            updated_at: s.updated_at,
+            chapters_read: s.chapters_read,
+            chapter_count: s.chapter_count,
+        })
+        .collect();
+    let sorted_ids = crate::commands::sort::sort_library_entries_internal(sortable, shelf_sort);
+    let bookmarks = get_bookmarked_ids(conn)?;
+    Ok((sorted_ids, bookmarks.manga_bookmarked_ids, access_entries))
+}
+
+pub fn finalize_library_view(
+    sorted_ids: Vec<String>,
+    manga_bookmarked_ids: Vec<String>,
+    inaccessible_ids: Vec<String>,
+) -> LibraryViewDto {
+    LibraryViewDto {
+        sorted_ids,
+        manga_bookmarked_ids,
+        inaccessible_ids,
+    }
 }

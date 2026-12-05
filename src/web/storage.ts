@@ -8,6 +8,7 @@ import {
   type Page,
   type Progress,
   type Settings,
+  type LibraryRepo,
   defaults,
 } from '../model';
 import { parseSummary, parseManga, parsePosition, parseSettings, isRecord } from './validation';
@@ -20,7 +21,6 @@ import {
   withinTime,
 } from '../limits';
 import { desktopAPI } from '../tauriBridge';
-import { type LibraryRepo, TauriSqliteLibraryRepo } from '../repo';
 
 export interface MangaDB extends DBSchema {
   manga: {
@@ -958,7 +958,7 @@ export function setRepo(newRepo: LibraryRepo): void {
 
 export function getRepo(): LibraryRepo {
   if (!activeRepo) {
-    activeRepo = desktopAPI.isDesktop ? new TauriSqliteLibraryRepo() : new IndexedDBLibraryRepo();
+    activeRepo = new IndexedDBLibraryRepo();
   }
   return activeRepo;
 }
@@ -986,6 +986,8 @@ export const repo: LibraryRepo = {
   saveStoredSettings: (s) => getRepo().saveStoredSettings(s),
   exportBackup: () => (getRepo().exportBackup ? getRepo().exportBackup!() : Promise.resolve('')),
   restoreBackup: (b) => getRepo().restoreBackup(b),
+  importBackupFromFile: () =>
+    getRepo().importBackupFromFile ? getRepo().importBackupFromFile!() : Promise.resolve(null),
   invalidateCaches: () => getRepo().invalidateCaches?.(),
 };
 
@@ -1031,8 +1033,14 @@ export const exportBackup = async (): Promise<string> =>
 export const restoreBackup = async (
   backup: { manga: Manga[]; settings: Settings } | string,
 ): Promise<Settings> => repo.restoreBackup(backup);
+export const importBackupFromFile = async (): Promise<Settings | null> =>
+  repo.importBackupFromFile ? repo.importBackupFromFile() : Promise.resolve(null);
 
-export { type LibraryRepo, TauriSqliteLibraryRepo, ensureLibraryMigrated } from '../repo';
+export async function ensureLibraryMigrated(): Promise<boolean> {
+  return false;
+}
+
+export { type LibraryRepo };
 
 export function errorMessage(e: unknown): string {
   const err = e as { name?: string; message?: string };

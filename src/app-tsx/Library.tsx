@@ -54,6 +54,22 @@ export function Library({
 
   useEffect(() => {
     let live = true;
+    if (desktopAPI.isDesktop && desktopAPI.sqliteGetLibraryView) {
+      void desktopAPI
+        .sqliteGetLibraryView(shelfSort)
+        .then((view) => {
+          if (!live) return;
+          setSortedIds(view.sortedIds);
+          setBookmarkedIds(new Set(view.mangaBookmarkedIds));
+          setNeeds(new Set(view.inaccessibleIds));
+        })
+        .catch(() => {
+          if (live) setSortedIds(library.map((m) => m.id));
+        });
+      return () => {
+        live = false;
+      };
+    }
     const payload = library.map((m) => ({
       id: m.id,
       title: m.title,
@@ -124,7 +140,9 @@ export function Library({
         if (live) setBookmarkedIds(ids);
       });
     }
-    updateBookmarkedIds();
+    if (!desktopAPI.isDesktop) {
+      updateBookmarkedIds();
+    }
     const onSync = (e: MessageEvent) => {
       if (e.data?.type === 'progress' || e.data?.type === 'library') updateBookmarkedIds();
     };
@@ -179,7 +197,9 @@ export function Library({
     function onVisible() {
       if (document.visibilityState === 'visible') checkAccess();
     }
-    checkAccess();
+    if (!desktopAPI.isDesktop) {
+      checkAccess();
+    }
     window.addEventListener('focus', checkAccess);
     document.addEventListener('visibilitychange', onVisible);
     return () => {

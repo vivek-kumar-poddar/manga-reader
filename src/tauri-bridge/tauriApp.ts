@@ -130,6 +130,10 @@ export async function exportBackupToFile(): Promise<boolean> {
   return invokeCommand('export_backup_to_file', {});
 }
 
+export async function importBackupFromFile(): Promise<Settings | null> {
+  return invokeCommand('import_backup_from_file', {});
+}
+
 export async function recordDiagnostic(
   entry: DiagnosticInputPayload,
 ): Promise<DiagnosticRecordPayload | null> {

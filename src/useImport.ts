@@ -141,7 +141,12 @@ export function useImport({
         }
 
         if (activeOp.current === opId) {
-          const targetManga = target ? await getManga(target.id) : undefined;
+          const isDesktopOnly = desktopAPI.isDesktop && sources.every((s) => Boolean(s.localPath));
+          const targetManga = target
+            ? isDesktopOnly
+              ? ({ id: target.id, title: target.title } as Manga)
+              : await getManga(target.id)
+            : undefined;
           outcome = 'preview';
           setState({
             status: 'preview',

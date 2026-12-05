@@ -38,8 +38,10 @@ export class TauriDesktopBridge implements DesktopAPI {
   isLibraryMigrated = tauriDb.isLibraryMigrated;
   importLegacyLibrary = tauriDb.importLegacyLibrary;
   sqliteListLibrary = tauriDb.sqliteListLibrary;
+  sqliteGetLibraryView = tauriDb.sqliteGetLibraryView;
   sqliteGetManga = tauriDb.sqliteGetManga;
   sqliteGetMangaDetails = tauriDb.sqliteGetMangaDetails;
+  sqliteOpenReader = tauriDb.sqliteOpenReader;
   sqliteSaveManga = tauriDb.sqliteSaveManga;
   sqliteUpdatePageDimensions = tauriDb.sqliteUpdatePageDimensions;
   sqliteSaveProgress = tauriDb.sqliteSaveProgress;
@@ -49,6 +51,9 @@ export class TauriDesktopBridge implements DesktopAPI {
   getBookmarkCards = tauriDb.getBookmarkCards;
   sqliteDeleteManga = tauriDb.sqliteDeleteManga;
   sqliteClearLibrary = tauriDb.sqliteClearLibrary;
+  repoDeleteManga = tauriDb.repoDeleteManga;
+  repoClearLibrary = tauriDb.repoClearLibrary;
+  repoMigrateLegacyLibrary = tauriDb.repoMigrateLegacyLibrary;
   sqliteResetProgress = tauriDb.sqliteResetProgress;
   sqliteToggleMangaBookmark = tauriDb.sqliteToggleMangaBookmark;
   sqliteMarkAllChapters = tauriDb.sqliteMarkAllChapters;
@@ -77,6 +82,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   getStorageStats = tauriApp.getStorageStats;
   saveFileDialog = tauriApp.saveFileDialog;
   exportBackupToFile = tauriApp.exportBackupToFile;
+  importBackupFromFile = tauriApp.importBackupFromFile;
   recordDiagnostic = tauriApp.recordDiagnostic;
   getDiagnostics = tauriApp.getDiagnostics;
   computeOffsets = tauriApp.computeOffsets;

@@ -120,3 +120,34 @@ export const defaults: Settings = {
   fontSizeScale: 1,
   confirmDelete: false,
 };
+
+export interface LibraryRepo {
+  listLibrary(): Promise<Summary[]>;
+  getManga(id: string): Promise<Manga | undefined>;
+  getCover(id: string): Promise<Blob | undefined>;
+  allManga(): Promise<Manga[]>;
+  saveManga(manga: Manga): Promise<void>;
+  saveProgress(
+    m: Manga,
+    index: number,
+    position: Position,
+    read: boolean,
+    bookmarks?: Position[],
+    updateLast?: boolean,
+  ): Promise<'saved' | 'stale' | 'missing'>;
+  getBookmarkedMangaIds(): Promise<Set<string>>;
+  getMangaBookmarkedIds(): Promise<Set<string>>;
+  addBookmark(mangaId: string, chapterName: string, position: Position): Promise<Position[]>;
+  removeBookmark(mangaId: string, chapterName: string, position: Position): Promise<Position[]>;
+  deleteManga(id: string): Promise<void>;
+  clearLibrary(): Promise<void>;
+  resetProgress(): Promise<void>;
+  toggleMangaBookmark(mangaId: string): Promise<boolean>;
+  markAllChapters(mangaId: string, read: boolean): Promise<void>;
+  getStoredSettings(): Promise<Settings | undefined>;
+  saveStoredSettings(settings: Settings): Promise<Settings>;
+  exportBackup?(): Promise<string>;
+  restoreBackup(backup: { manga: Manga[]; settings: Settings } | string): Promise<Settings>;
+  importBackupFromFile?(): Promise<Settings | null>;
+  invalidateCaches?(): void;
+}
