@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-prepare-chapter"
+description = "Enables the prepare_chapter command without any pre-configured scope."
+commands.allow = ["prepare_chapter"]
+
+[[permission]]
+identifier = "deny-prepare-chapter"
+description = "Denies the prepare_chapter command without any pre-configured scope."
+commands.deny = ["prepare_chapter"]

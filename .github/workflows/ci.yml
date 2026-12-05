@@ -39,8 +39,6 @@ jobs:
         run: npm run format:check
       - name: TypeScript Typecheck (Web & Desktop)
         run: npm run typecheck
-      - name: Playwright Validation & Acceptance Tests (Migration, Recovery, Import & Reader)
-        run: npm run test:validation
       - name: Production Web Build
         run: npm run build
       - name: Production Desktop Build

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { useApp } from '../App';
+import { useApp } from '../app-tsx';
 import { limits, assertAtMost, withinTime } from '../limits';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
 import {

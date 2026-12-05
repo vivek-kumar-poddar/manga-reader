@@ -23,15 +23,15 @@ type ImportState =
   | { status: 'preview'; preview: { sources: Source[]; target?: Manga } }
   | { status: 'indexing'; scan: ScanState }
   | {
-    status: 'complete';
-    report: {
-      titles: Manga[];
-      count: number;
-      reused: number;
-      issues: Issue[];
-      retry: ImportPlan[];
-    };
-  }
+      status: 'complete';
+      report: {
+        titles: Manga[];
+        count: number;
+        reused: number;
+        issues: Issue[];
+        retry: ImportPlan[];
+      };
+    }
   | { status: 'failed'; message: string };
 
 export function useImport({

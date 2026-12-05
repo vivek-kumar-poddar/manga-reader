@@ -1,11 +1,7 @@
 import { type Manga, type Summary, type Position, type Page, type Settings } from '../model';
 import { limits, assertPathLimits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
-import {
-  type LibraryRepo,
-  TauriSqliteLibraryRepo,
-  ensureLibraryMigrated,
-} from '../repo';
+import { type LibraryRepo, TauriSqliteLibraryRepo, ensureLibraryMigrated } from '../repo';
 import {
   type MangaDeleteListener,
   onMangaDelete,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-resume-background"
+description = "Enables the resume_background command without any pre-configured scope."
+commands.allow = ["resume_background"]
+
+[[permission]]
+identifier = "deny-resume-background"
+description = "Denies the resume_background command without any pre-configured scope."
+commands.deny = ["resume_background"]

@@ -1,11 +1,10 @@
 pub mod cache;
 pub mod config;
 pub mod diagnostics;
+#[path = "../components/fs/mod.rs"]
 pub mod fs;
 pub mod geometry;
 pub mod image;
-pub mod image_dimensions;
-pub mod images;
 pub mod indexing;
 pub mod sort;
 pub mod window;

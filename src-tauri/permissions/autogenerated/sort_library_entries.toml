@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sort-library-entries"
+description = "Enables the sort_library_entries command without any pre-configured scope."
+commands.allow = ["sort_library_entries"]
+
+[[permission]]
+identifier = "deny-sort-library-entries"
+description = "Denies the sort_library_entries command without any pre-configured scope."
+commands.deny = ["sort_library_entries"]

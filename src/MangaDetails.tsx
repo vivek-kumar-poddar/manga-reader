@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { BookOpen, BookMarked, Home, Search, Settings, FolderSync } from 'lucide-react';
-import { Cover, IconButton, ThemeButton, useApp } from './App';
+import { Cover, IconButton, ThemeButton, useApp } from './app-tsx';
 import Dropdown from './Dropdown';
 import { getManga, errorMessage, syncChannel, access, type Manga } from './data';
 import { folderSlug, mangaPath } from './paths';

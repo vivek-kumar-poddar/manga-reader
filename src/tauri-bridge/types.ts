@@ -195,15 +195,15 @@ export interface FsErrorPayload {
 
 export interface DbErrorPayload {
   code:
-  | 'Sqlite'
-  | 'Migration'
-  | 'Lock'
-  | 'Validation'
-  | 'NotFound'
-  | 'Conflict'
-  | 'Task'
-  | 'Io'
-  | 'Serialization';
+    | 'Sqlite'
+    | 'Migration'
+    | 'Lock'
+    | 'Validation'
+    | 'NotFound'
+    | 'Conflict'
+    | 'Task'
+    | 'Io'
+    | 'Serialization';
   message?: string;
 }
 
@@ -238,27 +238,6 @@ export interface TauriCommands {
   select_folder: { args: Record<string, never>; return: string | null };
   read_file: { args: { absolutePath: string }; return: ArrayBuffer | number[] | Uint8Array };
   get_image_dimensions: { args: { absolutePath: string }; return: [number, number] | null };
-  get_header_dimensions: {
-    args: Uint8Array | ArrayBuffer | { cacheKey?: string; bytes: number[] };
-    return: { width: number; height: number } | null;
-  };
-
-  decode_image_dimensions: {
-    args: Uint8Array | ArrayBuffer | { bytes: number[] };
-    return: { width: number; height: number } | null;
-  };
-  generate_thumbnail_from_bytes: {
-    args: Uint8Array | ArrayBuffer | { bytes: number[]; quality?: number };
-    return: ArrayBuffer | Uint8Array;
-  };
-  downscale_image_bytes: {
-    args:
-    | Uint8Array
-    | ArrayBuffer
-    | { bytes: number[]; targetWidth: number; targetHeight: number; quality?: number };
-    return: ArrayBuffer | Uint8Array;
-  };
-
   cancel_scan: { args: { scanId: string }; return: boolean };
   natural_sort_paths: { args: { paths: string[] }; return: string[] };
   resolve_manga_path: {
@@ -280,10 +259,6 @@ export interface TauriCommands {
   get_thumbnail_url: { args: { id: string; size?: number | null }; return: string | null };
   delete_thumbnail: { args: { id: string }; return: void };
   clear_thumbnails: { args: Record<string, never>; return: void };
-  generate_thumbnail: {
-    args: { filePath: string; id: string; size?: number | null };
-    return: CachedImageResult;
-  };
   generate_image_variant: {
     args: { filePath: string; maxWidth: number; maxHeight: number };
     return: CachedImageResult;
@@ -422,24 +397,6 @@ export interface DesktopAPI {
   cancelScan?(scanId: string): Promise<boolean>;
   readFile(absolutePath: string): Promise<ArrayBuffer | null>;
   getImageDimensions?(absolutePath: string): Promise<{ width: number; height: number } | null>;
-  getHeaderDimensions?(file: File): Promise<{ width: number; height: number } | undefined>;
-
-  decodeImageDimensions?(
-    file: File,
-    signal?: AbortSignal,
-  ): Promise<{ width: number; height: number } | undefined>;
-  generateThumbnailFromBytes?(
-    file: File,
-    quality?: number,
-    signal?: AbortSignal,
-  ): Promise<Blob | undefined>;
-  downscaleImageBytes?(
-    blob: Blob,
-    targetWidth: number,
-    targetHeight: number,
-    signal?: AbortSignal,
-  ): Promise<Blob | null>;
-
   setProgressBar(progress: number): void;
   showMainWindow?(): Promise<boolean>;
   saveThumbnail?(id: string, buffer: ArrayBuffer | Uint8Array): Promise<boolean>;
@@ -447,11 +404,6 @@ export interface DesktopAPI {
   getThumbnailUrl?(id: string, size?: number): Promise<string | null>;
   deleteThumbnail?(id: string): Promise<void>;
   clearThumbnails?(): Promise<void>;
-  generateThumbnail?(
-    filePath: string,
-    id: string,
-    size?: number,
-  ): Promise<CachedImageResult | null>;
   generateImageVariant?(
     filePath: string,
     maxWidth: number,

@@ -154,7 +154,12 @@ pub async fn sqlite_mark_all_chapters(
 
 #[tauri::command]
 pub async fn sqlite_get_settings(state: State<'_, DbState>) -> DbResult<Option<serde_json::Value>> {
-    state.read(|conn| get_settings(conn, "global")).await
+    let raw = state.read(|conn| get_settings(conn, "global")).await?;
+    Ok(raw.map(|val| {
+        let parsed: crate::validation::ValidatedSettings =
+            serde_json::from_value(val).unwrap_or_default();
+        crate::validation::normalize_settings(&parsed)
+    }))
 }
 
 #[tauri::command]
@@ -162,8 +167,11 @@ pub async fn sqlite_save_settings(
     state: State<'_, DbState>,
     settings: serde_json::Value,
 ) -> DbResult<()> {
+    let parsed: crate::validation::ValidatedSettings =
+        serde_json::from_value(settings).unwrap_or_default();
+    let normalized = crate::validation::normalize_settings(&parsed);
     state
-        .write(move |conn| save_settings(conn, "global", &settings))
+        .write(move |conn| save_settings(conn, "global", &normalized))
         .await
 }
 

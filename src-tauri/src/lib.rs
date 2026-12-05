@@ -2,11 +2,14 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod commands;
+#[path = "components/db-rs/mod.rs"]
 pub mod db;
 #[path = "components/import/mod.rs"]
 pub mod import;
 pub mod migration;
+#[path = "components/protocol/mod.rs"]
 pub mod protocol;
+#[path = "components/validation/mod.rs"]
 pub mod validation;
 
 use tauri::menu::{Menu, MenuItem};
@@ -55,12 +58,7 @@ pub fn run() {
             commands::cache::clear_thumbnails,
             commands::cache::get_storage_stats,
             commands::cache::save_file_dialog,
-            commands::image::generate_thumbnail,
             commands::image::generate_image_variant,
-            commands::image_dimensions::get_header_dimensions,
-            commands::images::decode_image_dimensions,
-            commands::images::generate_thumbnail_from_bytes,
-            commands::images::downscale_image_bytes,
             commands::config::record_opened_root,
             db::is_library_migrated,
             db::import_legacy_library,

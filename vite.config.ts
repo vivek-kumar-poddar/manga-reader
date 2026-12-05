@@ -20,11 +20,15 @@ function platformEntryPlugin(desktop: boolean): Plugin {
   const desktopMap: Record<string, string> = {
     [path.resolve(srcDir, 'data')]: path.resolve(srcDir, 'data.desktop.ts'),
     [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'desktop/storage.ts'),
+    [path.resolve(srcDir, 'importScan')]: path.resolve(srcDir, 'desktop/importScan.ts'),
+    [path.resolve(srcDir, 'validation')]: path.resolve(srcDir, 'desktop/validation.ts'),
   };
 
   const webMap: Record<string, string> = {
     [path.resolve(srcDir, 'data')]: path.resolve(srcDir, 'data.web.ts'),
     [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'web/storage.ts'),
+    [path.resolve(srcDir, 'importScan')]: path.resolve(srcDir, 'web/importScan.ts'),
+    [path.resolve(srcDir, 'validation')]: path.resolve(srcDir, 'web/validation.ts'),
   };
 
   const activeMap = desktop ? desktopMap : webMap;
@@ -63,11 +67,35 @@ export default defineConfig({
             find: /^\.\/data$/,
             replacement: path.resolve(__dirname, 'src/data.desktop.ts'),
           },
+          {
+            find: /^\.\/storage$/,
+            replacement: path.resolve(__dirname, 'src/desktop/storage.ts'),
+          },
+          {
+            find: /^\.\/importScan$/,
+            replacement: path.resolve(__dirname, 'src/desktop/importScan.ts'),
+          },
+          {
+            find: /^\.\/validation$/,
+            replacement: path.resolve(__dirname, 'src/desktop/validation.ts'),
+          },
         ]
       : [
           {
             find: /^\.\/data$/,
             replacement: path.resolve(__dirname, 'src/data.web.ts'),
+          },
+          {
+            find: /^\.\/storage$/,
+            replacement: path.resolve(__dirname, 'src/web/storage.ts'),
+          },
+          {
+            find: /^\.\/importScan$/,
+            replacement: path.resolve(__dirname, 'src/web/importScan.ts'),
+          },
+          {
+            find: /^\.\/validation$/,
+            replacement: path.resolve(__dirname, 'src/web/validation.ts'),
           },
         ],
   },

@@ -30,7 +30,7 @@ export class WebDesktopBridge implements DesktopAPI {
   readonly isTauri = false;
 
   onDragDrop(): () => void {
-    return () => { };
+    return () => {};
   }
 
   async selectFolder(): Promise<string | null> {
@@ -69,23 +69,7 @@ export class WebDesktopBridge implements DesktopAPI {
     return null;
   }
 
-  async getHeaderDimensions(): Promise<{ width: number; height: number } | undefined> {
-    return undefined;
-  }
-
-  async decodeImageDimensions(): Promise<{ width: number; height: number } | undefined> {
-    return undefined;
-  }
-
-  async generateThumbnailFromBytes(): Promise<Blob | undefined> {
-    return undefined;
-  }
-
-  async downscaleImageBytes(): Promise<Blob | null> {
-    return null;
-  }
-
-  setProgressBar(): void { }
+  setProgressBar(): void {}
 
   async showMainWindow(): Promise<boolean> {
     return false;
@@ -103,13 +87,9 @@ export class WebDesktopBridge implements DesktopAPI {
     return null;
   }
 
-  async deleteThumbnail(): Promise<void> { }
+  async deleteThumbnail(): Promise<void> {}
 
-  async clearThumbnails(): Promise<void> { }
-
-  async generateThumbnail(): Promise<CachedImageResult | null> {
-    return null;
-  }
+  async clearThumbnails(): Promise<void> {}
 
   async generateImageVariant(): Promise<CachedImageResult | null> {
     return null;
@@ -135,7 +115,7 @@ export class WebDesktopBridge implements DesktopAPI {
     return undefined;
   }
 
-  async sqliteSaveManga(): Promise<void> { }
+  async sqliteSaveManga(): Promise<void> {}
 
   async sqliteSaveProgress(): Promise<'saved' | 'stale' | 'missing'> {
     return 'saved';
@@ -160,17 +140,17 @@ export class WebDesktopBridge implements DesktopAPI {
     return { cards: [], total: 0 };
   }
 
-  async sqliteDeleteManga(): Promise<void> { }
+  async sqliteDeleteManga(): Promise<void> {}
 
-  async sqliteClearLibrary(): Promise<void> { }
+  async sqliteClearLibrary(): Promise<void> {}
 
-  async sqliteResetProgress(): Promise<void> { }
+  async sqliteResetProgress(): Promise<void> {}
 
   async sqliteToggleMangaBookmark(): Promise<boolean> {
     return false;
   }
 
-  async sqliteMarkAllChapters(): Promise<void> { }
+  async sqliteMarkAllChapters(): Promise<void> {}
 
   async sqliteGetSettings(): Promise<Settings | undefined> {
     return undefined;
@@ -220,7 +200,7 @@ export class WebDesktopBridge implements DesktopAPI {
     return null;
   }
 
-  async installUpdate(): Promise<void> { }
+  async installUpdate(): Promise<void> {}
 
   async getStorageStats(): Promise<StorageStats> {
     return { db_bytes: 0, cache_bytes: 0, total_bytes: 0 };
@@ -295,7 +275,7 @@ export class WebDesktopBridge implements DesktopAPI {
               ? b.addedAt - a.addedAt
               : shelfSort === 'progress'
                 ? b.chaptersRead / Math.max(1, b.chapterCount) -
-                a.chaptersRead / Math.max(1, a.chapterCount)
+                  a.chaptersRead / Math.max(1, a.chapterCount)
                 : b.updatedAt - a.updatedAt) ||
           byTitle ||
           collator.compare(a.id, b.id)

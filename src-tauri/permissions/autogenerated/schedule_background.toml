@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-schedule-background"
+description = "Enables the schedule_background command without any pre-configured scope."
+commands.allow = ["schedule_background"]
+
+[[permission]]
+identifier = "deny-schedule-background"
+description = "Denies the schedule_background command without any pre-configured scope."
+commands.deny = ["schedule_background"]

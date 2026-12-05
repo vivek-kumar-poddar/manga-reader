@@ -34,7 +34,7 @@ export class ObjectUrlPool {
 
   retain(key: string): () => void {
     const entry = this.entries.get(key);
-    if (!entry) return () => { };
+    if (!entry) return () => {};
     entry.refCount++;
     let done = false;
     return () => {
@@ -45,7 +45,7 @@ export class ObjectUrlPool {
         if (this.entries.get(key) === entry) this.entries.delete(key);
         try {
           URL.revokeObjectURL(entry.url);
-        } catch { }
+        } catch {}
       }
     };
   }
@@ -58,7 +58,7 @@ export class ObjectUrlPool {
       if (this.entries.get(key) === entry) this.entries.delete(key);
       try {
         URL.revokeObjectURL(entry.url);
-      } catch { }
+      } catch {}
     }
   }
 
@@ -71,7 +71,7 @@ export class ObjectUrlPool {
         if (existing.refCount <= 0) {
           try {
             URL.revokeObjectURL(existing.url);
-          } catch { }
+          } catch {}
         }
       } else {
         existing.inCache = true;
@@ -86,7 +86,7 @@ export class ObjectUrlPool {
             this.entries.delete(oldKey);
             try {
               URL.revokeObjectURL(oldEntry.url);
-            } catch { }
+            } catch {}
           }
           break;
         }
@@ -113,7 +113,7 @@ export class ObjectUrlPool {
         this.entries.delete(key);
         try {
           URL.revokeObjectURL(entry.url);
-        } catch { }
+        } catch {}
       }
     }
   }
@@ -125,7 +125,7 @@ export class ObjectUrlPool {
         this.entries.delete(key);
         try {
           URL.revokeObjectURL(entry.url);
-        } catch { }
+        } catch {}
       }
     }
   }

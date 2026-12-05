@@ -9,7 +9,7 @@ import {
   Settings,
   Trash2,
 } from 'lucide-react';
-import { useApp, ThemeButton, IconButton } from './App';
+import { useApp, ThemeButton, IconButton } from './app-tsx';
 import Dropdown from './Dropdown';
 import { Modal } from './ImportDialogs';
 import {

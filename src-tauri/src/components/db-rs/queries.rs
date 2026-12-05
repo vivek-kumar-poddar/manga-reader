@@ -697,12 +697,11 @@ pub fn reset_progress(conn: &mut Connection) -> DbResult<()> {
 pub fn toggle_manga_bookmark(conn: &mut Connection, manga_id: &str) -> DbResult<bool> {
     let tx = conn.transaction()?;
 
-    let has_manga_bookmark: bool = tx
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE manga_id = ?1 AND manga_bookmark = 1)",
-            params![manga_id],
-            |row| row.get(0),
-        )?;
+    let has_manga_bookmark: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE manga_id = ?1 AND manga_bookmark = 1)",
+        params![manga_id],
+        |row| row.get(0),
+    )?;
 
     if has_manga_bookmark {
         tx.execute(

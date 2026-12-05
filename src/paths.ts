@@ -10,11 +10,6 @@ export function normalizePath(path: string): string {
   return converted.replace(/\/+/g, '/').replace(/\/+$/, '');
 }
 
-export function normalizeRelativePath(path: string): string {
-  if (!path) return '';
-  return path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/').replace(/\/+$/, '');
-}
-
 export function folderSlug(name = '') {
   return (
     (name || '')

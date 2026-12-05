@@ -295,48 +295,6 @@ pub struct CachedImageResult {
 
 pub const THUMBNAIL_SIZES: &[u32] = &[512, 768, 1024];
 
-#[tauri::command]
-pub async fn generate_thumbnail(
-    app: AppHandle,
-    file_path: String,
-    id: String,
-    size: Option<u32>,
-) -> Result<CachedImageResult, String> {
-    let trimmed = file_path.trim().to_string();
-    if trimmed.is_empty() {
-        return Err("File path cannot be empty".into());
-    }
-
-    let target_size = size.unwrap_or(512);
-    let app_clone = app.clone();
-    let id_clone = id.clone();
-
-    let thumb_path = tauri::async_runtime::spawn_blocking(move || -> Result<PathBuf, String> {
-        let resolved = dunce::canonicalize(&trimmed)
-            .map_err(|e| format!("Failed to resolve image path '{trimmed}': {e}"))?;
-
-        let allowed = app_clone.state::<crate::commands::fs::AllowedRoots>();
-        if !allowed.is_allowed(&resolved) {
-            return Err(format!(
-                "Path '{}' is not under an allowed library root",
-                resolved.display()
-            ));
-        }
-
-        generate_sized_thumbnail_direct(&app_clone, &resolved, &id_clone, target_size)
-    })
-    .await
-    .map_err(|e| format!("Task join error: {e}"))??;
-
-    Ok(CachedImageResult {
-        path: thumb_path.to_string_lossy().to_string(),
-        url: crate::protocol::path_to_mangaimg_url(&thumb_path),
-        is_placeholder: false,
-        status: "generated".into(),
-        error: None,
-    })
-}
-
 pub fn generate_thumbnail_direct(
     app: &AppHandle,
     resolved: &Path,

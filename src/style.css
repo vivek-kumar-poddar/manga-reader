@@ -376,8 +376,14 @@ button:not(:disabled):hover {
 /* Dark Theme Buttons: white in dark theme */
 :root.dark .btn,
 .dark .btn,
-:root.dark button:not(.btn.icon):not(.icon-button):not(.btn.blue):not(.btn.delete):not(.close-btn):not(.manga-bookmark-btn):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button),
-.dark button:not(.btn.icon):not(.icon-button):not(.btn.blue):not(.btn.delete):not(.close-btn):not(.manga-bookmark-btn):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button) {
+:root.dark
+  button:not(.btn.icon):not(.btn.blue):not(.btn.delete):not(.close-btn):not(
+    .manga-bookmark-btn
+  ):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button),
+.dark
+  button:not(.btn.icon):not(.btn.blue):not(.btn.delete):not(.close-btn):not(
+    .manga-bookmark-btn
+  ):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button) {
   background: var(--btn-dark);
   color: var(--color-white);
   box-shadow: var(--shadow);
@@ -386,15 +392,25 @@ button:not(:disabled):hover {
 
 :root.dark .btn:not(:disabled):hover,
 .dark .btn:not(:disabled):hover,
-:root.dark button:not(.btn.icon):not(.icon-button):not(.btn.blue):not(.btn.delete):not(.close-btn):not(.manga-bookmark-btn):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button):not(:disabled):hover,
-.dark button:not(.btn.icon):not(.icon-button):not(.btn.blue):not(.btn.delete):not(.close-btn):not(.manga-bookmark-btn):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button):not(:disabled):hover {
+:root.dark
+  button:not(.btn.icon):not(.btn.blue):not(.btn.delete):not(.close-btn):not(
+    .manga-bookmark-btn
+  ):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button):not(:disabled):hover,
+.dark
+  button:not(.btn.icon):not(.btn.blue):not(.btn.delete):not(.close-btn):not(
+    .manga-bookmark-btn
+  ):not(.manga-info-btn):not(.relink-needed-btn):not(.menu-popover button):not(:disabled):hover {
   background: color-mix(in srgb, var(--btn-dark) 78%, #fff);
   color: color-mix(in srgb, var(--text) 25%, #fff);
 }
 
 /* Flex Space Between for Buttons with Text and Icons */
-.btn:has(svg):not(.icon):not(.icon-button):not(.close-btn):not(.menu-popover button):not(.popover-menu-actions button),
-button:has(svg):not(.icon):not(.icon-button):not(.close-btn):not(.menu-popover button):not(.popover-menu-actions button) {
+.btn:has(svg):not(.icon):not(.close-btn):not(.menu-popover button):not(
+    .popover-menu-actions button
+  ),
+button:has(svg):not(.icon):not(.close-btn):not(.menu-popover button):not(
+    .popover-menu-actions button
+  ) {
   justify-content: space-between;
 }
 
@@ -402,16 +418,13 @@ button:has(svg):not(.icon):not(.icon-button):not(.close-btn):not(.menu-popover b
 .btn:focus-visible,
 button:focus-visible,
 summary.icon:focus-visible,
-summary.icon-button:focus-visible,
-a.icon:focus-visible,
-a.icon-button:focus-visible {
+a.icon:focus-visible {
   outline: 2px solid var(--line-focus);
   outline-offset: 2px;
 }
 
-/* 5.2 Icon-Only Buttons (.btn.icon and .icon-button) - No Background, Color Shift Only */
-.btn.icon,
-.icon-button {
+/* 5.2 Icon-Only Buttons (.btn.icon) - No Background, Color Shift Only */
+.btn.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -434,8 +447,7 @@ a.icon-button:focus-visible {
   transition: var(--transition);
 }
 
-.btn.icon svg,
-.icon-button svg {
+.btn.icon svg {
   color: inherit;
   stroke: currentColor;
   width: calc(var(--font-size-button, 15px) * 1.15) !important;
@@ -444,18 +456,14 @@ a.icon-button:focus-visible {
 }
 
 .btn.icon:not(:disabled):hover,
-.btn.icon:focus-visible,
-.icon-button:not(:disabled):hover,
-.icon-button:focus-visible {
+.btn.icon:focus-visible {
   background: transparent !important;
   box-shadow: none !important;
   color: color-mix(in srgb, var(--text) 65%, #000) !important;
 }
 
 :root.dark .btn.icon,
-.dark .btn.icon,
-:root.dark .icon-button,
-.dark .icon-button {
+.dark .btn.icon {
   background: transparent;
   box-shadow: none;
   color: var(--muted);
@@ -464,11 +472,7 @@ a.icon-button:focus-visible {
 :root.dark .btn.icon:not(:disabled):hover,
 .dark .btn.icon:not(:disabled):hover,
 :root.dark .btn.icon:focus-visible,
-.dark .btn.icon:focus-visible,
-:root.dark .icon-button:not(:disabled):hover,
-.dark .icon-button:not(:disabled):hover,
-:root.dark .icon-button:focus-visible,
-.dark .icon-button:focus-visible {
+.dark .btn.icon:focus-visible {
   background: transparent !important;
   box-shadow: none !important;
   color: color-mix(in srgb, var(--text) 25%, #fff) !important;
@@ -528,9 +532,7 @@ a.icon-button:focus-visible {
 }
 
 /* 5.4 Delete & Danger Action Buttons (.btn.delete) */
-.btn.delete,
-button.danger-text,
-.danger-text {
+.btn.delete {
   color: #b64545 !important;
   background: var(--surface);
   border: 1px solid var(--line) !important;
@@ -539,18 +541,14 @@ button.danger-text,
 }
 
 .btn.delete:not(:disabled):hover,
-.btn.delete:focus-visible,
-button.danger-text:not(:disabled):hover,
-button.danger-text:focus-visible {
+.btn.delete:focus-visible {
   background: color-mix(in srgb, #dc2626 85%, #000) !important;
   border-color: color-mix(in srgb, #dc2626 70%, #000) !important;
   color: #ffffff !important;
 }
 
 :root.dark .btn.delete,
-.dark .btn.delete,
-:root.dark .danger-text,
-.dark .danger-text {
+.dark .btn.delete {
   color: #ff9d9d !important;
   background: var(--soft);
   border: 1px solid var(--line) !important;
@@ -559,9 +557,7 @@ button.danger-text:focus-visible {
 :root.dark .btn.delete:not(:disabled):hover,
 .dark .btn.delete:not(:disabled):hover,
 :root.dark .btn.delete:focus-visible,
-.dark .btn.delete:focus-visible,
-:root.dark button.danger-text:not(:disabled):hover,
-.dark button.danger-text:not(:disabled):hover {
+.dark .btn.delete:focus-visible {
   background: color-mix(in srgb, #b91c1c 82%, #fff) !important;
   border-color: color-mix(in srgb, #b91c1c 75%, #fff) !important;
   color: color-mix(in srgb, var(--text) 20%, #fff) !important;
@@ -742,7 +738,7 @@ a.secondary.no-bookmark-browse-btn {
   color: color-mix(in srgb, var(--text) 25%, #fff);
 }
 
-.dropdown-trigger>span:first-child {
+.dropdown-trigger > span:first-child {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -870,15 +866,15 @@ a.secondary.no-bookmark-browse-btn {
 }
 
 /* Dropdown Context-Specific Adjustments */
-.settings-panel label>.dropdown-trigger,
-.settings-panel .setting-control>.dropdown-trigger {
+.settings-panel label > .dropdown-trigger,
+.settings-panel .setting-control > .dropdown-trigger {
   width: 100%;
   min-width: 0;
   max-width: 100%;
   flex-shrink: 0;
 }
 
-.import-choice>.dropdown-trigger {
+.import-choice > .dropdown-trigger {
   max-width: 65%;
 }
 
@@ -1003,12 +999,6 @@ input[type='checkbox'] {
   flex-wrap: wrap;
 }
 
-.local-label {
-  font-size: 16px;
-  color: var(--muted);
-  margin-right: 20px;
-}
-
 .library-main {
   flex: 1 0 auto;
   display: flex;
@@ -1033,14 +1023,6 @@ input[type='checkbox'] {
   justify-content: space-between;
   gap: 12px 16px;
   flex-wrap: wrap;
-}
-
-.eyebrow {
-  font-size: 16px;
-  letter-spacing: 1.8px;
-  color: var(--muted);
-  font-weight: 600;
-  margin-bottom: 16px;
 }
 
 .page-heading p {
@@ -1085,18 +1067,6 @@ input[type='checkbox'] {
   gap: 8px;
 }
 
-.upload-icon {
-  width: 57px;
-  height: 57px;
-  border-radius: 7px;
-  background: var(--soft);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 21px;
-  color: var(--text);
-}
-
 .upload-zone h2 {
   font-size: clamp(24px, 3vw, 42px);
   text-align: center;
@@ -1113,11 +1083,6 @@ input[type='checkbox'] {
   font-size: 16px;
   color: var(--muted);
   line-height: 1.6;
-}
-
-.upload-zone .upload-note {
-  margin: 0;
-  font-size: 16px;
 }
 
 .upload-zone .text-button {
@@ -1144,8 +1109,8 @@ input[type='checkbox'] {
   margin: 28px 0 0;
 }
 
-.upload-zone .upload-buttons>.btn,
-.upload-zone .upload-buttons>button {
+.upload-zone .upload-buttons > .btn,
+.upload-zone .upload-buttons > button {
   width: auto;
   min-width: 0;
   min-height: var(--control-size);
@@ -1197,7 +1162,7 @@ input[type='checkbox'] {
   font-size: 27px;
 }
 
-.collection-heading>span {
+.collection-heading > span {
   font-size: 16px;
   color: var(--muted);
 }
@@ -1488,8 +1453,7 @@ button.btn.icon.manga-bookmark-btn.bookmarked {
 
 .manga-info-btn svg,
 .card-menu summary svg,
-.manga-card-bottom .card-menu summary svg,
-summary.card-menu-trigger svg {
+.manga-card-bottom .card-menu summary svg {
   width: calc(var(--font-size-ui, 15px) * 1.15) !important;
   height: calc(var(--font-size-ui, 15px) * 1.15) !important;
   flex-shrink: 0;
@@ -1791,7 +1755,7 @@ summary.card-menu-trigger svg {
 .bar-center.header-selectors button {
   color: var(--text);
   background: transparent !important;
-  border: 2px solid rgba(0, 0, 0, .1) !important;
+  border: 2px solid rgba(0, 0, 0, 0.1) !important;
   box-shadow: none !important;
   transition: var(--transition) !important;
 }
@@ -1872,7 +1836,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   gap: 8px;
 }
 
-.bookmark-navigation>a {
+.bookmark-navigation > a {
   margin-right: 9px;
 }
 
@@ -2289,10 +2253,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   font-size: 24px;
 }
 
-.manga-current {
-  margin: 24px 0;
-}
-
 .chapter-list-heading label {
   display: flex;
   align-items: center;
@@ -2399,8 +2359,10 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin: 0 auto;
   padding: 0;
   display: block;
-  width: min(calc(var(--reading-width) * var(--zoom, 1)),
-      calc(var(--native-width) * var(--zoom, 1)));
+  width: min(
+    calc(var(--reading-width) * var(--zoom, 1)),
+    calc(var(--native-width) * var(--zoom, 1))
+  );
   max-width: none;
   flex-shrink: 0;
   overflow: hidden;
@@ -2419,8 +2381,10 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 
 .layout-height .reader-page,
 .reader-single.layout-auto .reader-page {
-  width: min(calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
-      calc(var(--native-width) * var(--zoom, 1)));
+  width: min(
+    calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
+    calc(var(--native-width) * var(--zoom, 1))
+  );
 }
 
 .reader-page img {
@@ -2611,7 +2575,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   gap: 7px;
 }
 
-.reader-top>select {
+.reader-top > select {
   max-width: 220px;
 }
 
@@ -2826,9 +2790,11 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   border-radius: 7px;
   margin: 0;
   box-shadow: none;
-  background: linear-gradient(to right,
-      var(--accent) 0 var(--progress-fill),
-      var(--line) var(--progress-fill) 100%);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--progress-fill),
+    var(--line) var(--progress-fill) 100%
+  );
   cursor: pointer;
   touch-action: none;
 }
@@ -2888,18 +2854,18 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   flex-shrink: 0;
 }
 
-.bar-popover>summary {
+.bar-popover > summary {
   list-style: none;
   cursor: pointer;
   user-select: none;
 }
 
-.bar-popover>summary::-webkit-details-marker {
+.bar-popover > summary::-webkit-details-marker {
   display: none;
 }
 
 .zoom-trigger,
-.bar-popover.zoom-menu>summary {
+.bar-popover.zoom-menu > summary {
   display: inline-flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -2925,7 +2891,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 .zoom-trigger .zoom-value,
-.bar-popover.zoom-menu>summary .zoom-value {
+.bar-popover.zoom-menu > summary .zoom-value {
   flex: 1 1 auto;
   text-align: left;
   white-space: nowrap;
@@ -2933,7 +2899,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 
 /* Svg Scaling Adjustment layer specifically inside Zoom Triggers */
 .zoom-trigger svg,
-.bar-popover.zoom-menu>summary svg {
+.bar-popover.zoom-menu > summary svg {
   flex-shrink: 0;
   margin-left: auto;
   width: calc(var(--font-size-button, 14px) * 0.85) !important;
@@ -2941,7 +2907,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 .zoom-trigger:hover,
-.bar-popover[open]>summary {
+.bar-popover[open] > summary {
   background: color-mix(in srgb, var(--soft) 86%, #000);
   color: color-mix(in srgb, var(--text) 65%, #000);
   border-color: var(--line);
@@ -2949,8 +2915,8 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 
 :root.dark .zoom-trigger:hover,
 .dark .zoom-trigger:hover,
-:root.dark .bar-popover[open]>summary,
-.dark .bar-popover[open]>summary {
+:root.dark .bar-popover[open] > summary,
+.dark .bar-popover[open] > summary {
   background: color-mix(in srgb, var(--soft) 78%, #fff);
   color: color-mix(in srgb, var(--text) 25%, #fff);
 }
@@ -2987,7 +2953,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 .bar-popover-panel label select,
-.bar-popover-panel label>.dropdown-trigger {
+.bar-popover-panel label > .dropdown-trigger {
   width: 128px;
   min-width: 112px;
   max-width: 140px;
@@ -3109,7 +3075,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   transition: opacity 180ms ease;
 }
 
-.edge-progress>span {
+.edge-progress > span {
   display: block;
   width: 100%;
   height: 100%;
@@ -3119,7 +3085,10 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   transform-origin: left;
 }
 
-.reader:has(.reader-top.bar-hidden):has(.reader-bottom.bar-hidden):not( :has(.reader-bar:focus-within, .reader-bar details[open], .dropdown-trigger[data-state='open'])) .edge-progress {
+.reader:has(.reader-top.bar-hidden):has(.reader-bottom.bar-hidden):not(
+    :has(.reader-bar:focus-within, .reader-bar details[open], .dropdown-trigger[data-state='open'])
+  )
+  .edge-progress {
   opacity: 1;
 }
 
@@ -3237,7 +3206,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   box-shadow: var(--floating-shadow);
 }
 
-.settings-panel>p {
+.settings-panel > p {
   font-size: 16px;
   color: var(--muted);
   margin: 6px 0 30px;
@@ -3264,7 +3233,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   gap: 12px 24px;
 }
 
-.settings-panel .setting-row+.setting-row {
+.settings-panel .setting-row + .setting-row {
   margin-top: 16px;
 }
 
@@ -3325,7 +3294,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin-bottom: 0;
 }
 
-.settings-panel section h3+p {
+.settings-panel section h3 + p {
   margin-top: 0;
 }
 
@@ -3347,7 +3316,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin: 14px 0 8px;
 }
 
-.settings-panel h3+.button-row,
+.settings-panel h3 + .button-row,
 .settings-panel .inline-confirm .button-row {
   margin-top: 0;
 }
@@ -3386,7 +3355,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   flex-shrink: 0;
 }
 
-.modal-heading>p {
+.modal-heading > p {
   color: var(--muted);
   font-size: var(--font-size-ui, 15px);
   margin-top: 4px;
@@ -3450,7 +3419,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   outline: none;
 }
 
-.settings-tab-body>section:first-child {
+.settings-tab-body > section:first-child {
   border-top: 0;
   padding-top: 16px;
 }
@@ -3468,7 +3437,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   background: color-mix(in srgb, var(--soft) 45%, transparent);
 }
 
-.storage-stats>div {
+.storage-stats > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -3478,7 +3447,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   font-size: var(--font-size-ui, 15px);
 }
 
-.storage-stats>div:last-child {
+.storage-stats > div:last-child {
   border-bottom: 0;
 }
 
@@ -3501,7 +3470,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin: 4px 0 12px;
 }
 
-.storage-notes li+li {
+.storage-notes li + li {
   margin-top: 8px;
 }
 
@@ -3570,7 +3539,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   text-align: left;
 }
 
-.shortcuts-modal>p,
+.shortcuts-modal > p,
 .shortcuts-modal [data-radix-dialog-description],
 .import-modal [data-radix-dialog-description],
 .confirm-modal [data-radix-dialog-description] {
@@ -3619,7 +3588,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   padding-right: 14px;
 }
 
-.shortcuts-modal>.subtle {
+.shortcuts-modal > .subtle {
   margin-top: 19px;
 }
 
@@ -3771,7 +3740,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin: 10px 0;
 }
 
-.folder-tree>li>span {
+.folder-tree > li > span {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -3787,7 +3756,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   color: var(--muted);
 }
 
-.example-body>.folder-tree {
+.example-body > .folder-tree {
   background: var(--soft);
   border: 0;
   border-radius: 7px;
@@ -3797,7 +3766,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 
 /* Choices Custom Select Interfaces */
 .import-choice,
-.import-preview>label {
+.import-preview > label {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3806,7 +3775,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   margin: 15px 0;
 }
 
-.import-choice>span {
+.import-choice > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -3963,12 +3932,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   padding: 18px 20px 0 0;
 }
 
-.import-success-info .eyebrow {
-  display: block;
-  font-size: 16px;
-  margin-bottom: 12px;
-}
-
 .import-success-info h2 {
   font-size: 30px;
   line-height: 1.15;
@@ -3982,7 +3945,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   gap: 14px;
 }
 
-.import-success-info dl>div {
+.import-success-info dl > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -4033,7 +3996,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     max-width: 180px;
   }
 
-  .reader-top>select {
+  .reader-top > select {
     max-width: 150px;
   }
 }
@@ -4227,7 +4190,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     overflow: auto;
   }
 
-  .settings-panel .setting-control>.dropdown-trigger {
+  .settings-panel .setting-control > .dropdown-trigger {
     width: 100%;
     min-width: 0;
     max-width: 100%;
@@ -4253,11 +4216,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     font-size: 41px;
   }
 
-  .eyebrow {
-    font-size: 16px;
-    letter-spacing: 1.4px;
-  }
-
   .page-heading {
     margin-bottom: 25px;
   }
@@ -4278,8 +4236,8 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     gap: 8px;
   }
 
-  .upload-buttons>.btn,
-  .upload-buttons>button {
+  .upload-buttons > .btn,
+  .upload-buttons > button {
     font-size: var(--font-size-button, 15px) !important;
   }
 
@@ -4295,7 +4253,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     font-size: 26px;
   }
 
-  .collection-heading>span {
+  .collection-heading > span {
     font-size: 16px;
   }
 
@@ -4326,7 +4284,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     padding: 17px 19px 12px;
   }
 
-  .modal-heading>p {
+  .modal-heading > p {
     font-size: 16px;
   }
 
@@ -4377,12 +4335,11 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     padding-right: 5px;
   }
 
-  .reader-top>.btn.icon,
-  .reader-top>.icon-button {
+  .reader-top > .btn.icon {
     width: 33px;
   }
 
-  .reader-top>select {
+  .reader-top > select {
     max-width: 110px;
     width: 27vw;
     font-size: var(--font-size-button, 14px);
@@ -4392,8 +4349,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     min-width: 0;
   }
 
-  .btn.icon,
-  .icon-button {
+  .btn.icon {
     min-height: 42px;
     width: 38px;
   }
@@ -4407,8 +4363,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     margin: 0;
   }
 
-  .reader-bottom .btn.icon,
-  .reader-bottom .icon-button {
+  .reader-bottom .btn.icon {
     width: 31px;
   }
 
@@ -4418,8 +4373,10 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
   }
 
   .layout-height .reader-page {
-    width: min(calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
-        calc(var(--native-width) * var(--zoom, 1)));
+    width: min(
+      calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
+      calc(var(--native-width) * var(--zoom, 1))
+    );
   }
 
   .reader-error {
@@ -4513,7 +4470,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 @media (max-width: 480px) {
-  .import-choice>.dropdown-trigger {
+  .import-choice > .dropdown-trigger {
     max-width: 100%;
     width: 100%;
   }
@@ -4547,7 +4504,7 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
     gap: 4px;
   }
 
-  .bookmark-navigation>a {
+  .bookmark-navigation > a {
     margin-right: 4px;
   }
 
@@ -4599,7 +4556,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
 }
 
 @media (max-width: 359px) {
-
   .reader-top.organized-bar,
   .reader-bottom.organized-bar {
     padding-left: 6px;
@@ -4639,7 +4595,6 @@ button.btn.icon:is(.next-chapter-btn, .prev-chapter-btn):not(:disabled):hover {
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
-
   *,
   *::before,
   *::after {

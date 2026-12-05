@@ -28,7 +28,6 @@
     "allow-get-thumbnail-url",
     "allow-delete-thumbnail",
     "allow-clear-thumbnails",
-    "allow-generate-thumbnail",
     "allow-generate-image-variant",
     "allow-record-opened-root",
     "allow-is-library-migrated",
@@ -52,10 +51,18 @@
     "allow-export-library-backup",
     "allow-restore-library-backup",
     "allow-index-title",
+    "allow-prepare-chapter",
+    "allow-schedule-background",
+    "allow-stop-background",
+    "allow-stop-all-background",
+    "allow-resume-background",
     "allow-plan-desktop-import",
     "allow-get-storage-stats",
     "allow-save-file-dialog",
+    "allow-record-diagnostic",
+    "allow-get-diagnostics",
     "allow-compute-offsets",
-    "allow-get-window-range"
+    "allow-get-window-range",
+    "allow-sort-library-entries"
   ]
 }

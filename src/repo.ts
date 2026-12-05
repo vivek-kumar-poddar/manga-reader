@@ -3,11 +3,7 @@ import { parseSettings, validateBackup } from './validation';
 import { assertMangaLimits, assertAtMost, limits } from './limits';
 import { uniqueSlug } from './paths';
 import { desktopAPI } from './tauriBridge';
-import {
-  type SaveProgressResult,
-  broadcastSync,
-  notifyDelete,
-} from './sync';
+import { type SaveProgressResult, broadcastSync, notifyDelete } from './sync';
 import { clearDirHandleCache } from './dirCache';
 
 export interface LibraryRepo {
@@ -126,12 +122,12 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
             void blob
               .arrayBuffer()
               .then((ab) => desktopAPI.saveThumbnail?.(id, ab))
-              .catch(() => { });
+              .catch(() => {});
           }
           return blob;
         }
       }
-    } catch { }
+    } catch {}
     return undefined;
   }
 
@@ -153,7 +149,8 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
     const usedSlugs = new Set(
       existingSummaries.filter((x) => x.id !== manga.id).map((x) => x.slug || ''),
     );
-    const slug = manga.slug || existing?.slug || uniqueSlug(manga.title || manga.id || 'manga', usedSlugs);
+    const slug =
+      manga.slug || existing?.slug || uniqueSlug(manga.title || manga.id || 'manga', usedSlugs);
     const m: Manga = {
       ...manga,
       revision,
@@ -293,7 +290,7 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
     }
     await desktopAPI.sqliteDeleteManga(id);
     if (desktopAPI.deleteThumbnail) {
-      void desktopAPI.deleteThumbnail(id).catch(() => { });
+      void desktopAPI.deleteThumbnail(id).catch(() => {});
     }
     this.invalidateCaches();
     clearDirHandleCache(id);
@@ -307,7 +304,7 @@ export class TauriSqliteLibraryRepo implements LibraryRepo {
     }
     await desktopAPI.sqliteClearLibrary();
     if (desktopAPI.clearThumbnails) {
-      void desktopAPI.clearThumbnails().catch(() => { });
+      void desktopAPI.clearThumbnails().catch(() => {});
     }
     this.invalidateCaches();
     clearDirHandleCache();
@@ -438,7 +435,7 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
         existed = false;
         try {
           req.transaction?.abort();
-        } catch { }
+        } catch {}
       }
     };
 
@@ -485,7 +482,7 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
             if (settingsReq?.result) {
               try {
                 settings = parseSettings(settingsReq.result);
-              } catch { }
+              } catch {}
             }
 
             const rawProgress = (progressReq?.result || []) as any[];
@@ -540,7 +537,7 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
       } catch (err) {
         try {
           db.close();
-        } catch { }
+        } catch {}
         return resolve({
           status: 'failed',
           error: err instanceof Error ? err : new Error(String(err)),
@@ -603,11 +600,16 @@ export async function ensureLibraryMigrated(idbRepo?: LibraryRepo): Promise<bool
     }
   }
 
-  const validated = validateBackup({
+  const backupPayload = {
     version: 2,
     manga: titles,
     settings: settings ?? {},
-  });
+  };
+  const validated = (
+    desktopAPI.validateBackup
+      ? await desktopAPI.validateBackup(JSON.stringify(backupPayload))
+      : validateBackup(backupPayload)
+  ) as { manga: Manga[]; settings?: Partial<Settings> };
 
   for (const m of validated.manga) {
     const savedLocalPath = localPathsById.get(m.id);

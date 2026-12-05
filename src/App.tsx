@@ -34,14 +34,9 @@ import {
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 
-export { useApp } from './app-tsx/AppContext';
-export { IconButton } from './app-tsx/IconButton';
-export { ThemeButton } from './app-tsx/ThemeButton';
-export { Cover } from './app-tsx/Cover';
-
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
-const SettingsPanel = lazy(() => import('./SettingsPanel'));
+const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
 const ImportComplete = lazy(() => import('./ImportComplete'));
 
 export default function App() {

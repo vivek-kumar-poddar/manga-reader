@@ -16,7 +16,6 @@ fn main() {
             "get_thumbnail_url",
             "delete_thumbnail",
             "clear_thumbnails",
-            "generate_thumbnail",
             "generate_image_variant",
             "record_opened_root",
             "is_library_migrated",
@@ -40,11 +39,19 @@ fn main() {
             "export_library_backup",
             "restore_library_backup",
             "index_title",
+            "prepare_chapter",
+            "schedule_background",
+            "stop_background",
+            "stop_all_background",
+            "resume_background",
             "plan_desktop_import",
             "get_storage_stats",
             "save_file_dialog",
+            "record_diagnostic",
+            "get_diagnostics",
             "compute_offsets",
             "get_window_range",
+            "sort_library_entries",
         ]));
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 

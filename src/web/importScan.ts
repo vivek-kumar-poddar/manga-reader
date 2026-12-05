@@ -697,11 +697,7 @@ function chapterMatch(name: string, pages: Page[], old: Manga | undefined) {
   return matches?.length === 1 ? matches[0] : undefined;
 }
 
-async function pooled<T>(
-  items: T[],
-  work: (item: T) => Promise<void>,
-  signal?: AbortSignal,
-) {
+async function pooled<T>(items: T[], work: (item: T) => Promise<void>, signal?: AbortSignal) {
   let next = 0;
   const results = await Promise.allSettled(
     Array.from({ length: Math.min(getDecodeConcurrency(), items.length) }, async () => {

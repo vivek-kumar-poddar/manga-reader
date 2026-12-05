@@ -63,65 +63,64 @@ pub fn build_import_plans(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Manga".to_string());
 
-    let grouped: Vec<TitleGroup<'_>> =
-        if !split_collection || candidates.is_empty() {
-            let items = candidates
-                .iter()
-                .map(|c| {
-                    let abs = Path::new(&c.absolute_path);
-                    let rel = match abs.strip_prefix(root) {
-                        Ok(p) => p.to_string_lossy().replace('\\', "/"),
-                        Err(_) => c.relative_path.replace('\\', "/"),
-                    };
-                    (rel, c)
-                })
-                .collect();
-            vec![(root_folder_name.clone(), root_str.clone(), items)]
-        } else {
-            type GroupBucket<'a> = (String, Vec<(String, &'a DiscoveredPage)>);
-            let mut by_title: BTreeMap<String, GroupBucket<'_>> = BTreeMap::new();
-            for c in candidates {
+    let grouped: Vec<TitleGroup<'_>> = if !split_collection || candidates.is_empty() {
+        let items = candidates
+            .iter()
+            .map(|c| {
                 let abs = Path::new(&c.absolute_path);
                 let rel = match abs.strip_prefix(root) {
                     Ok(p) => p.to_string_lossy().replace('\\', "/"),
                     Err(_) => c.relative_path.replace('\\', "/"),
                 };
-                let mut parts = rel.splitn(2, '/');
-                let first = parts.next().unwrap_or("");
-                let rest = parts.next();
+                (rel, c)
+            })
+            .collect();
+        vec![(root_folder_name.clone(), root_str.clone(), items)]
+    } else {
+        type GroupBucket<'a> = (String, Vec<(String, &'a DiscoveredPage)>);
+        let mut by_title: BTreeMap<String, GroupBucket<'_>> = BTreeMap::new();
+        for c in candidates {
+            let abs = Path::new(&c.absolute_path);
+            let rel = match abs.strip_prefix(root) {
+                Ok(p) => p.to_string_lossy().replace('\\', "/"),
+                Err(_) => c.relative_path.replace('\\', "/"),
+            };
+            let mut parts = rel.splitn(2, '/');
+            let first = parts.next().unwrap_or("");
+            let rest = parts.next();
 
-                let (title_name, child_rel, child_local_path) = if let Some(sub_rel) = rest {
-                    (
-                        first.to_string(),
-                        sub_rel.to_string(),
-                        root.join(first).to_string_lossy().to_string(),
-                    )
-                } else {
-                    (
-                        format!("{root_folder_name} — root pages"),
-                        rel,
-                        root_str.clone(),
-                    )
-                };
+            let (title_name, child_rel, child_local_path) = if let Some(sub_rel) = rest {
+                (
+                    first.to_string(),
+                    sub_rel.to_string(),
+                    root.join(first).to_string_lossy().to_string(),
+                )
+            } else {
+                (
+                    format!("{root_folder_name} — root pages"),
+                    rel,
+                    root_str.clone(),
+                )
+            };
 
-                let entry = by_title
-                    .entry(title_name)
-                    .or_insert_with(|| (child_local_path, Vec::new()));
-                entry.1.push((child_rel, c));
-                if by_title.len() > MAX_TITLES {
-                    return Err(FsError::TooLarge(format!(
-                        "Selected titles exceed limit of {MAX_TITLES}"
-                    )));
-                }
+            let entry = by_title
+                .entry(title_name)
+                .or_insert_with(|| (child_local_path, Vec::new()));
+            entry.1.push((child_rel, c));
+            if by_title.len() > MAX_TITLES {
+                return Err(FsError::TooLarge(format!(
+                    "Selected titles exceed limit of {MAX_TITLES}"
+                )));
             }
+        }
 
-            let mut sorted: Vec<TitleGroup<'_>> = by_title
-                .into_iter()
-                .map(|(title, (lp, pages))| (title, lp, pages))
-                .collect();
-            sorted.sort_by(|a, b| natural_order(&a.0, &b.0));
-            sorted
-        };
+        let mut sorted: Vec<TitleGroup<'_>> = by_title
+            .into_iter()
+            .map(|(title, (lp, pages))| (title, lp, pages))
+            .collect();
+        sorted.sort_by(|a, b| natural_order(&a.0, &b.0));
+        sorted
+    };
 
     let library = list_library(conn).map_err(|e| FsError::Io(e.to_string()))?;
     let mut plans = Vec::with_capacity(grouped.len());
@@ -138,9 +137,13 @@ pub fn build_import_plans(
         let override_key_idx = idx.to_string();
         let resolved_target_id: Option<String> =
             if let Some(over) = target_overrides.get(&override_key_idx) {
-                over.as_ref().filter(|s| !s.is_empty() && *s != "new").cloned()
+                over.as_ref()
+                    .filter(|s| !s.is_empty() && *s != "new")
+                    .cloned()
             } else if let Some(over) = target_overrides.get(&child_local_path) {
-                over.as_ref().filter(|s| !s.is_empty() && *s != "new").cloned()
+                over.as_ref()
+                    .filter(|s| !s.is_empty() && *s != "new")
+                    .cloned()
             } else if let Some(tid) = default_target_id {
                 if tid.is_empty() {
                     None

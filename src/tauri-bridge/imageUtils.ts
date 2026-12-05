@@ -1,5 +1,4 @@
 import { limits, assertImageDimensions, withinTime } from '../limits';
-import { desktopAPI } from './api';
 
 export function imageFile(f: Pick<File, 'name' | 'type'>): boolean {
   return (
@@ -58,21 +57,6 @@ export async function dimensions(
   signal?: AbortSignal,
 ): Promise<{ width: number; height: number }> {
   signal?.throwIfAborted();
-  const header = await desktopAPI.getHeaderDimensions?.(f);
-  signal?.throwIfAborted();
-  if (header) return header;
-
-  if (desktopAPI.isDesktop && desktopAPI.decodeImageDimensions) {
-    try {
-      const decoded = await desktopAPI.decodeImageDimensions(f, signal);
-      signal?.throwIfAborted();
-      if (decoded) return decoded;
-    } catch (e) {
-      if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
-      // Fall through to browser decode for WebView-only formats (e.g. SVG)
-    }
-  }
-
   return decodeDimensionsInBrowser(f, signal);
 }
 
@@ -82,25 +66,6 @@ export async function thumbnail(
   quality = 0.65,
 ): Promise<Blob | undefined> {
   signal?.throwIfAborted();
-
-  if (desktopAPI.isDesktop && desktopAPI.generateThumbnailFromBytes) {
-    try {
-      return await desktopAPI.generateThumbnailFromBytes(file, quality, signal);
-    } catch (e) {
-      if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
-      // Fall through to browser canvas fallback for WebView-only formats (e.g. SVG/AVIF)
-    }
-  }
-
-  const size = await desktopAPI.getHeaderDimensions?.(file);
-  signal?.throwIfAborted();
-  if (
-    size &&
-    (size.width * size.height > limits.imagePixels ||
-      Math.max(size.width, size.height) > limits.imageSide)
-  ) {
-    return undefined;
-  }
 
   const url = URL.createObjectURL(file);
   try {
@@ -166,16 +131,6 @@ export async function downscaleImage(
   signal?: AbortSignal,
 ): Promise<Blob> {
   signal?.throwIfAborted();
-
-  if (desktopAPI.isDesktop && desktopAPI.downscaleImageBytes) {
-    try {
-      const scaled = await desktopAPI.downscaleImageBytes(blob, targetWidth, targetHeight, signal);
-      if (scaled) return scaled;
-    } catch (e) {
-      if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
-      // Fall through to browser bitmap resize for non-Rust-decodable formats
-    }
-  }
 
   if (typeof window === 'undefined' || !('createImageBitmap' in window)) {
     return blob;

@@ -22,13 +22,8 @@ export class TauriDesktopBridge implements DesktopAPI {
 
   // Images & dimensions
   getImageDimensions = tauriImages.getImageDimensions;
-  getHeaderDimensions = tauriImages.getHeaderDimensions;
-  decodeImageDimensions = tauriImages.decodeImageDimensions;
-  generateThumbnailFromBytes = tauriImages.generateThumbnailFromBytes;
-  downscaleImageBytes = tauriImages.downscaleImageBytes;
   saveThumbnail = tauriImages.saveThumbnail;
   getThumbnailUrl = tauriImages.getThumbnailUrl;
-  generateThumbnail = tauriImages.generateThumbnail;
   generateImageVariant = tauriImages.generateImageVariant;
   getThumbnail = tauriImages.getThumbnail;
   deleteThumbnail = tauriImages.deleteThumbnail;

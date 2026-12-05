@@ -100,9 +100,15 @@ fn test_plan_single_title_with_duplicate_and_mismatch_detection() {
 
     // Different pages when explicitly targeting op-id -> flags contentMismatch
     let mismatched = vec![page("Ch 99/01.jpg", root_str, 999, 9999.0)];
-    let res_mis =
-        build_import_plans(&root, &mismatched, false, Some("op-id"), &HashMap::new(), &conn)
-            .unwrap();
+    let res_mis = build_import_plans(
+        &root,
+        &mismatched,
+        false,
+        Some("op-id"),
+        &HashMap::new(),
+        &conn,
+    )
+    .unwrap();
     assert!(res_mis.plans[0].content_mismatch);
     assert!(!res_mis.plans[0].title_mismatch);
 }

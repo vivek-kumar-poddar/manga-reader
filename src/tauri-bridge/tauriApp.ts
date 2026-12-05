@@ -41,7 +41,7 @@ export async function recordOpenedRoot(rootPath: string): Promise<string[]> {
 
 export function onDragDrop(callback: (paths: string[]) => void): () => void {
   if (typeof window === 'undefined') {
-    return () => { };
+    return () => {};
   }
   let unlistenNative: (() => void) | undefined;
   let unlistenTauri: (() => void) | undefined;
@@ -49,7 +49,7 @@ export function onDragDrop(callback: (paths: string[]) => void): () => void {
 
   if (typeof (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ !== 'object') {
     (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
-      unregisterListener: () => { },
+      unregisterListener: () => {},
     };
   }
 
@@ -64,12 +64,12 @@ export function onDragDrop(callback: (paths: string[]) => void): () => void {
       if (!active) {
         try {
           void un();
-        } catch { }
+        } catch {}
       } else {
         unlistenNative = un;
       }
     })
-    .catch(() => { });
+    .catch(() => {});
 
   void listen<{ paths?: string[] }>('tauri://drag-drop', (event) => {
     if (!active) return;
@@ -82,21 +82,21 @@ export function onDragDrop(callback: (paths: string[]) => void): () => void {
       if (!active) {
         try {
           void un();
-        } catch { }
+        } catch {}
       } else {
         unlistenTauri = un;
       }
     })
-    .catch(() => { });
+    .catch(() => {});
 
   return () => {
     active = false;
     try {
       unlistenNative?.();
-    } catch { }
+    } catch {}
     try {
       unlistenTauri?.();
-    } catch { }
+    } catch {}
   };
 }
 
