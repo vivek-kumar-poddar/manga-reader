@@ -30,3 +30,49 @@ pub struct DesktopImportPlanResponse {
     pub root_path: String,
     pub plans: Vec<PlannedDesktopTitleDto>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopImportPlanInput {
+    pub local_path: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub target_id: Option<String>,
+    #[serde(default)]
+    pub sort: Option<String>,
+    #[serde(default)]
+    pub pre_issues: Vec<ScanIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedTitleSummaryDto {
+    pub id: String,
+    pub title: String,
+    pub slug: String,
+    pub local_path: String,
+    pub updated_at: f64,
+    pub chapter_count: usize,
+    pub page_count: usize,
+    pub reused: usize,
+    pub has_pending_dimensions: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchImportRetryPlanDto {
+    pub plan_index: usize,
+    pub target_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchImportReportDto {
+    pub titles: Vec<ImportedTitleSummaryDto>,
+    pub count: usize,
+    pub reused: usize,
+    pub issues: Vec<ScanIssue>,
+    pub retry_plans: Vec<BatchImportRetryPlanDto>,
+    pub cancelled: bool,
+}

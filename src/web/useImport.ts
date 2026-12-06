@@ -13,9 +13,9 @@ import {
   type ScanState,
   type ScanOptions,
   type Issue,
-} from './data';
-import { type ImportPlan } from './ImportDialogs';
-import { desktopAPI } from './tauriBridge';
+} from '../data';
+import { type ImportPlan } from '../ImportDialogs';
+import { desktopAPI } from '../tauriBridge';
 
 type ImportState =
   | { status: 'idle' }
@@ -121,16 +121,13 @@ export function useImport({
 
       const options = startOptions(opId, 'discover');
       let sources: Source[] = [];
-      const startTime = performance.now();
       let outcome: 'preview' | 'failed' | 'cancelled' | 'idle' = 'idle';
 
       try {
         sources = await read(options);
         if (activeOp.current !== opId) return;
         stagedSources.current = sources;
-        if (!desktopAPI.isDesktop || sources.some((s) => !s.localPath)) {
-          await warmSources(sources, options);
-        }
+        await warmSources(sources, options);
         if (activeOp.current !== opId) return;
         options.signal?.throwIfAborted();
 
@@ -141,12 +138,7 @@ export function useImport({
         }
 
         if (activeOp.current === opId) {
-          const isDesktopOnly = desktopAPI.isDesktop && sources.every((s) => Boolean(s.localPath));
-          const targetManga = target
-            ? isDesktopOnly
-              ? ({ id: target.id, title: target.title } as Manga)
-              : await getManga(target.id)
-            : undefined;
+          const targetManga = target ? await getManga(target.id) : undefined;
           outcome = 'preview';
           setState({
             status: 'preview',
@@ -161,17 +153,6 @@ export function useImport({
           const msg = isAbort ? 'Import cancelled. Existing data is unchanged.' : errorMessage(e);
           setState(isAbort ? { status: 'idle' } : { status: 'failed', message: msg });
           onNotify(msg);
-          if (!isAbort) {
-            void desktopAPI.recordDiagnostic?.({
-              operation: 'import',
-              level: 'warn',
-              code: (e as any)?.name,
-              message: msg,
-              safeIdentifier: target?.title,
-              durationMs: Math.round(performance.now() - startTime),
-              retryable: true,
-            });
-          }
         }
       } finally {
         if (activeOp.current === opId && outcome !== 'preview') {
@@ -196,16 +177,13 @@ export function useImport({
       const titles: Manga[] = [];
       let count = 0;
       let reused = 0;
-      const startTime = performance.now();
 
       try {
         for (const plan of plans) {
           if (activeOp.current !== opId) break;
           options.signal?.throwIfAborted();
           try {
-            const isDesktopSource = Boolean(desktopAPI.isDesktop && plan.source.localPath);
-            const previous =
-              !isDesktopSource && plan.targetId ? await getManga(plan.targetId) : undefined;
+            const previous = plan.targetId ? await getManga(plan.targetId) : undefined;
             const result = await indexSource(
               plan.source,
               options,
@@ -216,9 +194,7 @@ export function useImport({
             if (activeOp.current !== opId || options.signal?.aborted) {
               break;
             }
-            if (!desktopAPI.isDesktop) {
-              await saveManga(result.m);
-            }
+            await saveManga(result.m);
             count++;
             titles.push(result.m);
             scheduleBackground(result.m);
@@ -237,14 +213,6 @@ export function useImport({
             const msg = errorMessage(e);
             issues.push({ path: plan.source.title, reason: msg });
             retry.push(plan);
-            void desktopAPI.recordDiagnostic?.({
-              operation: 'import',
-              level: 'error',
-              code: (e as any)?.name,
-              message: msg,
-              safeIdentifier: plan.source.title,
-              retryable: true,
-            });
           }
         }
 
@@ -264,16 +232,6 @@ export function useImport({
             : errorMessage(e);
           setState(isAbort ? { status: 'idle' } : { status: 'failed', message: msg });
           onNotify(msg);
-          if (!isAbort) {
-            void desktopAPI.recordDiagnostic?.({
-              operation: 'import',
-              level: 'error',
-              code: (e as any)?.name,
-              message: msg,
-              durationMs: Math.round(performance.now() - startTime),
-              retryable: true,
-            });
-          }
         }
       } finally {
         discardScan(plans.map((p) => p.source));

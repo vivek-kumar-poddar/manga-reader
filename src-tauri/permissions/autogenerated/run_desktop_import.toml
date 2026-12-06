@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-desktop-import"
+description = "Enables the run_desktop_import command without any pre-configured scope."
+commands.allow = ["run_desktop_import"]
+
+[[permission]]
+identifier = "deny-run-desktop-import"
+description = "Denies the run_desktop_import command without any pre-configured scope."
+commands.deny = ["run_desktop_import"]

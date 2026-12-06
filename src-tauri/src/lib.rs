@@ -107,6 +107,7 @@ pub fn run() {
             commands::indexing::stop_all_background,
             commands::indexing::resume_background,
             import::plan_desktop_import,
+            import::run_desktop_import,
             commands::diagnostics::record_diagnostic,
             commands::diagnostics::get_diagnostics,
             commands::geometry::compute_offsets,

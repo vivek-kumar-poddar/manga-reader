@@ -11,7 +11,9 @@ use crate::commands::fs::{
 use crate::db::DbState;
 
 use super::planner::build_import_plans;
-use super::types::DesktopImportPlanResponse;
+use super::runner::run_desktop_import_core;
+use super::types::{BatchImportReportDto, DesktopImportPlanInput, DesktopImportPlanResponse};
+use crate::commands::indexing::ScanProgress;
 
 fn scan_candidates_metadata_only(root: &Path) -> Vec<DiscoveredPage> {
     let mut candidates = Vec::new();
@@ -143,4 +145,17 @@ pub async fn plan_desktop_import(
         })
         .await
         .map_err(|e| FsError::Io(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn run_desktop_import(
+    app: AppHandle,
+    plans: Vec<DesktopImportPlanInput>,
+    job_id: Option<String>,
+    on_progress: tauri::ipc::Channel<ScanProgress>,
+) -> Result<BatchImportReportDto, String> {
+    run_desktop_import_core(&app, plans, job_id, &|prog| {
+        on_progress.send(prog).map_err(|_| ())
+    })
+    .await
 }

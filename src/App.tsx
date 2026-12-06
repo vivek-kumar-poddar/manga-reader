@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
-import { useImport } from './useImport';
+import { useImport } from '@platform/useImport';
 import { ImportDialog } from './ImportDialogs';
 import { applyUpdate, hasUpdate } from './updates';
 import { desktopAPI } from './tauriBridge';

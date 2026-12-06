@@ -129,6 +129,40 @@ export interface DesktopImportPlanResponse {
   plans: PlannedDesktopTitleDto[];
 }
 
+export interface DesktopImportPlanInput {
+  localPath: string;
+  title?: string;
+  targetId?: string;
+  sort?: 'natural' | 'name' | 'reverse';
+  preIssues?: Array<{ path: string; reason: string }>;
+}
+
+export interface ImportedTitleSummaryDto {
+  id: string;
+  title: string;
+  slug: string;
+  localPath: string;
+  updatedAt: number;
+  chapterCount: number;
+  pageCount: number;
+  reused: number;
+  hasPendingDimensions: boolean;
+}
+
+export interface BatchImportRetryPlanDto {
+  planIndex: number;
+  targetId?: string | null;
+}
+
+export interface BatchImportReportDto {
+  titles: ImportedTitleSummaryDto[];
+  count: number;
+  reused: number;
+  issues: Array<{ path: string; reason: string }>;
+  retryPlans: BatchImportRetryPlanDto[];
+  cancelled: boolean;
+}
+
 export interface IndexTitleOptions {
   sort?: 'natural' | 'name' | 'reverse';
   previous?: Manga;
@@ -432,6 +466,14 @@ export interface TauriCommands {
     };
     return: DesktopImportPlanResponse;
   };
+  run_desktop_import: {
+    args: {
+      plans: DesktopImportPlanInput[];
+      jobId?: string;
+      onProgress?: unknown;
+    };
+    return: BatchImportReportDto;
+  };
 
   schedule_background: { args: { mangaId: string; priorityChapter?: number }; return: boolean };
   stop_background: { args: { mangaId: string }; return: void };
@@ -584,6 +626,14 @@ export interface DesktopAPI {
     targetId?: string,
     targetOverrides?: Record<string, string | null>,
   ): Promise<DesktopImportPlanResponse>;
+  runDesktopImport?(
+    plans: DesktopImportPlanInput[],
+    options?: {
+      jobId?: string;
+      signal?: AbortSignal;
+      onProgress?: (progress: IndexScanProgress) => void;
+    },
+  ): Promise<BatchImportReportDto>;
 
   scheduleBackground?(mangaId: string, priorityChapter?: number): Promise<boolean>;
   stopBackground?(mangaId: string): Promise<void>;

@@ -73,6 +73,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   indexTitle = tauriIndexing.indexTitle;
   prepareChapter = tauriIndexing.prepareChapter;
   planDesktopImport = tauriIndexing.planDesktopImport;
+  runDesktopImport = tauriIndexing.runDesktopImport;
   scheduleBackground = tauriIndexing.scheduleBackground;
   stopBackground = tauriIndexing.stopBackground;
   stopAllBackground = tauriIndexing.stopAllBackground;

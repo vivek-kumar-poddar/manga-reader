@@ -8,6 +8,8 @@ import type {
   IndexTitleDto,
   PrepareChapterDto,
   DesktopImportPlanResponse,
+  DesktopImportPlanInput,
+  BatchImportReportDto,
 } from './types';
 
 export async function indexTitle(
@@ -163,6 +165,63 @@ export async function planDesktopImport(
     targetId,
     targetOverrides,
   });
+}
+
+export async function runDesktopImport(
+  plans: DesktopImportPlanInput[],
+  options?: {
+    jobId?: string;
+    signal?: AbortSignal;
+    onProgress?: (progress: IndexScanProgress) => void;
+  },
+): Promise<BatchImportReportDto> {
+  const channel = new Channel<IndexScanProgress>();
+  const jobId =
+    options?.jobId ??
+    (options?.signal ? `batch-${Math.random().toString(36).slice(2)}` : undefined);
+
+  let abortHandler: (() => void) | undefined;
+  if (options?.signal && jobId) {
+    if (options.signal.aborted) {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    }
+    abortHandler = () => {
+      void cancelScan(jobId);
+    };
+    options.signal.addEventListener('abort', abortHandler, { once: true });
+  }
+
+  if (options?.onProgress) {
+    channel.onmessage = (progress) => {
+      if (options.signal?.aborted) {
+        if (jobId) void cancelScan(jobId);
+        return;
+      }
+      options.onProgress!(progress);
+    };
+  }
+
+  try {
+    return await invokeCommand('run_desktop_import', {
+      plans,
+      jobId,
+      onProgress: channel,
+    });
+  } catch (err) {
+    const fsErr = parseFsError(err);
+    if (
+      fsErr?.code === 'Cancelled' ||
+      (typeof err === 'string' && err.includes('Indexing cancelled')) ||
+      (err instanceof Error && err.message.includes('Indexing cancelled'))
+    ) {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    }
+    throw err;
+  } finally {
+    if (abortHandler && options?.signal) {
+      options.signal.removeEventListener('abort', abortHandler);
+    }
+  }
 }
 
 export async function scheduleBackground(

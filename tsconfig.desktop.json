@@ -6,7 +6,8 @@
       "./data": ["src/data.desktop.ts"],
       "./storage": ["src/desktop/storageClient.ts"],
       "./importScan": ["src/desktop/importScan.ts"],
-      "./validation": ["src/desktop/validation.ts"]
+      "./validation": ["src/desktop/validation.ts"],
+      "@platform/useImport": ["src/desktop/useImport.ts"]
     }
   },
   "include": [

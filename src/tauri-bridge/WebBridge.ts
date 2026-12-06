@@ -23,6 +23,7 @@ import type {
   IndexTitleDto,
   PrepareChapterDto,
   DesktopImportPlanResponse,
+  BatchImportReportDto,
   PageImageResourceOptions,
   DesktopUpdateInfo,
   StorageStats,
@@ -253,6 +254,10 @@ export class WebDesktopBridge implements DesktopAPI {
 
   async planDesktopImport(): Promise<DesktopImportPlanResponse> {
     throw new Error('planDesktopImport is only available in desktop environment.');
+  }
+
+  async runDesktopImport(): Promise<BatchImportReportDto> {
+    throw new Error('runDesktopImport is only available in desktop environment.');
   }
 
   convertFileSrc(filePath: string): string {

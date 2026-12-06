@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { BookOpen, Download, X } from 'lucide-react';
 import { getCover, type Manga, type Issue } from './data';
-import { desktopAPI } from './tauriBridge';
+import { desktopAPI, type ImportedTitleSummaryDto } from './tauriBridge';
 
-function ImportedTitle({ manga, onClose }: { manga: Manga; onClose: () => void }) {
+export type ImportedTitleDisplay = Manga | ImportedTitleSummaryDto;
+
+function ImportedTitle({ manga, onClose }: { manga: ImportedTitleDisplay; onClose: () => void }) {
   const [url, setUrl] = useState('');
-  const chapters = manga.chapters.length;
-  const pages = manga.chapters.reduce((n, c) => n + c.pages.length, 0);
+  const chapters = 'chapters' in manga ? manga.chapters.length : manga.chapterCount;
+  const pages =
+    'chapters' in manga ? manga.chapters.reduce((n, c) => n + c.pages.length, 0) : manga.pageCount;
+  const cover = 'cover' in manga ? manga.cover : undefined;
 
   useEffect(() => {
     let live = true;
@@ -16,8 +20,8 @@ function ImportedTitle({ manga, onClose }: { manga: Manga; onClose: () => void }
       setUrl(desktopAPI.getCoverImageUrl(manga.id, manga.updatedAt));
       return;
     }
-    if (manga.cover) {
-      objectUrl = URL.createObjectURL(manga.cover);
+    if (cover) {
+      objectUrl = URL.createObjectURL(cover);
       setUrl(objectUrl);
     } else {
       void getCover(manga.id).then((blob) => {
@@ -31,7 +35,7 @@ function ImportedTitle({ manga, onClose }: { manga: Manga; onClose: () => void }
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [manga.id, manga.updatedAt, manga.cover]);
+  }, [manga.id, manga.updatedAt, cover]);
 
   return (
     <article className="import-success-title">
@@ -75,7 +79,7 @@ export default function ImportComplete({
   onExport,
   onRetry,
 }: {
-  titles: Manga[];
+  titles: ImportedTitleDisplay[];
   issues: Issue[];
   onClose: () => void;
   onExport: () => void;

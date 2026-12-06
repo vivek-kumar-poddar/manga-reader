@@ -71,6 +71,7 @@
     "allow-stop-all-background",
     "allow-resume-background",
     "allow-plan-desktop-import",
+    "allow-run-desktop-import",
     "allow-get-storage-stats",
     "allow-save-file-dialog",
     "allow-export-backup-to-file",

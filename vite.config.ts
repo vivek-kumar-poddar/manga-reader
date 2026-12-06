@@ -79,6 +79,10 @@ export default defineConfig({
             find: /^\.\/validation$/,
             replacement: path.resolve(__dirname, 'src/desktop/validation.ts'),
           },
+          {
+            find: /^@platform\/useImport$/,
+            replacement: path.resolve(__dirname, 'src/desktop/useImport.ts'),
+          },
         ]
       : [
           {
@@ -96,6 +100,10 @@ export default defineConfig({
           {
             find: /^\.\/validation$/,
             replacement: path.resolve(__dirname, 'src/web/validation.ts'),
+          },
+          {
+            find: /^@platform\/useImport$/,
+            replacement: path.resolve(__dirname, 'src/web/useImport.ts'),
           },
         ],
   },

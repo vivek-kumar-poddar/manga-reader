@@ -13,8 +13,7 @@ pub fn show_main_window(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command(async)]
-pub fn set_progress_bar(window: WebviewWindow, progress: f64) -> Result<(), String> {
+pub fn apply_progress_bar(window: &WebviewWindow, progress: f64) {
     let state = if progress < 0.0 {
         ProgressBarState {
             progress: None,
@@ -34,5 +33,10 @@ pub fn set_progress_bar(window: WebviewWindow, progress: f64) -> Result<(), Stri
     };
 
     let _ = window.set_progress_bar(state);
+}
+
+#[tauri::command(async)]
+pub fn set_progress_bar(window: WebviewWindow, progress: f64) -> Result<(), String> {
+    apply_progress_bar(&window, progress);
     Ok(())
 }

@@ -96,7 +96,7 @@ pub struct ChapterDto {
     pub bookmarks: Vec<PositionDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanIssue {
     pub path: String,
@@ -481,22 +481,34 @@ async fn process_background_manga(
     }
 }
 
-#[tauri::command]
-pub async fn schedule_background(
-    app: AppHandle,
-    manga_id: String,
+pub fn enqueue_and_spawn_background(
+    app: &AppHandle,
+    manga_id: &str,
     priority_chapter: Option<usize>,
-) -> Result<bool, String> {
+) -> bool {
     let trimmed = manga_id.trim().to_string();
     if trimmed.is_empty() {
-        return Ok(false);
+        return false;
     }
     let bg_state = app.state::<BackgroundQueueState>();
     let enqueued = bg_state.enqueue(trimmed, priority_chapter);
     if enqueued {
         spawn_background_drain(app.clone());
     }
-    Ok(enqueued)
+    enqueued
+}
+
+#[tauri::command]
+pub async fn schedule_background(
+    app: AppHandle,
+    manga_id: String,
+    priority_chapter: Option<usize>,
+) -> Result<bool, String> {
+    Ok(enqueue_and_spawn_background(
+        &app,
+        &manga_id,
+        priority_chapter,
+    ))
 }
 
 #[tauri::command]
@@ -871,6 +883,23 @@ pub async fn index_title(
     options: Option<IndexOptions>,
     on_progress: tauri::ipc::Channel<ScanProgress>,
 ) -> Result<TitleDto, String> {
+    index_title_core(
+        &app,
+        &root,
+        options,
+        &|prog| on_progress.send(prog).map_err(|_| ()),
+        None,
+    )
+    .await
+}
+
+pub async fn index_title_core(
+    app: &AppHandle,
+    root: &str,
+    options: Option<IndexOptions>,
+    on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
+    external_cancel: Option<(&Arc<AtomicBool>, &tokio::sync::watch::Receiver<bool>)>,
+) -> Result<TitleDto, String> {
     let raw_path = Path::new(root.trim());
     if !raw_path.exists() || !raw_path.is_dir() {
         return Err(format!(
@@ -906,8 +935,14 @@ pub async fn index_title(
     }
 
     let scan_mgr = app.state::<crate::commands::fs::ScanManager>();
-    let handle = opts.job_id.as_deref().map(|id| scan_mgr.register(id));
-    let cancel_flag = handle.as_ref().map(|h| std::sync::Arc::clone(&h.flag));
+    let owned_handle = if external_cancel.is_none() {
+        opts.job_id.as_deref().map(|id| scan_mgr.register(id))
+    } else {
+        None
+    };
+    let cancel_flag = external_cancel
+        .map(|(flag, _)| Arc::clone(flag))
+        .or_else(|| owned_handle.as_ref().map(|h| Arc::clone(&h.flag)));
 
     struct JobGuard<'a> {
         mgr: &'a crate::commands::fs::ScanManager,
@@ -922,19 +957,31 @@ pub async fn index_title(
     }
     let _guard = JobGuard {
         mgr: &scan_mgr,
-        id: opts.job_id.as_deref(),
+        id: if external_cancel.is_none() {
+            opts.job_id.as_deref()
+        } else {
+            None
+        },
     };
 
-    let check_cancelled = |handle: Option<&crate::commands::fs::ScanHandle>| -> Result<(), String> {
-        if let Some(h) = handle {
-            if h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow() {
-                return Err("Indexing cancelled".to_string());
-            }
+    let is_cancelled = || -> bool {
+        if let Some((flag, rx)) = external_cancel {
+            return flag.load(Ordering::Relaxed) || *rx.borrow();
+        }
+        if let Some(ref h) = owned_handle {
+            return h.flag.load(Ordering::Relaxed) || *h.receiver.borrow();
+        }
+        false
+    };
+
+    let check_cancelled = || -> Result<(), String> {
+        if is_cancelled() {
+            return Err("Indexing cancelled".to_string());
         }
         Ok(())
     };
 
-    check_cancelled(handle.as_ref())?;
+    check_cancelled()?;
 
     let folder_name = root_path
         .file_name()
@@ -1168,24 +1215,23 @@ pub async fn index_title(
         traversal_issues.extend(issues);
     }
 
-    check_cancelled(handle.as_ref())?;
+    check_cancelled()?;
 
     let total_scanned = scanned_files.len();
     if total_scanned == 0 {
         return Err("No image pages found in this selection.".to_string());
     }
 
-    if on_progress
-        .send(ScanProgress {
-            phase: "discover".to_string(),
-            done: total_scanned,
-            total: total_scanned,
-            title: folder_name.clone(),
-        })
-        .is_err()
+    if on_progress(ScanProgress {
+        phase: "discover".to_string(),
+        done: total_scanned,
+        total: total_scanned,
+        title: folder_name.clone(),
+    })
+    .is_err()
     {
-        if let Some(ref h) = handle {
-            h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(ref flag) = cancel_flag {
+            flag.store(true, Ordering::Relaxed);
         }
         return Err("Indexing cancelled: progress channel disconnected".to_string());
     }
@@ -1311,17 +1357,16 @@ pub async fn index_title(
 
     let total_pending = pending_warm.len();
     if total_pending > 0 {
-        if on_progress
-            .send(ScanProgress {
-                phase: "index".to_string(),
-                done: 0,
-                total: total_pending,
-                title: format!("{folder_name} · first {warm_count} chapters"),
-            })
-            .is_err()
+        if on_progress(ScanProgress {
+            phase: "index".to_string(),
+            done: 0,
+            total: total_pending,
+            title: format!("{folder_name} · first {warm_count} chapters"),
+        })
+        .is_err()
         {
-            if let Some(ref h) = handle {
-                h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(ref flag) = cancel_flag {
+                flag.store(true, Ordering::Relaxed);
             }
             return Err("Indexing cancelled: progress channel disconnected".to_string());
         }
@@ -1330,7 +1375,7 @@ pub async fn index_title(
         let mut parsed_results: HashMap<String, (u32, u32)> = HashMap::with_capacity(total_pending);
 
         for chunk in pending_warm.chunks(SCAN_BATCH_SIZE) {
-            check_cancelled(handle.as_ref())?;
+            check_cancelled()?;
 
             let chunk_vec = chunk.to_vec();
             let parsed_batch: Vec<(String, Option<u32>, Option<u32>)> =
@@ -1365,17 +1410,16 @@ pub async fn index_title(
                 }
             }
 
-            if on_progress
-                .send(ScanProgress {
-                    phase: "index".to_string(),
-                    done,
-                    total: total_pending,
-                    title: format!("{folder_name} · first {warm_count} chapters"),
-                })
-                .is_err()
+            if on_progress(ScanProgress {
+                phase: "index".to_string(),
+                done,
+                total: total_pending,
+                title: format!("{folder_name} · first {warm_count} chapters"),
+            })
+            .is_err()
             {
-                if let Some(ref h) = handle {
-                    h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                if let Some(ref flag) = cancel_flag {
+                    flag.store(true, Ordering::Relaxed);
                 }
                 return Err("Indexing cancelled: progress channel disconnected".to_string());
             }
@@ -1416,7 +1460,7 @@ pub async fn index_title(
         });
     }
 
-    check_cancelled(handle.as_ref())?;
+    check_cancelled()?;
 
     // 6. Re-link matching and chapters construction
     let mut final_chapters = Vec::with_capacity(chapter_names.len());
