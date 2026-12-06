@@ -407,14 +407,13 @@ pub fn save_manga_allocated(
                     used.insert(r?);
                 }
             }
-            let base =
-                crate::commands::indexing::generate_slug(if !manga.title.trim().is_empty() {
-                    &manga.title
-                } else if !manga.id.trim().is_empty() {
-                    &manga.id
-                } else {
-                    "manga"
-                });
+            let base = crate::indexing::generate_slug(if !manga.title.trim().is_empty() {
+                &manga.title
+            } else if !manga.id.trim().is_empty() {
+                &manga.id
+            } else {
+                "manga"
+            });
             let mut attempt = 0usize;
             loop {
                 let candidate = if attempt == 0 {

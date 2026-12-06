@@ -6,6 +6,10 @@ pub mod commands;
 pub mod db;
 #[path = "components/import/mod.rs"]
 pub mod import;
+#[path = "components/import_scan/mod.rs"]
+pub mod import_scan;
+#[path = "components/indexing/mod.rs"]
+pub mod indexing;
 pub mod migration;
 #[path = "components/protocol/mod.rs"]
 pub mod protocol;
@@ -100,14 +104,15 @@ pub fn run() {
             storage::storage_read_manga_page,
             storage::storage_get_settings,
             storage::storage_save_settings,
-            commands::indexing::index_title,
-            commands::indexing::prepare_chapter,
-            commands::indexing::schedule_background,
-            commands::indexing::stop_background,
-            commands::indexing::stop_all_background,
-            commands::indexing::resume_background,
+            indexing::index_title,
+            indexing::prepare_chapter,
+            indexing::schedule_background,
+            indexing::stop_background,
+            indexing::stop_all_background,
+            indexing::resume_background,
             import::plan_desktop_import,
             import::run_desktop_import,
+            import_scan::discover_desktop_source,
             commands::diagnostics::record_diagnostic,
             commands::diagnostics::get_diagnostics,
             commands::geometry::compute_offsets,
@@ -166,7 +171,7 @@ pub fn run() {
             app.manage(storage::StorageCacheState::default());
             app.manage(storage::AccessCacheState::default());
 
-            app.manage(commands::indexing::BackgroundQueueState::default());
+            app.manage(indexing::BackgroundQueueState::default());
 
             // Initialize SQLite library database with dedicated reader and writer connections (WAL mode)
             let db_path = handle

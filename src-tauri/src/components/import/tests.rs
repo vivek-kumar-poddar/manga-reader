@@ -11,7 +11,7 @@ use super::runner::{
     aggregate_plan_success, display_plan_title, prefix_issue_path, record_plan_failure,
 };
 use super::types::{BatchImportReportDto, DesktopImportPlanInput};
-use crate::commands::indexing::{ScanIssue, TitleDto};
+use crate::indexing::{ScanIssue, TitleDto};
 
 fn setup_conn() -> Connection {
     let conn = Connection::open_in_memory().unwrap();

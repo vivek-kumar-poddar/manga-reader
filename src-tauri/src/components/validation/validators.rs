@@ -278,7 +278,7 @@ pub fn validate_manga(
     }
 
     if manga.slug.as_ref().is_none_or(|s| s.trim().is_empty()) {
-        manga.slug = Some(crate::commands::indexing::generate_slug(&manga.title));
+        manga.slug = Some(crate::indexing::generate_slug(&manga.title));
     } else if let Some(ref s) = manga.slug {
         manga.slug = Some(s.trim().to_string());
     }
@@ -302,7 +302,7 @@ pub fn parse_summary_internal(value: &serde_json::Value) -> Option<ValidatedSumm
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| crate::commands::indexing::generate_slug(title));
+        .unwrap_or_else(|| crate::indexing::generate_slug(title));
 
     let chapter_count = obj
         .get("chapterCount")

@@ -10,6 +10,7 @@ import type {
   DesktopImportPlanResponse,
   DesktopImportPlanInput,
   BatchImportReportDto,
+  DesktopSourceDiscoveryDto,
 } from './types';
 
 export async function indexTitle(
@@ -213,6 +214,63 @@ export async function runDesktopImport(
       fsErr?.code === 'Cancelled' ||
       (typeof err === 'string' && err.includes('Indexing cancelled')) ||
       (err instanceof Error && err.message.includes('Indexing cancelled'))
+    ) {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    }
+    throw err;
+  } finally {
+    if (abortHandler && options?.signal) {
+      options.signal.removeEventListener('abort', abortHandler);
+    }
+  }
+}
+
+export async function discoverDesktopSource(
+  folderPath: string,
+  options?: {
+    scanId?: string;
+    signal?: AbortSignal;
+    onProgress?: (progress: IndexScanProgress) => void;
+  },
+): Promise<DesktopSourceDiscoveryDto> {
+  const channel = new Channel<IndexScanProgress>();
+  const scanId =
+    options?.scanId ??
+    (options?.signal ? `discover-${Math.random().toString(36).slice(2)}` : undefined);
+
+  let abortHandler: (() => void) | undefined;
+  if (options?.signal && scanId) {
+    if (options.signal.aborted) {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    }
+    abortHandler = () => {
+      void cancelScan(scanId);
+    };
+    options.signal.addEventListener('abort', abortHandler, { once: true });
+  }
+
+  if (options?.onProgress) {
+    channel.onmessage = (progress) => {
+      if (options.signal?.aborted) {
+        if (scanId) void cancelScan(scanId);
+        return;
+      }
+      options.onProgress!(progress);
+    };
+  }
+
+  try {
+    return await invokeCommand('discover_desktop_source', {
+      folderPath,
+      scanId,
+      onProgress: channel,
+    });
+  } catch (err) {
+    const fsErr = parseFsError(err);
+    if (
+      fsErr?.code === 'Cancelled' ||
+      (typeof err === 'string' && err.includes('cancelled')) ||
+      (err instanceof Error && err.message.includes('cancelled'))
     ) {
       throw new DOMException('The operation was aborted', 'AbortError');
     }

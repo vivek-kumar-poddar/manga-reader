@@ -13,7 +13,7 @@ import {
   type ScanState,
   type ScanOptions,
   type Issue,
-} from '../data';
+} from '../data.web';
 import { type ImportPlan } from '../ImportDialogs';
 import { desktopAPI } from '../tauriBridge';
 

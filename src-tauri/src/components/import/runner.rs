@@ -5,10 +5,10 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::diagnostics::{DiagnosticInput, DiagnosticsState};
 use crate::commands::fs::ScanManager;
-use crate::commands::indexing::{
+use crate::commands::window::apply_progress_bar;
+use crate::indexing::{
     IndexOptions, ScanIssue, ScanProgress, TitleDto, enqueue_and_spawn_background, index_title_core,
 };
-use crate::commands::window::apply_progress_bar;
 
 use super::types::{
     BatchImportReportDto, BatchImportRetryPlanDto, DesktopImportPlanInput, ImportedTitleSummaryDto,

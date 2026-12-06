@@ -5,7 +5,7 @@
     "paths": {
       "./data": ["src/data.desktop.ts"],
       "./storage": ["src/desktop/storageClient.ts"],
-      "./importScan": ["src/desktop/importScan.ts"],
+      "./importScan": ["src/desktop/importScanClient.ts"],
       "./validation": ["src/desktop/validation.ts"],
       "@platform/useImport": ["src/desktop/useImport.ts"]
     }

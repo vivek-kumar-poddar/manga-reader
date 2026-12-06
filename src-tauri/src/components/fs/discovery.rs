@@ -59,16 +59,27 @@ pub fn get_image_dimensions(
     }
 }
 
+pub type DiscoveryProgressCb<'a> = &'a (dyn Fn(usize, usize) -> Result<(), ()> + Send + Sync);
+
 #[tauri::command]
 pub async fn discover_library(
     app: AppHandle,
     folder_path: String,
     scan_id: Option<String>,
 ) -> Result<LibraryDiscovery, FsError> {
+    discover_library_core(&app, &folder_path, scan_id.as_deref(), None).await
+}
+
+pub async fn discover_library_core(
+    app: &AppHandle,
+    folder_path: &str,
+    scan_id: Option<&str>,
+    on_progress: Option<DiscoveryProgressCb<'_>>,
+) -> Result<LibraryDiscovery, FsError> {
     let raw_path = std::path::Path::new(folder_path.trim());
     if !raw_path.exists() || !raw_path.is_dir() {
         return Ok(LibraryDiscovery {
-            root_path: folder_path,
+            root_path: folder_path.to_string(),
             titles: Vec::new(),
             total_files: 0,
         });
@@ -86,7 +97,7 @@ pub async fn discover_library(
     }
 
     let scan_mgr = app.state::<ScanManager>();
-    let handle = scan_id.as_deref().map(|id| scan_mgr.register(id));
+    let handle = scan_id.map(|id| scan_mgr.register(id));
     let cancel_flag = handle.as_ref().map(|h| std::sync::Arc::clone(&h.flag));
 
     struct ScanGuard<'a> {
@@ -102,7 +113,7 @@ pub async fn discover_library(
     }
     let _guard = ScanGuard {
         mgr: &scan_mgr,
-        id: scan_id.as_deref(),
+        id: scan_id,
     };
 
     let check_cancelled = |handle: Option<&ScanHandle>| -> Result<(), FsError> {
@@ -197,14 +208,23 @@ pub async fn discover_library(
     check_cancelled(handle.as_ref())?;
 
     let total_files = candidates.len();
-    let _ = app.emit(
-        "scan-progress",
-        ScanProgressPayload {
-            scan_id: scan_id.clone(),
-            done: 0,
-            total: total_files,
-        },
-    );
+    if let Some(cb) = on_progress {
+        if cb(0, total_files).is_err() {
+            if let Some(ref h) = handle {
+                h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            return Err(FsError::Cancelled);
+        }
+    } else {
+        let _ = app.emit(
+            "scan-progress",
+            ScanProgressPayload {
+                scan_id: scan_id.map(|s| s.to_string()),
+                done: 0,
+                total: total_files,
+            },
+        );
+    }
 
     if total_files == 0 {
         return Ok(LibraryDiscovery {
@@ -244,14 +264,23 @@ pub async fn discover_library(
         done += batch.len();
         measured_candidates.extend(batch);
 
-        let _ = app.emit(
-            "scan-progress",
-            ScanProgressPayload {
-                scan_id: scan_id.clone(),
-                done,
-                total: total_files,
-            },
-        );
+        if let Some(cb) = on_progress {
+            if cb(done, total_files).is_err() {
+                if let Some(ref h) = handle {
+                    h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                return Err(FsError::Cancelled);
+            }
+        } else {
+            let _ = app.emit(
+                "scan-progress",
+                ScanProgressPayload {
+                    scan_id: scan_id.map(|s| s.to_string()),
+                    done,
+                    total: total_files,
+                },
+            );
+        }
 
         tokio::task::yield_now().await;
     }

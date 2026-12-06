@@ -5,6 +5,5 @@ pub mod diagnostics;
 pub mod fs;
 pub mod geometry;
 pub mod image;
-pub mod indexing;
 pub mod sort;
 pub mod window;

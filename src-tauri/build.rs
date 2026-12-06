@@ -60,6 +60,7 @@ fn main() {
             "resume_background",
             "plan_desktop_import",
             "run_desktop_import",
+            "discover_desktop_source",
             "get_storage_stats",
             "save_file_dialog",
             "export_backup_to_file",

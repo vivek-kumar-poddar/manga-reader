@@ -51,7 +51,6 @@ export { clearImageQueue } from './imageQueue';
 export { clearObjectUrlPool } from './objectUrlPool';
 
 export {
-  ignored,
   fromDesktopFolder,
   fromFiles,
   fromHandle,
@@ -59,7 +58,6 @@ export {
   splitSource,
   chapterGroups,
   chapterPreviews,
-  indexSource,
   prepareChapter,
   discardScan,
   warmSources,
@@ -72,4 +70,4 @@ export {
   type PrepareChapterOptions,
   type ChapterPreview,
   type Source,
-} from './desktop/importScan';
+} from './desktop/importScanClient';

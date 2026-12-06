@@ -129,6 +129,13 @@ export interface DesktopImportPlanResponse {
   plans: PlannedDesktopTitleDto[];
 }
 
+export interface DesktopSourceDiscoveryDto {
+  title: string;
+  localPath: string;
+  candidateCount: number;
+  chapters: ChapterPreviewDto[];
+}
+
 export interface DesktopImportPlanInput {
   localPath: string;
   title?: string;
@@ -474,6 +481,14 @@ export interface TauriCommands {
     };
     return: BatchImportReportDto;
   };
+  discover_desktop_source: {
+    args: {
+      folderPath: string;
+      scanId?: string;
+      onProgress?: unknown;
+    };
+    return: DesktopSourceDiscoveryDto;
+  };
 
   schedule_background: { args: { mangaId: string; priorityChapter?: number }; return: boolean };
   stop_background: { args: { mangaId: string }; return: void };
@@ -634,6 +649,14 @@ export interface DesktopAPI {
       onProgress?: (progress: IndexScanProgress) => void;
     },
   ): Promise<BatchImportReportDto>;
+  discoverDesktopSource?(
+    folderPath: string,
+    options?: {
+      scanId?: string;
+      signal?: AbortSignal;
+      onProgress?: (progress: IndexScanProgress) => void;
+    },
+  ): Promise<DesktopSourceDiscoveryDto>;
 
   scheduleBackground?(mangaId: string, priorityChapter?: number): Promise<boolean>;
   stopBackground?(mangaId: string): Promise<void>;

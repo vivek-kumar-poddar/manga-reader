@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discover-desktop-source"
+description = "Enables the discover_desktop_source command without any pre-configured scope."
+commands.allow = ["discover_desktop_source"]
+
+[[permission]]
+identifier = "deny-discover-desktop-source"
+description = "Denies the discover_desktop_source command without any pre-configured scope."
+commands.deny = ["discover_desktop_source"]

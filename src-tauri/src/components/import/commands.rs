@@ -13,7 +13,7 @@ use crate::db::DbState;
 use super::planner::build_import_plans;
 use super::runner::run_desktop_import_core;
 use super::types::{BatchImportReportDto, DesktopImportPlanInput, DesktopImportPlanResponse};
-use crate::commands::indexing::ScanProgress;
+use crate::indexing::ScanProgress;
 
 fn scan_candidates_metadata_only(root: &Path) -> Vec<DiscoveredPage> {
     let mut candidates = Vec::new();

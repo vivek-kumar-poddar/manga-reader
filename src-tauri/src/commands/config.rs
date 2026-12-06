@@ -89,8 +89,7 @@ pub fn save_persisted_config(app: &AppHandle, config: &AppConfig) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command(async)]
-pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<String>, String> {
+pub fn record_opened_root_sync(app: &AppHandle, root_path: &str) -> Result<Vec<String>, String> {
     let trimmed = root_path.trim().to_string();
     if trimmed.is_empty() {
         return Ok(Vec::new());
@@ -110,7 +109,7 @@ pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<Strin
 
     let canonical_str = canonical.to_string_lossy().to_string();
     let state = app.state::<AppConfigState>();
-    state.update(&app, |cfg| {
+    state.update(app, |cfg| {
         // Remove duplicate if already present, push to front
         cfg.last_opened_roots
             .retain(|r| r != &canonical_str && r != &trimmed);
@@ -121,6 +120,11 @@ pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<Strin
         }
         cfg.last_opened_roots.clone()
     })
+}
+
+#[tauri::command(async)]
+pub fn record_opened_root(app: AppHandle, root_path: String) -> Result<Vec<String>, String> {
+    record_opened_root_sync(&app, &root_path)
 }
 
 #[cfg(test)]
