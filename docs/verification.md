@@ -812,6 +812,28 @@ Verification battery:
 
 ---
 
+### Windows GNU Manifest & Local Bundle Signing Fix (Step 72)
+
+- **Scope**:
+  - **Single Manifest Linking on `windows-gnu` (`src-tauri/build.rs`)**:
+    - Used `tauri_build::WindowsAttributes::new_without_app_manifest()` when `TARGET` contains `windows-gnu` so `tauri_build`'s binary-only `resource.lib` does not emit a second `1 24` manifest alongside `manifest.o` (fixing `ld.exe: .rsrc merge failure: multiple non-default manifests`) while preserving `manifest.o` for both binaries and `lib` unit-test binaries (which require Common Controls v6 for `TaskDialogIndirect`).
+    - Used `tauri_build::WindowsAttributes::new().app_manifest(include_str!("manifest.xml"))` for non-GNU Windows targets and added `cargo:rerun-if-changed` tracking for `manifest.rc` and `manifest.xml`.
+  - **Conditional Local Updater Signing Fallback (`scripts/tauri-build.mjs`, `package.json`)**:
+    - Replaced raw `tauri build` in `tauri:build` with `node scripts/tauri-build.mjs`, which keeps `bundle.createUpdaterArtifacts=true` whenever `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PATH` / `TAURI_PRIVATE_KEY` is present and injects `--config '{"bundle":{"createUpdaterArtifacts":false}}'` only when no signing key is set.
+    - Added `npm run tauri:build:signed` (`--require-signing`) to enforce strict signed updater builds without modifying `src-tauri/tauri.conf.json`.
+- **Verification**:
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`: PASS.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`: PASS (0 warnings).
+  - `cargo test --manifest-path src-tauri/Cargo.toml --locked`: 100/100 PASS.
+  - `npx tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npx tsc -p tsconfig.desktop.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npm run build`: PASS.
+  - `npm run build:desktop`: PASS.
+  - `npm run format:check` & `npx prettier --check scripts/tauri-build.mjs`: PASS.
+  - `npm run tauri:build`: PASS (0 linker warnings; produced `src-tauri/target/release/bundle/nsis/Manga Reader_2.0.0_x64-setup.exe`).
+
+---
+
 ## 3. Command Reference & Acceptance Benchmarks
 
 | Command                                                                     | Target             | Purpose / Invariant                                                                                       |

@@ -1,6 +1,15 @@
 fn main() {
-    let attributes =
-        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+    let target = std::env::var("TARGET").unwrap_or_default();
+    let windows_attributes = if target.contains("windows-gnu") {
+        // On Windows GNU, omit tauri_build's manifest from bin-only resource.lib so manifest.o
+        // can supply a single manifest for both bin targets and lib unit-test binaries.
+        tauri_build::WindowsAttributes::new_without_app_manifest()
+    } else {
+        tauri_build::WindowsAttributes::new().app_manifest(include_str!("manifest.xml"))
+    };
+
+    let attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(&[
             "select_folder",
             "read_file",
             "get_image_dimensions",
@@ -70,12 +79,12 @@ fn main() {
             "compute_offsets",
             "get_window_range",
             "sort_library_entries",
-        ]));
+        ]))
+        .windows_attributes(windows_attributes);
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 
-    // On Windows GNU, pass the specs file to prevent GCC from including a conflicting default manifest
-    // and compile manifest.rc to embed the Common Controls v6 manifest for TaskDialogIndirect
-    let target = std::env::var("TARGET").unwrap_or_default();
+    // On Windows GNU, pass the specs file to prevent GCC from linking a conflicting default manifest
+    // and compile manifest.rc into manifest.o so both bin and lib test targets receive Common Controls v6.
     if target.contains("windows-gnu") {
         let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
         let specs_path = manifest_dir.join("no-default-manifest.specs");
@@ -88,6 +97,12 @@ fn main() {
 
         let rc_path = manifest_dir.join("manifest.rc");
         if rc_path.exists() {
+            println!("cargo:rerun-if-changed={}", rc_path.display());
+            println!(
+                "cargo:rerun-if-changed={}",
+                manifest_dir.join("manifest.xml").display()
+            );
+
             let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
             let out_o = out_dir.join("manifest.o");
             let status = std::process::Command::new("windres")

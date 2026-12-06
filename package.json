@@ -15,7 +15,8 @@
     "build:desktop": "cross-env VITE_TARGET=desktop npm run typecheck && cross-env VITE_TARGET=desktop vite build",
     "tauri": "tauri",
     "tauri:dev": "cross-env VITE_TARGET=desktop tauri dev",
-    "tauri:build": "cross-env VITE_TARGET=desktop tauri build"
+    "tauri:build": "node scripts/tauri-build.mjs",
+    "tauri:build:signed": "node scripts/tauri-build.mjs --require-signing"
   },
   "devDependencies": {
     "@radix-ui/react-dialog": "^1.1.6",
