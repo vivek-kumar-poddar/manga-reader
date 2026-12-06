@@ -4,6 +4,7 @@ use fast_image_resize::images::{Image, ImageRef};
 use image::{DynamicImage, RgbaImage};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
 
 pub const MAX_IMAGE_PIXELS: u64 = 48_000_000;
@@ -436,6 +437,12 @@ pub fn generate_image_variant_direct(
 
         Ok(())
     })?;
+
+    static VARIANT_WRITE_COUNT: AtomicU64 = AtomicU64::new(0);
+    let count = VARIANT_WRITE_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    if count.is_multiple_of(32) {
+        let _ = crate::commands::cache::prune_cache(app);
+    }
 
     Ok(variant_cache_path)
 }

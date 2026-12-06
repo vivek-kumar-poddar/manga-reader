@@ -43,7 +43,18 @@ export type SourceFile = File | FileSystemFileHandle | { getFile(): Promise<File
 
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
+const MAX_COVER_CACHE_ENTRIES = 64;
 const coverCache = new Map<string, Blob>();
+
+function setCoverCache(id: string, blob: Blob): void {
+  if (coverCache.has(id)) {
+    coverCache.delete(id);
+  } else if (coverCache.size >= MAX_COVER_CACHE_ENTRIES) {
+    const oldest = coverCache.keys().next().value;
+    if (oldest !== undefined) coverCache.delete(oldest);
+  }
+  coverCache.set(id, blob);
+}
 
 /** No-op on desktop: Rust StorageCacheState auto-invalidates on SQLite writes. */
 export function invalidateSummaryCache(): void {}
@@ -94,12 +105,16 @@ export async function listLibrary(): Promise<Summary[]> {
 
 export async function getCover(id: string): Promise<Blob | undefined> {
   const cached = coverCache.get(id);
-  if (cached) return cached;
+  if (cached) {
+    coverCache.delete(id);
+    coverCache.set(id, cached);
+    return cached;
+  }
   if (!desktopAPI.getThumbnail) return undefined;
   const bytes = await desktopAPI.getThumbnail(id);
   if (!bytes) return undefined;
   const blob = new Blob([bytes]);
-  coverCache.set(id, blob);
+  setCoverCache(id, blob);
   return blob;
 }
 
@@ -109,7 +124,7 @@ export async function getManga(id: string): Promise<Manga | undefined> {
   }
   const manga = await desktopAPI.sqliteGetManga(id);
   if (!manga) return undefined;
-  if (!manga.cover) {
+  if (!manga.cover && !desktopAPI.getCoverImageUrl) {
     manga.cover = await getCover(manga.id);
   }
   return manga;
@@ -122,7 +137,7 @@ export async function saveManga(manga: Manga): Promise<void> {
   if (manga.cover && desktopAPI.saveThumbnail) {
     const bytes = new Uint8Array(await manga.cover.arrayBuffer());
     await desktopAPI.saveThumbnail(manga.id, bytes);
-    coverCache.set(manga.id, manga.cover);
+    setCoverCache(manga.id, manga.cover);
   }
   const result = await desktopAPI.sqliteSaveManga(manga);
   manga.updatedAt = result.updatedAt;

@@ -788,14 +788,38 @@ Verification battery:
 
 ---
 
+### Memory & Disk Cache Leak Hardening (Step 71)
+
+- **Scope**:
+  - **Bounded `coverCache` & Eliminated Redundant Desktop `getCover` IPC (`src/desktop/storageClient.ts`)**:
+    - Added `MAX_COVER_CACHE_ENTRIES = 64` and `setCoverCache` LRU eviction (refreshing key recency on cache hit in `getCover` and `saveManga`).
+    - Skipped `getCover(manga.id)` inside `getManga` when `desktopAPI.getCoverImageUrl` is available, preventing unnecessary thumbnail byte transfers and heap retention when UI renders via `mangaimg://`.
+  - **Periodic Variant Disk Cache Pruning (`src-tauri/src/commands/image.rs`)**:
+    - Added `VARIANT_WRITE_COUNT` in `generate_image_variant_direct` to invoke `crate::commands::cache::prune_cache(app)` every 32 newly written `.webp` variants so `variants/` stays within its 500 MiB / 1,000-file limit during normal reading (previously only triggered on thumbnail deletion).
+  - **Bounded `AccessCacheState` & Complete Invalidation (`src-tauri/src/components/storage/access_cache.rs`, `tests.rs`, `repo/commands.rs`, `db-rs/commands.rs`, `commands/cache.rs`)**:
+    - Added `MAX_ACCESS_CACHE_ENTRIES = 2048` with expired-entry pruning and earliest-expiry eviction in `AccessCacheState::set_at`.
+    - Wired `crate::storage::invalidate_access_cache(&app)` into `repo_delete_manga`, `repo_clear_library`, `repo_migrate_legacy_library`, `sqlite_delete_manga`, `sqlite_clear_library`, `restore_library_backup`, and `import_backup_from_file`.
+    - Added unit test `test_access_cache_state_prunes_expired_and_bounds_capacity`.
+- **Verification**:
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`: PASS.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`: PASS (0 warnings).
+  - `cargo test --manifest-path src-tauri/Cargo.toml --locked`: 100/100 PASS.
+  - `npx tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npx tsc -p tsconfig.desktop.json --noEmit --noUnusedLocals --noUnusedParameters`: PASS.
+  - `npm run build`: PASS.
+  - `npm run build:desktop`: PASS.
+  - `npm run format:check`: PASS.
+
+---
+
 ## 3. Command Reference & Acceptance Benchmarks
 
-| Command                                                                     | Target             | Purpose / Invariant                                                                                      |
-| --------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
-| `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`                 | Backend            | Enforces standard Rust formatting.                                                                       |
-| `cargo test --manifest-path src-tauri/Cargo.toml --locked`                  | Backend            | Runs 99 Rust unit tests across DB, FS, protocol, image, config, indexing, repo, storage, and validation. |
-| `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings` | Backend            | Zero Clippy warnings across whole crate.                                                                 |
-| `npm run typecheck`                                                         | Frontend           | Runs `tsc -b && tsc -p tsconfig.desktop.json --noEmit` with zero errors across platforms.                |
-| `npm run build`                                                             | Web Production     | Builds production client with PWA service worker.                                                        |
-| `npm run build:desktop`                                                     | Desktop Production | Compiles desktop bundle with tree-shaken desktop modules (`dist/assets/index-*.js` ~98 kB).              |
-| `npm run format:check`                                                      | Repository         | Enforces Prettier code formatting rules.                                                                 |
+| Command                                                                     | Target             | Purpose / Invariant                                                                                       |
+| --------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`                 | Backend            | Enforces standard Rust formatting.                                                                        |
+| `cargo test --manifest-path src-tauri/Cargo.toml --locked`                  | Backend            | Runs 100 Rust unit tests across DB, FS, protocol, image, config, indexing, repo, storage, and validation. |
+| `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings` | Backend            | Zero Clippy warnings across whole crate.                                                                  |
+| `npm run typecheck`                                                         | Frontend           | Runs `tsc -b && tsc -p tsconfig.desktop.json --noEmit` with zero errors across platforms.                 |
+| `npm run build`                                                             | Web Production     | Builds production client with PWA service worker.                                                         |
+| `npm run build:desktop`                                                     | Desktop Production | Compiles desktop bundle with tree-shaken desktop modules (`dist/assets/index-*.js` ~98 kB).               |
+| `npm run format:check`                                                      | Repository         | Enforces Prettier code formatting rules.                                                                  |

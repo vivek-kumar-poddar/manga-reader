@@ -11,6 +11,7 @@ pub async fn repo_delete_manga(
 ) -> DbResult<()> {
     delete_manga_with_assets(&app, &state, id).await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(())
 }
 
@@ -18,6 +19,7 @@ pub async fn repo_delete_manga(
 pub async fn repo_clear_library(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
     clear_library_with_assets(&app, &state).await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(())
 }
 
@@ -29,5 +31,6 @@ pub async fn repo_migrate_legacy_library(
 ) -> DbResult<bool> {
     let ok = migrate_legacy_library(&state, payload).await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(ok)
 }

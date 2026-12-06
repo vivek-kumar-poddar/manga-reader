@@ -1,4 +1,4 @@
-use super::access_cache::{ACCESS_CACHE_TTL_MS, AccessCacheState};
+use super::access_cache::{ACCESS_CACHE_TTL_MS, AccessCacheState, MAX_ACCESS_CACHE_ENTRIES};
 use super::cache::StorageCacheState;
 use super::page_io::validate_page_relative_path;
 use crate::db::{BookmarkedIdsResponse, SummaryRecord};
@@ -82,6 +82,33 @@ fn test_access_cache_state_ttl_and_invalidation() {
     assert_eq!(cache.get_at(&key, 2500), Some(false));
     cache.invalidate_all();
     assert_eq!(cache.get_at(&key, 2500), None);
+}
+
+#[test]
+fn test_access_cache_state_prunes_expired_and_bounds_capacity() {
+    let cache = AccessCacheState::default();
+    for i in 0..MAX_ACCESS_CACHE_ENTRIES {
+        cache.set_at(format!("id:expired-{i}"), true, 100);
+    }
+    // Inserting after TTL should prune all expired entries and hold only the new one
+    let later = 100 + ACCESS_CACHE_TTL_MS + 1;
+    cache.set_at("id:fresh".into(), true, later);
+    assert_eq!(cache.get_at("id:fresh", later), Some(true));
+    assert_eq!(cache.get_at("id:expired-0", 150), None);
+
+    // Inserting live entries beyond MAX_ACCESS_CACHE_ENTRIES evicts oldest entry
+    for i in 0..(MAX_ACCESS_CACHE_ENTRIES + 5) {
+        cache.set_at(format!("id:live-{i}"), true, later + i as u64);
+    }
+    let check_time = later + MAX_ACCESS_CACHE_ENTRIES as u64 + 5;
+    assert_eq!(cache.get_at("id:fresh", check_time), None);
+    assert_eq!(
+        cache.get_at(
+            &format!("id:live-{}", MAX_ACCESS_CACHE_ENTRIES + 4),
+            check_time
+        ),
+        Some(true)
+    );
 }
 
 #[test]

@@ -3,6 +3,7 @@ use std::sync::RwLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const ACCESS_CACHE_TTL_MS: u64 = 15_000;
+pub const MAX_ACCESS_CACHE_ENTRIES: usize = 2048;
 
 #[derive(Debug, Clone, Copy)]
 struct AccessEntry {
@@ -47,6 +48,18 @@ impl AccessCacheState {
 
     pub fn set_at(&self, key: String, granted: bool, now: u64) {
         let mut lock = self.entries.write().unwrap();
+        if !lock.contains_key(&key) && lock.len() >= MAX_ACCESS_CACHE_ENTRIES {
+            lock.retain(|_, entry| now < entry.expires_at_ms);
+            if lock.len() >= MAX_ACCESS_CACHE_ENTRIES {
+                if let Some(oldest_key) = lock
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.expires_at_ms)
+                    .map(|(k, _)| k.clone())
+                {
+                    lock.remove(&oldest_key);
+                }
+            }
+        }
         lock.insert(
             key,
             AccessEntry {

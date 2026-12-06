@@ -124,6 +124,7 @@ pub async fn sqlite_save_manga(
         .write(move |conn| crate::repo::save_manga_checked(conn, &manga))
         .await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(res)
 }
 
@@ -231,6 +232,7 @@ pub async fn sqlite_delete_manga(
 ) -> DbResult<()> {
     state.write(move |conn| delete_manga(conn, &id)).await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(())
 }
 
@@ -238,6 +240,7 @@ pub async fn sqlite_delete_manga(
 pub async fn sqlite_clear_library(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
     state.write(clear_library).await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(())
 }
 
@@ -333,5 +336,6 @@ pub async fn restore_library_backup(
         .write(move |conn| restore_backup_tx(conn, &payload))
         .await?;
     crate::storage::invalidate_storage_cache(&app);
+    crate::storage::invalidate_access_cache(&app);
     Ok(res)
 }
