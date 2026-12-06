@@ -423,10 +423,6 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
     let db = app
         .try_state::<crate::db::DbState>()
         .ok_or_else(|| "Database state not initialized".to_string())?;
-    let json_str = db
-        .read(crate::db::export_backup_json)
-        .await
-        .map_err(|e| e.to_string())?;
 
     let app_clone = app.clone();
     let path_opt = tokio::task::spawn_blocking(move || {
@@ -451,6 +447,10 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
         if ext != "json" {
             return Err("Only .json backup exports are permitted".to_string());
         }
+        let json_str = db
+            .read(crate::db::export_backup_json)
+            .await
+            .map_err(|e| e.to_string())?;
         let bytes = json_str.into_bytes();
         tokio::task::spawn_blocking(move || crate::commands::fs::write_atomic(&pb, &bytes))
             .await
@@ -526,6 +526,7 @@ pub async fn import_backup_from_file(app: AppHandle) -> Result<Option<serde_json
         .map_err(|e| e.to_string())?;
     crate::storage::invalidate_storage_cache(&app);
     crate::storage::invalidate_access_cache(&app);
+    crate::commands::fs::clear_discovery_cache(&app);
 
     Ok(Some(applied_settings))
 }

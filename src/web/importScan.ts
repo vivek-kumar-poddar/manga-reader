@@ -301,6 +301,8 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
   const source: Source = { title: handle.name, handle, files: new Map(), issues: [] };
   let count = 0;
   const chapterNames = new Set<string>();
+  const warmChapterSet = new Set<string>();
+  let warmLastChapter: string | undefined;
   const queue: SourceFile[] = [];
   const tasks = new Set<Promise<void>>();
   let discovered = 0;
@@ -331,9 +333,22 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
     );
     source.files.set(path, entry);
     const chapter = path.includes('/') ? path.split('/').slice(0, -1).join(' / ') : 'Root pages';
-    if (path.includes('/') || !/^(thumbnail|cover)\./i.test(path)) chapterNames.add(chapter);
-    assertAtMost(chapterNames.size, limits.chaptersPerTitle, 'Chapters per title');
-    if ([...chapterNames].sort(naturalOrder).slice(0, limits.warmChapters).includes(chapter)) {
+    const isRootFile = !path.includes('/');
+    const isCover = isRootFile && /^(thumbnail|cover)\./i.test(path);
+    if (!isCover && !chapterNames.has(chapter)) {
+      chapterNames.add(chapter);
+      assertAtMost(chapterNames.size, limits.chaptersPerTitle, 'Chapters per title');
+      if (
+        warmChapterSet.size < limits.warmChapters ||
+        (warmLastChapter !== undefined && naturalOrder(chapter, warmLastChapter) < 0)
+      ) {
+        const top = [...chapterNames].sort(naturalOrder).slice(0, limits.warmChapters);
+        warmChapterSet.clear();
+        for (const name of top) warmChapterSet.add(name);
+        warmLastChapter = top.at(-1);
+      }
+    }
+    if (warmChapterSet.has(chapter)) {
       while (queue.length >= limits.queuedJobs) {
         alive(options.signal);
         await Promise.race(tasks);
@@ -607,7 +622,6 @@ export function droppedSources(
               assertAtMost(discovered, limits.discoveryEntries, 'Discovered entries');
               for (const child of list.sort((a, b) => naturalOrder(a.name, b.name)))
                 await walk(child, path ? path + '/' + child.name : child.name, depth + 1);
-              await warmSources([{ title: item.entry?.name || 'Manga', files, issues }], options);
               options.update?.({
                 phase: 'discover',
                 done: files.size,
@@ -623,7 +637,9 @@ export function droppedSources(
           }
         }
         await walk(item.entry, '', 0);
-        sources.push({ title: item.entry.name, files, issues });
+        const dirSource = { title: item.entry.name, files, issues };
+        await warmSources([dirSource], options);
+        sources.push(dirSource);
         assertSourcesLimits(sources);
       } else if (item.file) loose.push(item.file);
     }
@@ -1254,12 +1270,9 @@ async function runDrainPass() {
         await new Promise<void>((r) => setTimeout(r, 50));
         alive(job.controller.signal);
         if (!(await access(initial))) break;
-        const stored = await getManga(id);
-        if (!stored) break;
-        if (!stored.chapters[i]?.pages.some((p) => p.dimensionsPending)) continue;
-        await prepareChapter(stored, i, { signal: job.controller.signal });
-        job.updatedAt = stored.updatedAt;
-        job.revision = stored.revision;
+        await prepareChapter(initial, i, { signal: job.controller.signal });
+        job.updatedAt = initial.updatedAt;
+        job.revision = initial.revision;
       }
     } catch {
       /* Interrupted jobs remain pending in saved metadata and can resume later. */

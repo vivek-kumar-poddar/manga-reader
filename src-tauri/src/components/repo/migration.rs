@@ -37,14 +37,16 @@ pub fn prepare_legacy_payload(input: RawLegacyMigrationInput) -> DbResult<Legacy
         }
     }
 
-    let backup_json = serde_json::to_string(&serde_json::json!({
+    let raw_payload = serde_json::json!({
         "version": 2,
         "manga": input.titles,
         "settings": input.settings.unwrap_or_else(|| serde_json::json!({})),
-    }))?;
+    });
 
+    let parsed: crate::validation::BackupPayload = serde_json::from_value(raw_payload)
+        .map_err(|e| DbError::Validation(format!("Invalid backup JSON structure: {e}")))?;
     let validated =
-        crate::validation::validate_backup_json(&backup_json).map_err(DbError::Validation)?;
+        crate::validation::validate_backup_payload(parsed).map_err(DbError::Validation)?;
     let normalized_settings = crate::validation::normalize_settings(&validated.settings);
 
     let mut manga: Vec<MangaRecord> = validated.manga.into_iter().map(MangaRecord::from).collect();

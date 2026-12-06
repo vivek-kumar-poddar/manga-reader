@@ -60,13 +60,13 @@ pub async fn prepare_chapter_core(
         .ok_or_else(|| "Database state not initialized".to_string())?;
 
     let id_clone = manga_id.to_string();
-    let mut manga = db_state
-        .read(move |conn| crate::db::get_manga(conn, &id_clone))
+    let mut chapter_data = db_state
+        .read(move |conn| crate::db::get_chapter_for_prep(conn, &id_clone, chapter_index))
         .await
-        .map_err(|e| format!("Failed to read manga: {e}"))?
+        .map_err(|e| format!("Failed to read chapter: {e}"))?
         .ok_or_else(|| format!("Manga '{manga_id}' not found"))?;
 
-    let local_path_str = manga
+    let local_path_str = chapter_data
         .local_path
         .clone()
         .ok_or_else(|| "Desktop manga is missing localPath".to_string())?;
@@ -82,18 +82,18 @@ pub async fn prepare_chapter_core(
         ));
     }
 
-    if chapter_index >= manga.chapters.len() {
+    if chapter_index >= chapter_data.chapter_count {
         return Ok(PrepareChapterDto {
             pages: Vec::new(),
             updated: false,
-            updated_at: manga.updated_at,
-            revision: manga.revision.unwrap_or(1),
+            updated_at: chapter_data.updated_at,
+            revision: chapter_data.revision,
             issues: Vec::new(),
         });
     }
 
-    let title_name = manga.title.clone();
-    let pending_items: Vec<(usize, String)> = manga.chapters[chapter_index]
+    let title_name = chapter_data.title.clone();
+    let pending_items: Vec<(usize, String)> = chapter_data
         .pages
         .iter()
         .enumerate()
@@ -103,7 +103,7 @@ pub async fn prepare_chapter_core(
 
     let total_pending = pending_items.len();
     let mut issues = Vec::new();
-    let mut updated = false;
+    let mut resolved_updates: Vec<(usize, u32, u32, u64, f64)> = Vec::new();
 
     if total_pending > 0 {
         let mut done = 0;
@@ -155,13 +155,13 @@ pub async fn prepare_chapter_core(
                 done += 1;
                 match res {
                     Ok((w, h, size, modified)) => {
-                        if let Some(page) = manga.chapters[chapter_index].pages.get_mut(idx) {
+                        if let Some(page) = chapter_data.pages.get_mut(idx) {
                             page.width = w;
                             page.height = h;
                             page.size = Some(size);
                             page.modified = Some(modified);
                             page.dimensions_pending = Some(false);
-                            updated = true;
+                            resolved_updates.push((idx, w, h, size, modified));
                         }
                     }
                     Err(reason) => {
@@ -188,28 +188,36 @@ pub async fn prepare_chapter_core(
 
     check_cancelled(handle.as_ref(), external_cancel.as_ref())?;
 
+    let updated = !resolved_updates.is_empty();
     if updated {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as f64;
-        manga.updated_at = now;
-        manga.revision = Some(manga.revision.unwrap_or(1) + 1);
-
-        let manga_to_save = manga.clone();
-        db_state
-            .write(move |conn| crate::db::save_manga(conn, &manga_to_save))
+        let id_save = manga_id.to_string();
+        let new_rev = db_state
+            .write(move |conn| {
+                crate::db::save_prepared_chapter_pages(
+                    conn,
+                    &id_save,
+                    chapter_index,
+                    &resolved_updates,
+                    now,
+                )
+            })
             .await
             .map_err(|e| format!("Failed to save prepared chapter: {e}"))?;
+        chapter_data.updated_at = now;
+        chapter_data.revision = new_rev;
         crate::storage::invalidate_storage_cache(app);
     }
 
-    let pages = manga.chapters[chapter_index]
+    let pages = chapter_data
         .pages
-        .iter()
+        .into_iter()
         .map(|p| PageDto {
-            name: p.name.clone(),
-            path: p.path.clone(),
+            name: p.name,
+            path: p.path,
             width: p.width,
             height: p.height,
             size: p.size,
@@ -221,8 +229,8 @@ pub async fn prepare_chapter_core(
     Ok(PrepareChapterDto {
         pages,
         updated,
-        updated_at: manga.updated_at,
-        revision: manga.revision.unwrap_or(1),
+        updated_at: chapter_data.updated_at,
+        revision: chapter_data.revision,
         issues,
     })
 }

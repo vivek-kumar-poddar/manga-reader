@@ -7,22 +7,39 @@ static ATOMIC_WRITE_COUNTER: AtomicU64 = AtomicU64::new(1);
 static DESTINATION_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn get_destination_lock(path: &Path) -> Arc<Mutex<()>> {
-    let key = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+fn get_destination_lock(key: &Path) -> Arc<Mutex<()>> {
     let mut locks = DESTINATION_LOCKS.lock().unwrap();
-    if locks.len() > 1024 {
+    if locks.len() > 256 {
         locks.retain(|_, arc| Arc::strong_count(arc) > 1);
     }
     locks
-        .entry(key)
+        .entry(key.to_path_buf())
         .or_insert_with(|| Arc::new(Mutex::new(())))
         .clone()
+}
+
+struct DestLockCleanup {
+    key: PathBuf,
+}
+
+impl Drop for DestLockCleanup {
+    fn drop(&mut self) {
+        if let Ok(mut locks) = DESTINATION_LOCKS.lock() {
+            if let Some(arc) = locks.get(&self.key) {
+                if Arc::strong_count(arc) == 1 {
+                    locks.remove(&self.key);
+                }
+            }
+        }
+    }
 }
 
 /// Atomically writes data to path using a unique same-directory temporary file
 /// serialized per destination, syncing to disk before renaming over the target.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    let dest_lock = get_destination_lock(path);
+    let key = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let _cleanup = DestLockCleanup { key: key.clone() };
+    let dest_lock = get_destination_lock(&key);
     let _guard = dest_lock.lock().unwrap();
 
     let parent = path.parent().unwrap_or_else(|| Path::new("."));

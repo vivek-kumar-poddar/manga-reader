@@ -89,18 +89,31 @@ export default function MangaDetails() {
       const request = ++revision;
       try {
         let details: MangaDetailsDto | undefined;
-        let fullManga: Manga | undefined;
+        let relinkTarget: Manga | undefined;
         if (desktopAPI.isDesktop && desktopAPI.sqliteGetMangaDetails) {
           details = await desktopAPI.sqliteGetMangaDetails(summaryId);
         } else {
-          fullManga = await getManga(summaryId);
-          details = fullManga ? toDetailsDto(fullManga) : undefined;
+          const fullManga = await getManga(summaryId);
+          if (fullManga) {
+            details = toDetailsDto(fullManga);
+            relinkTarget = {
+              id: fullManga.id,
+              title: fullManga.title,
+              slug: fullManga.slug,
+              localPath: fullManga.localPath,
+              handle: fullManga.handle,
+              lastChapter: fullManga.lastChapter,
+              addedAt: fullManga.addedAt,
+              updatedAt: fullManga.updatedAt,
+              chapters: [],
+            } as unknown as Manga;
+          }
         }
         if (live && request === revision) {
           setManga(details);
-          setRelinkModel(fullManga);
+          setRelinkModel(relinkTarget);
           setFailure('');
-          if (details) void checkFolderAccess(details);
+          if (relinkTarget || details) void checkFolderAccess(relinkTarget || details);
         }
       } catch (error) {
         if (live && request === revision) setFailure(errorMessage(error));
@@ -115,6 +128,7 @@ export default function MangaDetails() {
       }
     };
     const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
       if (!e.data?.id || e.data.id === summaryId) {
         void load();
         void checkFolderAccess();

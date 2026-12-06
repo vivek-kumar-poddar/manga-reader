@@ -1,6 +1,6 @@
 use super::*;
 use std::cmp::Ordering;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn test_natural_order_chapters() {
@@ -436,4 +436,58 @@ fn test_find_inaccessible_manga_ids() {
     assert_eq!(needs_relink, vec!["m-unauth", "m-missing", "m-none"]);
 
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_discovery_state_ttl_and_cleanup() {
+    let state = DiscoveryState::default();
+    let base = std::time::Instant::now();
+    let root_a = PathBuf::from("C:/Manga/SeriesA");
+    let root_b = PathBuf::from("C:/Manga/SeriesB");
+
+    let page = DiscoveredPage {
+        name: "01.jpg".into(),
+        relative_path: "01.jpg".into(),
+        absolute_path: "C:/Manga/SeriesA/01.jpg".into(),
+        width: Some(800),
+        height: Some(1200),
+        size: 1024,
+        modified: 1.0,
+    };
+
+    state.store_at(root_a.clone(), vec![page.clone()], base);
+    state.store_at(root_b.clone(), vec![page], base);
+
+    // Valid within TTL
+    assert!(
+        state
+            .get_for_path_at(&root_a, base + std::time::Duration::from_secs(100))
+            .is_some()
+    );
+    assert!(
+        state
+            .get_for_path_at(
+                &root_a.join("Ch1"),
+                base + std::time::Duration::from_secs(100)
+            )
+            .is_some()
+    );
+
+    // remove_for_path clears matching parent snapshot
+    state.remove_for_path(&root_a.join("Ch1"));
+    assert!(state.get_for_path_at(&root_a, base).is_none());
+    assert!(state.get_for_path_at(&root_b, base).is_some());
+
+    // TTL expiration prunes expired entries on read
+    assert!(
+        state
+            .get_for_path_at(&root_b, base + std::time::Duration::from_secs(901))
+            .is_none()
+    );
+    assert!(state.get_for_path_at(&root_b, base).is_none());
+
+    // clear() empties all entries
+    state.store_at(root_a.clone(), Vec::new(), base);
+    state.clear();
+    assert!(state.get_for_path_at(&root_a, base).is_none());
 }

@@ -81,35 +81,22 @@ pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
         None => return Ok(0),
     };
 
-    let summaries = db_state
-        .read(crate::db::list_library)
+    let candidates = db_state
+        .read(crate::db::list_manga_with_pending_dimensions)
         .await
         .map_err(|e| e.to_string())?;
 
     let mut scheduled = 0;
-    for summary in summaries {
-        let id = summary.id.clone();
-        if let Ok(Some(m)) = db_state
-            .read(move |conn| crate::db::get_manga(conn, &id))
-            .await
-        {
-            let has_pending = m.chapters.iter().any(|c| {
-                c.pages
-                    .iter()
-                    .any(|p| p.dimensions_pending.unwrap_or(false) || p.width == 0 || p.height == 0)
-            });
-            if !has_pending {
-                continue;
-            }
-            if let Some(ref lp) = m.local_path {
-                if let Ok(canonical) = dunce::canonicalize(Path::new(lp.trim())) {
-                    let allowed = app.state::<AllowedRoots>();
-                    if canonical.is_dir() && allowed.is_allowed(&canonical) {
-                        let bg_state = app.state::<BackgroundQueueState>();
-                        if bg_state.enqueue(m.id, None) {
-                            scheduled += 1;
-                        }
-                    }
+    let allowed = app.state::<AllowedRoots>();
+    let bg_state = app.state::<BackgroundQueueState>();
+    for (id, local_path) in candidates {
+        if let Some(ref lp) = local_path {
+            if let Ok(canonical) = dunce::canonicalize(Path::new(lp.trim())) {
+                if canonical.is_dir()
+                    && allowed.is_allowed(&canonical)
+                    && bg_state.enqueue(id, None)
+                {
+                    scheduled += 1;
                 }
             }
         }

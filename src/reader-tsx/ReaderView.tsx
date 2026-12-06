@@ -137,13 +137,17 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     } else {
       setPrepared(ci);
     }
-  }, [manga, ci, allowed, preparationAttempt]);
+  }, [manga.id, manga.updatedAt, ci, allowed, preparationAttempt]);
 
   const edgeProgress = useRef<HTMLSpanElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const offsets = useRef<Offset[]>([]);
   const measuredHeights = useRef<Map<number, number>>(new Map());
   const lastWindowScrollY = useRef(0);
+  const mountedRef = useRef(true);
+  const windowReqGen = useRef(0);
+  const measureReqGen = useRef(0);
+  const resetFrameRef = useRef(0);
   const [windowRange, setWindowRange] = useState<WindowRange>(() => ({
     startIndex: 0,
     endIndex: Math.max(0, chapter.pages.length - 1),
@@ -158,6 +162,11 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
   const chapterRef = useRef(ci);
   const touch = useRef<{ x: number; y: number; multi: boolean } | null>(null);
   const metadata = useRef(manga);
+  const prevMangaRef = useRef(manga);
+  if (prevMangaRef.current !== manga) {
+    prevMangaRef.current = manga;
+    metadata.current = manga;
+  }
   const latest = useRef({ s, ci, ready, allowed, page: 0, zoom });
   latest.current = {
     s,
@@ -227,6 +236,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       clearTimeout(fallbackTimer);
     }
     const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.type === 'progress') return;
       if (!e.data?.id || e.data.id === manga.id) {
         void verify();
       }
@@ -260,6 +270,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       latest.current.s.mode !== 'continuous' ||
       chapter.pages.length <= VIRTUALIZATION_THRESHOLD
     ) {
+      windowReqGen.current++;
       setWindowRange((prev) => {
         if (prev.startIndex === 0 && prev.endIndex === Math.max(0, chapter.pages.length - 1)) {
           return prev;
@@ -282,7 +293,9 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       return;
     }
     lastWindowScrollY.current = y;
+    const reqGen = ++windowReqGen.current;
     void desktopAPI.getWindowRange(offsets.current, y, h, 3).then((next) => {
+      if (!mountedRef.current || reqGen !== windowReqGen.current) return;
       setWindowRange((prev) => {
         if (
           prev.startIndex === next.startIndex &&
@@ -313,6 +326,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     const containerWidth = content.current?.clientWidth || window.innerWidth;
     const viewportHeight = window.innerHeight;
     const measuredObj = Object.fromEntries(measuredHeights.current);
+    const reqGen = ++measureReqGen.current;
     void desktopAPI
       .computeOffsets(
         chapter.pages,
@@ -326,6 +340,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         measuredObj,
       )
       .then((res) => {
+        if (!mountedRef.current || reqGen !== measureReqGen.current) return;
         offsets.current = res;
       });
   }
@@ -369,7 +384,10 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       pageStore.setPage(0);
       setZoom(1);
       measuredHeights.current.clear();
-      requestAnimationFrame(() => {
+      cancelAnimationFrame(resetFrameRef.current);
+      resetFrameRef.current = requestAnimationFrame(() => {
+        resetFrameRef.current = 0;
+        if (!mountedRef.current) return;
         measure();
         updateWindow(true, 0);
         restore(pendingRestore.current!);
@@ -744,11 +762,12 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     document.addEventListener('visibilitychange', save);
     window.addEventListener('pagehide', save);
     window.addEventListener('reader-before-update', update);
-    requestAnimationFrame(() => actions.current.capture());
+    const captureFrame = requestAnimationFrame(() => actions.current.capture());
 
     return () => {
       clearInterval(interval);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(captureFrame);
       window.removeEventListener('scroll', scroll);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerdown', down);
@@ -765,8 +784,13 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     };
   }, [ready]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      windowReqGen.current++;
+      measureReqGen.current++;
+      cancelAnimationFrame(resetFrameRef.current);
       void actions.current
         .flush()
         .then((res) => {
@@ -780,9 +804,8 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         });
       clearImageQueue();
       clearObjectUrlPool();
-    },
-    [],
-  );
+    };
+  }, []);
 
   function markComplete() {
     capture();
@@ -849,15 +872,33 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
 
   const [, setDimRevision] = useState(0);
   const dimSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dimMeasureFrameRef = useRef(0);
   const pendingDimUpdates = useRef<
     Map<number, { pageIndex: number; width: number; height: number }>
   >(new Map());
-  useEffect(() => {
+  const flushDimUpdates = useCallback((targetChapter: number) => {
+    const batch = Array.from(pendingDimUpdates.current.values());
     pendingDimUpdates.current.clear();
+    if (batch.length === 0) return;
+    if (desktopAPI.isDesktop && desktopAPI.sqliteUpdatePageDimensions) {
+      void desktopAPI
+        .sqliteUpdatePageDimensions(metadata.current.id, targetChapter, batch)
+        .catch(() => {});
+    } else {
+      void saveManga(metadata.current).catch(() => {});
+    }
+  }, []);
+  useEffect(() => {
     return () => {
-      if (dimSaveTimer.current) clearTimeout(dimSaveTimer.current);
+      if (dimSaveTimer.current) {
+        clearTimeout(dimSaveTimer.current);
+        dimSaveTimer.current = null;
+      }
+      cancelAnimationFrame(dimMeasureFrameRef.current);
+      dimMeasureFrameRef.current = 0;
+      flushDimUpdates(ci);
     };
-  }, [ci]);
+  }, [ci, flushDimUpdates]);
 
   const onDimensionsResolved = useCallback(
     (pageIndex: number, width: number, height: number) => {
@@ -871,22 +912,20 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         };
         pendingDimUpdates.current.set(pageIndex, { pageIndex, width, height });
         setDimRevision((v) => v + 1);
-        actions.current.measure(false);
+        if (!dimMeasureFrameRef.current) {
+          dimMeasureFrameRef.current = requestAnimationFrame(() => {
+            dimMeasureFrameRef.current = 0;
+            if (mountedRef.current) actions.current.measure(false);
+          });
+        }
         if (dimSaveTimer.current) clearTimeout(dimSaveTimer.current);
         dimSaveTimer.current = setTimeout(() => {
-          const batch = Array.from(pendingDimUpdates.current.values());
-          pendingDimUpdates.current.clear();
-          if (desktopAPI.isDesktop && desktopAPI.sqliteUpdatePageDimensions && batch.length > 0) {
-            void desktopAPI
-              .sqliteUpdatePageDimensions(metadata.current.id, ci, batch)
-              .catch(() => {});
-          } else {
-            void saveManga(metadata.current).catch(() => {});
-          }
+          dimSaveTimer.current = null;
+          flushDimUpdates(ci);
         }, 500);
       }
     },
-    [ci],
+    [ci, flushDimUpdates],
   );
 
   if (allowed === null) return <LoadingGate message="Checking folder access…" />;

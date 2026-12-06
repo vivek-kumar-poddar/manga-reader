@@ -13,12 +13,19 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
   }
 
   return new Promise<LegacyReadResult>((resolve) => {
+    let settled = false;
+    const settle = (result: LegacyReadResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
     let existed = true;
     let req: IDBOpenDBRequest;
     try {
       req = window.indexedDB.open('manga-reader');
     } catch (err) {
-      return resolve({
+      return settle({
         status: 'failed',
         error: err instanceof Error ? err : new Error(String(err)),
       });
@@ -35,9 +42,9 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
 
     req.onerror = () => {
       if (!existed) {
-        return resolve({ status: 'empty' });
+        return settle({ status: 'empty' });
       }
-      return resolve({
+      return settle({
         status: 'failed',
         error: req.error ?? new Error('IndexedDB open error'),
       });
@@ -48,7 +55,7 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
       try {
         if (!db.objectStoreNames.contains('manga')) {
           db.close();
-          return resolve({ status: 'empty' });
+          return settle({ status: 'empty' });
         }
 
         const storeNames = ['manga'];
@@ -111,29 +118,34 @@ export async function readLegacyIndexedDB(): Promise<LegacyReadResult> {
             }
 
             if (titles.length === 0 && !settings) {
-              return resolve({ status: 'empty' });
+              return settle({ status: 'empty' });
             }
-            return resolve({ status: 'data', titles, settings });
+            return settle({ status: 'data', titles, settings });
           } catch (processErr) {
-            return resolve({
+            return settle({
               status: 'failed',
               error: processErr instanceof Error ? processErr : new Error(String(processErr)),
             });
           }
         };
 
-        tx.onerror = () => {
-          db.close();
-          return resolve({
+        const failTx = (fallbackMsg: string) => {
+          try {
+            db.close();
+          } catch {}
+          return settle({
             status: 'failed',
-            error: tx.error ?? new Error('IndexedDB transaction error'),
+            error: tx.error ?? new Error(fallbackMsg),
           });
         };
+
+        tx.onerror = () => failTx('IndexedDB transaction error');
+        tx.onabort = () => failTx('IndexedDB transaction aborted');
       } catch (err) {
         try {
           db.close();
         } catch {}
-        return resolve({
+        return settle({
           status: 'failed',
           error: err instanceof Error ? err : new Error(String(err)),
         });

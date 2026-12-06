@@ -3,16 +3,7 @@ use std::collections::HashSet;
 use super::types::{BackupPayload, LIMIT_BACKUP_BYTES, LIMIT_BACKUP_PAGES, LIMIT_TITLES};
 use super::validators::validate_manga;
 
-pub fn validate_backup_json(json_str: &str) -> Result<BackupPayload, String> {
-    if json_str.len() > LIMIT_BACKUP_BYTES {
-        return Err(format!(
-            "Backup size (bytes) exceeds the limit of {LIMIT_BACKUP_BYTES}. Use a smaller selection."
-        ));
-    }
-
-    let mut payload: BackupPayload = serde_json::from_str(json_str)
-        .map_err(|e| format!("Invalid backup JSON structure: {e}"))?;
-
+pub fn validate_backup_payload(mut payload: BackupPayload) -> Result<BackupPayload, String> {
     if payload.version != 1 && payload.version != 2 {
         return Err("Invalid backup version. Supported versions: 1, 2.".to_string());
     }
@@ -40,4 +31,17 @@ pub fn validate_backup_json(json_str: &str) -> Result<BackupPayload, String> {
     }
 
     Ok(payload)
+}
+
+pub fn validate_backup_json(json_str: &str) -> Result<BackupPayload, String> {
+    if json_str.len() > LIMIT_BACKUP_BYTES {
+        return Err(format!(
+            "Backup size (bytes) exceeds the limit of {LIMIT_BACKUP_BYTES}. Use a smaller selection."
+        ));
+    }
+
+    let payload: BackupPayload = serde_json::from_str(json_str)
+        .map_err(|e| format!("Invalid backup JSON structure: {e}"))?;
+
+    validate_backup_payload(payload)
 }

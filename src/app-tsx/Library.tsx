@@ -17,7 +17,6 @@ import { SupportedDialog, Modal } from '../ImportDialogs';
 import { APP_VERSION } from '../updates';
 import { desktopAPI } from '../tauriBridge';
 import {
-  getManga,
   deleteManga,
   getMangaBookmarkedIds,
   toggleMangaBookmark as toggleMangaBookmarkRepo,
@@ -372,11 +371,7 @@ export function Library({
                     const ok = await relink(m);
                     if (!ok) return;
                   }
-                  void getManga(m.id)
-                    .then((latest) => {
-                      if (latest) nav(mangaPath(latest));
-                    })
-                    .catch((error) => notify(errorMessage(error)));
+                  nav(mangaPath(m));
                 };
 
                 return (

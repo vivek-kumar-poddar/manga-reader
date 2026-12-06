@@ -168,7 +168,7 @@ export async function downscaleImage(
 
   let bitmap: ImageBitmap;
   try {
-    bitmap = await withinTime(task, limits.imageTimeoutMs, 'Resizing image');
+    bitmap = await withinTime(task, limits.imageTimeoutMs, 'Resizing image', signal);
   } catch (error) {
     expired = true;
     throw error;
@@ -183,18 +183,18 @@ export async function downscaleImage(
 
   const canvas = document.createElement('canvas');
   try {
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Image resizing canvas context is unavailable.');
+    try {
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Image resizing canvas context is unavailable.');
+      }
+      context.drawImage(bitmap, 0, 0);
+    } finally {
+      bitmap.close();
     }
-    context.drawImage(bitmap, 0, 0);
-  } finally {
-    bitmap.close();
-  }
 
-  try {
     return await withinTime(
       new Promise<Blob>((resolve, reject) => {
         if (signal?.aborted) {
@@ -215,6 +215,7 @@ export async function downscaleImage(
       }),
       limits.imageTimeoutMs,
       'Encoding image',
+      signal,
     );
   } finally {
     canvas.width = 0;

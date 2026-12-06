@@ -269,7 +269,7 @@ pub fn run() {
 
             // Reveal the window on frontend ready event (eliminates cold start white flash)
             let w_clone = window.clone();
-            window.listen("app-ready", move |_| {
+            window.once("app-ready", move |_| {
                 let _ = w_clone.show();
                 let _ = w_clone.set_focus();
             });

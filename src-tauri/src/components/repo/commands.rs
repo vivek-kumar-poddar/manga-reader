@@ -20,6 +20,8 @@ pub async fn repo_clear_library(app: AppHandle, state: State<'_, DbState>) -> Db
     clear_library_with_assets(&app, &state).await?;
     crate::storage::invalidate_storage_cache(&app);
     crate::storage::invalidate_access_cache(&app);
+    crate::commands::fs::clear_discovery_cache(&app);
+    crate::commands::fs::clear_allowed_roots(&app);
     Ok(())
 }
 

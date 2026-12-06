@@ -277,5 +277,13 @@ pub async fn run_desktop_import_core(
         }
     }
 
+    if report.cancelled || report.retry_plans.is_empty() {
+        if let Some(discovery) = app.try_state::<crate::commands::fs::DiscoveryState>() {
+            for plan in &plans {
+                discovery.remove_for_path(std::path::Path::new(plan.local_path.trim()));
+            }
+        }
+    }
+
     Ok(report)
 }

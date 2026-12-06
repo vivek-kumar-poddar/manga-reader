@@ -81,17 +81,36 @@ export async function applyUpdate() {
   }
 }
 
+const watcherCleanups: Array<() => void> = [];
+let watchersDisposed = false;
+
+function cleanupUpdateWatchers() {
+  watchersDisposed = true;
+  while (watcherCleanups.length > 0) {
+    try {
+      watcherCleanups.pop()?.();
+    } catch {
+      // Ignore listener teardown errors
+    }
+  }
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(cleanupUpdateWatchers);
+}
+
 // Desktop updater check initialization
 if (isDesktop && typeof window !== 'undefined') {
   let lastDesktopCheck = 0;
   const checkDesktop = async () => {
+    if (watchersDisposed) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     if (Date.now() - lastDesktopCheck < 30000) return;
     lastDesktopCheck = Date.now();
     try {
       const update = await desktopAPI.checkForUpdate?.();
-      if (update) {
+      if (!watchersDisposed && update) {
         updateAvailable = true;
         announce();
       }
@@ -100,10 +119,18 @@ if (isDesktop && typeof window !== 'undefined') {
     }
   };
 
-  window.setTimeout(() => void checkDesktop(), 3000);
-  document.addEventListener('visibilitychange', () => void checkDesktop());
-  window.addEventListener('online', () => void checkDesktop());
-  window.setInterval(() => void checkDesktop(), 60 * 60 * 1000);
+  const onVisibility = () => void checkDesktop();
+  const onOnline = () => void checkDesktop();
+  const initialTimer = window.setTimeout(onVisibility, 3000);
+  const pollInterval = window.setInterval(onVisibility, 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', onOnline);
+  watcherCleanups.push(() => {
+    window.clearTimeout(initialTimer);
+    window.clearInterval(pollInterval);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', onOnline);
+  });
 }
 
 // Web ServiceWorker initialization (only when not desktop)
@@ -114,6 +141,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isDesktop) {
   void navigator.serviceWorker
     .register(new URL('sw.js', appURL), { scope, updateViaCache: 'none' })
     .then((reg) => {
+      if (watchersDisposed) return;
       registration = reg;
       // Retire the narrower registration only after its replacement is usable.
       // Existing tabs keep their controller until navigation; no forced reload.
@@ -128,33 +156,40 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isDesktop) {
       };
       migrate();
       const ready = () => {
-        if (reg.waiting) {
+        if (!watchersDisposed && reg.waiting) {
           updateAvailable = true;
           announce();
         }
       };
       // Keep the reload invitation if a different tab activates the new version.
       let hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const onControllerChange = () => {
         if (hadController && !applying) {
           updateAvailable = true;
           announce();
         }
         hadController = true;
-      });
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+      let watchedWorker: ServiceWorker | null = null;
+      const onWorkerStateChange = () => {
+        if (watchedWorker?.state === 'installed') ready();
+        if (watchedWorker?.state === 'activated') migrate();
+      };
       const watch = () => {
-        const worker = reg.installing;
-        worker?.addEventListener('statechange', () => {
-          if (worker.state === 'installed') ready();
-          if (worker.state === 'activated') migrate();
-        });
+        if (watchedWorker) {
+          watchedWorker.removeEventListener('statechange', onWorkerStateChange);
+        }
+        watchedWorker = reg.installing;
+        watchedWorker?.addEventListener('statechange', onWorkerStateChange);
       };
       ready();
       watch();
       reg.addEventListener('updatefound', watch);
       let last = 0;
       const check = () => {
-        if (!navigator.onLine || document.hidden || Date.now() - last < 30000) return;
+        if (watchersDisposed || !navigator.onLine || document.hidden || Date.now() - last < 30000)
+          return;
         last = Date.now();
         void reg
           .update()
@@ -164,7 +199,15 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isDesktop) {
       check();
       document.addEventListener('visibilitychange', check);
       window.addEventListener('online', check);
-      window.setInterval(check, 60000);
+      const swPollInterval = window.setInterval(check, 60000);
+      watcherCleanups.push(() => {
+        window.clearInterval(swPollInterval);
+        document.removeEventListener('visibilitychange', check);
+        window.removeEventListener('online', check);
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+        reg.removeEventListener('updatefound', watch);
+        watchedWorker?.removeEventListener('statechange', onWorkerStateChange);
+      });
     })
     .catch((e) => console.warn('Offline registration unavailable.', e));
 }

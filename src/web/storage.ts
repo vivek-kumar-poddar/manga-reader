@@ -70,9 +70,13 @@ import {
 import {
   type AccessCacheEntry,
   ACCESS_CACHE_TTL_MS,
+  ACCESS_CACHE_MAX_ENTRIES,
   dirHandleCache,
   accessCache,
   accessInFlight,
+  getAccessCacheEntry,
+  setAccessCacheEntry,
+  pruneExpiredAccessCache,
   clearAccessCache,
   clearDirHandleCache,
 } from '../dirCache';
@@ -87,8 +91,12 @@ export {
   broadcastSync,
   type AccessCacheEntry,
   ACCESS_CACHE_TTL_MS,
+  ACCESS_CACHE_MAX_ENTRIES,
   dirHandleCache,
   accessCache,
+  getAccessCacheEntry,
+  setAccessCacheEntry,
+  pruneExpiredAccessCache,
   clearAccessCache,
   clearDirHandleCache,
 };
@@ -114,7 +122,8 @@ export function invalidateBookmarkCache(): void {
   activeRepo?.invalidateCaches?.();
 }
 
-syncChannel?.addEventListener('message', () => {
+syncChannel?.addEventListener('message', (e: MessageEvent) => {
+  if (e.data?.sameWindow) return;
   cachedSummaries = null;
   invalidateBookmarkCache();
   clearDirHandleCache();
@@ -193,7 +202,9 @@ function getWebDb(): Promise<IDBPDatabase<MangaDB>> {
               }
             },
             blocking() {
-              void dbInstance?.then((d: IDBPDatabase<MangaDB>) => d.close());
+              const current = dbInstance;
+              dbInstance = null;
+              void current?.then((d: IDBPDatabase<MangaDB>) => d.close());
             },
             blocked() {
               if (typeof window !== 'undefined') {
@@ -472,7 +483,7 @@ export async function saveProgressIdb(
   if (bookmarks) {
     invalidateBookmarkCache();
   }
-  broadcastSync({ type: 'progress', id: m.id });
+  broadcastSync({ type: 'progress', id: m.id, origin: 'progress-save' });
   return 'saved';
 }
 
@@ -1143,10 +1154,9 @@ export async function access(
   if (sessionFiles.has(m.id)) return true;
 
   if (desktopAPI.isDesktop) {
-    const now = Date.now();
     if (!request) {
-      const cached = accessCache.get(m.id);
-      if (cached && now - cached.timestamp < ACCESS_CACHE_TTL_MS) {
+      const cached = getAccessCacheEntry(m.id);
+      if (cached) {
         return cached.granted;
       }
       const inflight = accessInFlight.get(m.id);
@@ -1159,20 +1169,10 @@ export async function access(
         const granted = desktopAPI.checkAccess
           ? await desktopAPI.checkAccess(m.id, m.localPath)
           : Boolean(m.localPath);
-        const finishNow = Date.now();
-        accessCache.set(m.id, {
-          granted,
-          timestamp: finishNow,
-          expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-        });
+        setAccessCacheEntry(m.id, granted);
         return granted;
       } catch {
-        const finishNow = Date.now();
-        accessCache.set(m.id, {
-          granted: false,
-          timestamp: finishNow,
-          expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-        });
+        setAccessCacheEntry(m.id, false);
         return false;
       } finally {
         accessInFlight.delete(m.id);
@@ -1188,10 +1188,9 @@ export async function access(
     return false;
   }
 
-  const now = Date.now();
   if (!request) {
-    const cached = accessCache.get(m.id);
-    if (cached && now - cached.timestamp < ACCESS_CACHE_TTL_MS) {
+    const cached = getAccessCacheEntry(m.id);
+    if (cached) {
       return cached.granted;
     }
     const inFlight = accessInFlight.get(m.id);
@@ -1241,8 +1240,18 @@ export async function access(
       try {
         if (typeof handle.values === 'function') {
           const iter = handle.values();
-          await withinTime(iter.next(), 1000, 'Probing folder access');
-          return true;
+          try {
+            await withinTime(iter.next(), 1000, 'Probing folder access');
+            return true;
+          } finally {
+            try {
+              if (iter.return) {
+                await withinTime(iter.return(), 1000, 'Closing folder iterator probe');
+              }
+            } catch {
+              // Ignore iterator cleanup errors
+            }
+          }
         }
       } catch {
         // Handle is not readable without user prompt
@@ -1257,12 +1266,7 @@ export async function access(
   if (request) {
     accessInFlight.delete(m.id);
     const granted = await queryOrRequest();
-    const finishNow = Date.now();
-    accessCache.set(m.id, {
-      granted,
-      timestamp: finishNow,
-      expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-    });
+    setAccessCacheEntry(m.id, granted);
     return granted;
   }
 
@@ -1270,20 +1274,10 @@ export async function access(
   accessInFlight.set(m.id, task);
   try {
     const granted = await task;
-    const finishNow = Date.now();
-    accessCache.set(m.id, {
-      granted,
-      timestamp: finishNow,
-      expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-    });
+    setAccessCacheEntry(m.id, granted);
     return granted;
   } catch {
-    const finishNow = Date.now();
-    accessCache.set(m.id, {
-      granted: false,
-      timestamp: finishNow,
-      expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-    });
+    setAccessCacheEntry(m.id, false);
     return false;
   } finally {
     accessInFlight.delete(m.id);

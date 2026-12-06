@@ -89,17 +89,30 @@ pub struct DiscoverySnapshot {
     pub candidates: Vec<DiscoveredPage>,
 }
 
+const DISCOVERY_SNAPSHOT_TTL_SECS: u64 = 900;
+const MAX_DISCOVERY_SNAPSHOTS: usize = 2;
+
 #[derive(Default)]
 pub struct DiscoveryState {
     snapshots: Mutex<HashMap<PathBuf, DiscoverySnapshot>>,
 }
 
 impl DiscoveryState {
-    pub fn store(&self, root_path: PathBuf, candidates: Vec<DiscoveredPage>) {
+    fn prune_expired(map: &mut HashMap<PathBuf, DiscoverySnapshot>, now: std::time::Instant) {
+        map.retain(|_, v| {
+            now.saturating_duration_since(v.created_at).as_secs() < DISCOVERY_SNAPSHOT_TTL_SECS
+        });
+    }
+
+    pub fn store_at(
+        &self,
+        root_path: PathBuf,
+        candidates: Vec<DiscoveredPage>,
+        now: std::time::Instant,
+    ) {
         if let Ok(mut map) = self.snapshots.lock() {
-            let now = std::time::Instant::now();
-            map.retain(|_, v| now.duration_since(v.created_at).as_secs() < 900);
-            if map.len() >= 8 {
+            Self::prune_expired(&mut map, now);
+            if !map.contains_key(&root_path) && map.len() >= MAX_DISCOVERY_SNAPSHOTS {
                 if let Some(oldest) = map
                     .iter()
                     .min_by_key(|(_, v)| v.created_at)
@@ -119,8 +132,17 @@ impl DiscoveryState {
         }
     }
 
-    pub fn get_for_path(&self, path: &Path) -> Option<DiscoverySnapshot> {
-        if let Ok(map) = self.snapshots.lock() {
+    pub fn store(&self, root_path: PathBuf, candidates: Vec<DiscoveredPage>) {
+        self.store_at(root_path, candidates, std::time::Instant::now());
+    }
+
+    pub fn get_for_path_at(
+        &self,
+        path: &Path,
+        now: std::time::Instant,
+    ) -> Option<DiscoverySnapshot> {
+        if let Ok(mut map) = self.snapshots.lock() {
+            Self::prune_expired(&mut map, now);
             if let Some(snap) = map.get(path) {
                 return Some(snap.clone());
             }
@@ -131,6 +153,35 @@ impl DiscoveryState {
             }
         }
         None
+    }
+
+    pub fn get_for_path(&self, path: &Path) -> Option<DiscoverySnapshot> {
+        self.get_for_path_at(path, std::time::Instant::now())
+    }
+
+    pub fn remove_for_path(&self, path: &Path) {
+        let canonical = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if let Ok(mut map) = self.snapshots.lock() {
+            map.retain(|root, _| {
+                root != path
+                    && root != &canonical
+                    && !path.starts_with(root)
+                    && !canonical.starts_with(root)
+            });
+        }
+    }
+
+    pub fn clear(&self) {
+        if let Ok(mut map) = self.snapshots.lock() {
+            map.clear();
+        }
+    }
+}
+
+pub fn clear_discovery_cache(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(state) = app.try_state::<DiscoveryState>() {
+        state.clear();
     }
 }
 

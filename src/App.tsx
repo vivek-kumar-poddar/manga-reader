@@ -21,11 +21,10 @@ import {
   droppedSources,
   errorMessage,
   access,
-  accessCache,
+  setAccessCacheEntry,
   clearDirHandleCache,
   sessionFiles,
   broadcastSync,
-  ACCESS_CACHE_TTL_MS,
   type Manga,
   type Summary,
   type Settings,
@@ -73,7 +72,8 @@ export default function App() {
         'Close other Reader tabs to finish upgrading local storage. Your data will be preserved.',
       );
     window.addEventListener('reader-storage-blocked', blocked);
-    const onSync = () => {
+    const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
       void refresh();
     };
     syncChannel?.addEventListener('message', onSync);
@@ -190,11 +190,7 @@ export default function App() {
       if (m.localPath) {
         const ok = await access(m, true);
         if (ok) {
-          accessCache.set(m.id, {
-            granted: true,
-            timestamp: Date.now(),
-            expiresAt: Date.now() + ACCESS_CACHE_TTL_MS,
-          });
+          setAccessCacheEntry(m.id, true);
           await refresh();
           return true;
         }
@@ -203,13 +199,8 @@ export default function App() {
       return true;
     }
 
-    const now = Date.now();
     if (sessionFiles.has(m.id)) {
-      accessCache.set(m.id, {
-        granted: true,
-        timestamp: now,
-        expiresAt: now + ACCESS_CACHE_TTL_MS,
-      });
+      setAccessCacheEntry(m.id, true);
       return true;
     }
 
@@ -218,12 +209,7 @@ export default function App() {
       try {
         const res = await handle.requestPermission({ mode: 'read' });
         if (res === 'granted') {
-          const finishNow = Date.now();
-          accessCache.set(m.id, {
-            granted: true,
-            timestamp: finishNow,
-            expiresAt: finishNow + ACCESS_CACHE_TTL_MS,
-          });
+          setAccessCacheEntry(m.id, true);
           clearDirHandleCache(m.id);
           await refresh();
           broadcastSync({ type: 'library', id: m.id });

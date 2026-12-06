@@ -104,6 +104,7 @@ export default function Reader({
       });
 
     const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.type === 'progress') return;
       const targetId = resolvedId.current || stableId || '';
       if (!e.data?.id || e.data.id === targetId) {
         if (!targetId) return;

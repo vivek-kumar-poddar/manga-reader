@@ -1,29 +1,29 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { BookOpen } from 'lucide-react';
 import { getCover, onMangaDelete, type Summary } from '../data';
+import { ObjectUrlPool } from '../objectUrlPool';
 import { desktopAPI } from '../tauriBridge';
 
 export const MAX_COVER_URLS = 64;
-export const coverUrlPool = new Map<string, string>();
+export const coverUrlPool = new ObjectUrlPool(MAX_COVER_URLS);
+
+let mountedCovers = 0;
 
 export function clearCoverUrlPool(mangaId?: string): void {
   if (mangaId) {
-    for (const [k, existing] of coverUrlPool.entries()) {
-      if (k === mangaId || k.startsWith(`${mangaId}:`)) {
-        try {
-          URL.revokeObjectURL(existing);
-        } catch {}
-        coverUrlPool.delete(k);
-      }
-    }
+    coverUrlPool.revokeMatching((k) => k === mangaId || k.startsWith(`${mangaId}:`));
   } else {
-    for (const u of coverUrlPool.values()) {
-      try {
-        URL.revokeObjectURL(u);
-      } catch {}
-    }
     coverUrlPool.clear();
   }
+}
+
+function acquireCoverUrl(mangaId: string, cacheKey: string, blob: Blob): string {
+  const existing = coverUrlPool.get(cacheKey);
+  if (existing) return existing;
+  clearCoverUrlPool(mangaId);
+  const objectUrl = URL.createObjectURL(blob);
+  coverUrlPool.set(cacheKey, objectUrl);
+  return objectUrl;
 }
 
 onMangaDelete((id?: string) => {
@@ -93,20 +93,42 @@ export const Cover = memo(function Cover({
   const [url, setUrl] = useState<string>(() => coverUrlPool.get(cacheKey) || '');
   const host = useRef<HTMLDivElement>(null);
   const liveRef = useRef(true);
+  const activeKeyRef = useRef(cacheKey);
+  activeKeyRef.current = cacheKey;
+  const unpinRef = useRef<(() => void) | null>(null);
+
+  const releasePin = () => {
+    if (unpinRef.current) {
+      unpinRef.current();
+      unpinRef.current = null;
+    }
+  };
 
   useEffect(() => {
     let live = true;
     liveRef.current = true;
+    const requestKey = cacheKey;
+    releasePin();
+
     const cached = coverUrlPool.get(cacheKey);
     if (cached) {
+      unpinRef.current = coverUrlPool.retain(cacheKey);
       setUrl(cached);
       return () => {
         live = false;
         liveRef.current = false;
+        releasePin();
       };
     }
 
-    if (!host.current) return;
+    setUrl('');
+    if (!host.current) {
+      return () => {
+        live = false;
+        liveRef.current = false;
+        releasePin();
+      };
+    }
 
     const unobserve = observeCoverVisibility(host.current, () => {
       if (desktopAPI.isDesktop && (desktopAPI.getCoverImageUrl || desktopAPI.getThumbnailUrl)) {
@@ -117,7 +139,7 @@ export const Cover = memo(function Cover({
         }
         desktopAPI.getThumbnailUrl!(m.id, size)
           .then((thumbUrl) => {
-            if (!live) return;
+            if (!live || activeKeyRef.current !== requestKey) return;
             if (thumbUrl) {
               setUrl(thumbUrl);
               return;
@@ -125,7 +147,7 @@ export const Cover = memo(function Cover({
             loadCoverBlob();
           })
           .catch(() => {
-            if (live) loadCoverBlob();
+            if (live && activeKeyRef.current === requestKey) loadCoverBlob();
           });
         return;
       }
@@ -134,17 +156,10 @@ export const Cover = memo(function Cover({
       function loadCoverBlob() {
         void getCover(m.id)
           .then((blob) => {
-            if (!live || !blob) return;
-            let objectUrl = coverUrlPool.get(cacheKey);
-            if (!objectUrl) {
-              clearCoverUrlPool(m.id);
-              if (coverUrlPool.size >= MAX_COVER_URLS) {
-                const oldestKey = coverUrlPool.keys().next().value;
-                if (oldestKey) clearCoverUrlPool(oldestKey);
-              }
-              objectUrl = URL.createObjectURL(blob);
-              coverUrlPool.set(cacheKey, objectUrl);
-            }
+            if (!live || activeKeyRef.current !== requestKey || !blob) return;
+            const objectUrl = acquireCoverUrl(m.id, requestKey, blob);
+            releasePin();
+            unpinRef.current = coverUrlPool.retain(requestKey);
             setUrl(objectUrl);
           })
           .catch(() => {});
@@ -154,9 +169,20 @@ export const Cover = memo(function Cover({
     return () => {
       live = false;
       liveRef.current = false;
+      releasePin();
       unobserve();
     };
-  }, [cacheKey, m.id, m.updatedAt]);
+  }, [cacheKey, m.id, m.updatedAt, size]);
+
+  useEffect(() => {
+    mountedCovers++;
+    return () => {
+      mountedCovers = Math.max(0, mountedCovers - 1);
+      if (mountedCovers === 0) {
+        coverUrlPool.clear();
+      }
+    };
+  }, []);
 
   return (
     <div ref={host} className="cover">
@@ -166,29 +192,28 @@ export const Cover = memo(function Cover({
           alt=""
           onError={() => {
             if (url.includes('/cover/')) {
+              const requestKey = cacheKey;
               void getCover(m.id)
                 .then((blob) => {
-                  if (!liveRef.current) return;
+                  if (!liveRef.current || activeKeyRef.current !== requestKey) return;
                   if (!blob) {
+                    releasePin();
                     setUrl('');
                     return;
                   }
-                  let objectUrl = coverUrlPool.get(cacheKey);
-                  if (!objectUrl) {
-                    clearCoverUrlPool(m.id);
-                    if (coverUrlPool.size >= MAX_COVER_URLS) {
-                      const oldestKey = coverUrlPool.keys().next().value;
-                      if (oldestKey) clearCoverUrlPool(oldestKey);
-                    }
-                    objectUrl = URL.createObjectURL(blob);
-                    coverUrlPool.set(cacheKey, objectUrl);
-                  }
+                  const objectUrl = acquireCoverUrl(m.id, requestKey, blob);
+                  releasePin();
+                  unpinRef.current = coverUrlPool.retain(requestKey);
                   setUrl(objectUrl);
                 })
                 .catch(() => {
-                  if (liveRef.current) setUrl('');
+                  if (liveRef.current && activeKeyRef.current === requestKey) {
+                    releasePin();
+                    setUrl('');
+                  }
                 });
             } else {
+              releasePin();
               setUrl('');
             }
           }}

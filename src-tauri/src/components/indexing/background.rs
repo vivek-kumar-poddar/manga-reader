@@ -237,16 +237,28 @@ async fn process_background_manga(
     };
 
     let id_str = manga_id.to_string();
-    let initial = match db_state
-        .read(move |conn| crate::db::get_manga(conn, &id_str))
+    let (initial_local_path, chapter_count) = match db_state
+        .read(move |conn| crate::db::get_manga_background_info(conn, &id_str))
         .await
     {
-        Ok(Some(m)) => m,
+        Ok(Some(info)) => info,
         _ => return,
     };
 
-    let chapter_count = initial.chapters.len();
     if chapter_count == 0 {
+        return;
+    }
+
+    let initial_root = initial_local_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|lp| !lp.is_empty())
+        .and_then(|lp| dunce::canonicalize(Path::new(lp)).ok())
+        .filter(|p| p.is_dir());
+    let Some(root_path) = initial_root else {
+        return;
+    };
+    if !app.state::<AllowedRoots>().is_allowed(&root_path) {
         return;
     }
 
@@ -285,42 +297,19 @@ async fn process_background_manga(
             }
 
             let id_check = manga_id.to_string();
-            let stored = match db_state
-                .read(move |conn| crate::db::get_manga(conn, &id_check))
+            let has_pending = match db_state
+                .read(move |conn| {
+                    crate::db::chapter_has_pending_dimensions(conn, &id_check, ch_idx)
+                })
                 .await
             {
-                Ok(Some(m)) => m,
+                Ok(pending) => pending,
                 _ => return,
             };
-
-            let has_pending = stored
-                .chapters
-                .get(ch_idx)
-                .map(|c| {
-                    c.pages.iter().any(|p| {
-                        p.dimensions_pending.unwrap_or(false) || p.width == 0 || p.height == 0
-                    })
-                })
-                .unwrap_or(false);
 
             if !has_pending {
                 completed_chapters.insert(ch_idx);
                 continue;
-            }
-
-            let local_path_str = match stored.local_path.as_ref() {
-                Some(lp) if !lp.trim().is_empty() => lp.trim().to_string(),
-                _ => return,
-            };
-
-            let root_path = match dunce::canonicalize(Path::new(&local_path_str)) {
-                Ok(p) if p.is_dir() => p,
-                _ => return,
-            };
-
-            let allowed = app.state::<AllowedRoots>();
-            if !allowed.is_allowed(&root_path) {
-                return;
             }
 
             let _ =

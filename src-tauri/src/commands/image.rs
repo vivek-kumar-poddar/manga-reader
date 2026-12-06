@@ -209,7 +209,7 @@ pub fn resize_image_fir(
     target_width: u32,
     target_height: u32,
 ) -> Result<Vec<u8>, String> {
-    let rgba = src_img.to_rgba8();
+    let rgba = src_img.into_rgba8();
     resize_rgba_fir(
         rgba.as_raw(),
         rgba.width(),
@@ -338,7 +338,7 @@ pub fn generate_sized_thumbnail_direct(
 
     IMAGE_RESIZE_POOL.install(|| -> Result<(), String> {
         let decoded = safe_decode_image(resolved)?;
-        let rgba = decoded.to_rgba8();
+        let rgba = decoded.into_rgba8();
         let (src_w, src_h) = (rgba.width(), rgba.height());
 
         for &size in THUMBNAIL_SIZES {

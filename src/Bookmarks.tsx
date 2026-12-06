@@ -16,11 +16,13 @@ import {
   getBookmarkedMangaIds,
   removeBookmark,
   getManga,
+  getCover,
   fileFor,
   access,
   errorMessage,
   syncChannel,
   type Manga,
+  type Page,
   type Position,
 } from './data';
 import { mangaPath } from './paths';
@@ -34,6 +36,7 @@ type Mark = {
   pagePath?: string;
   localPath?: string;
   chapterName?: string;
+  targetPage?: Page;
 };
 
 function cardToMark(card: BookmarkCardDto): Mark {
@@ -77,61 +80,102 @@ const key = (b: Mark) =>
   (b.position.mangaBookmark ? 'manga' : b.position.path || b.position.page);
 const getChapterName = (mark: Mark): string =>
   mark.chapterName ?? mark.manga.chapters[mark.chapter]?.name ?? '';
+const bookmarkListeners = new Map<Element, () => void>();
+let sharedBookmarkObserver: IntersectionObserver | null = null;
+
+function disconnectEmptyBookmarkObserver(): void {
+  if (sharedBookmarkObserver && bookmarkListeners.size === 0) {
+    sharedBookmarkObserver.disconnect();
+    sharedBookmarkObserver = null;
+  }
+}
+
+function observeBookmarkVisibility(el: HTMLElement, callback: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    callback();
+    return () => {};
+  }
+  if (!sharedBookmarkObserver) {
+    sharedBookmarkObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const cb = bookmarkListeners.get(entry.target);
+            if (cb) {
+              bookmarkListeners.delete(entry.target);
+              sharedBookmarkObserver?.unobserve(entry.target);
+              cb();
+            }
+          }
+        }
+        disconnectEmptyBookmarkObserver();
+      },
+      { rootMargin: '100px' },
+    );
+  }
+  bookmarkListeners.set(el, callback);
+  sharedBookmarkObserver.observe(el);
+  return () => {
+    bookmarkListeners.delete(el);
+    sharedBookmarkObserver?.unobserve(el);
+    disconnectEmptyBookmarkObserver();
+  };
+}
+
 function Thumbnail({ mark }: { mark: Mark }) {
   const host = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState('');
   useEffect(() => {
     let live = true,
       currentUrl = '';
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries[0].isIntersecting) return;
-        observer.disconnect();
-        void (async () => {
-          if (desktopAPI.isDesktop) {
-            const lp = mark.localPath ?? mark.manga.localPath;
-            const pp =
-              mark.pagePath ?? mark.manga.chapters[mark.chapter]?.pages?.[mark.position.page]?.path;
-            const shouldLoadPage = Boolean(pp && !mark.position.mangaBookmark);
-            if (shouldLoadPage && desktopAPI.getPageImageUrl && lp && pp) {
-              currentUrl = desktopAPI.getPageImageUrl({
-                mangaId: mark.manga.id,
-                pagePath: pp,
-                version: mark.manga.updatedAt,
-                transform: 'fit_768x768',
-                localPath: lp,
-              });
-              if (live) setUrl(currentUrl);
-              return;
-            } else if (desktopAPI.getCoverImageUrl) {
-              currentUrl = desktopAPI.getCoverImageUrl(mark.manga.id, mark.manga.updatedAt, 768);
-              if (live) setUrl(currentUrl);
-              return;
-            }
+    if (!host.current) return;
+    const unobserve = observeBookmarkVisibility(host.current, () => {
+      void (async () => {
+        if (desktopAPI.isDesktop) {
+          const lp = mark.localPath ?? mark.manga.localPath;
+          const pp =
+            mark.pagePath ?? mark.manga.chapters[mark.chapter]?.pages?.[mark.position.page]?.path;
+          const shouldLoadPage = Boolean(pp && !mark.position.mangaBookmark);
+          if (shouldLoadPage && desktopAPI.getPageImageUrl && lp && pp) {
+            currentUrl = desktopAPI.getPageImageUrl({
+              mangaId: mark.manga.id,
+              pagePath: pp,
+              version: mark.manga.updatedAt,
+              transform: 'fit_768x768',
+              localPath: lp,
+            });
+            if (live) setUrl(currentUrl);
+            return;
+          } else if (desktopAPI.getCoverImageUrl) {
+            currentUrl = desktopAPI.getCoverImageUrl(mark.manga.id, mark.manga.updatedAt, 768);
+            if (live) setUrl(currentUrl);
+            return;
           }
+        }
 
-          let blob = mark.manga.cover;
-          const page = mark.manga.chapters[mark.chapter]?.pages?.[mark.position.page];
-          const shouldLoadPage = page && (!mark.position.mangaBookmark || !blob);
-          try {
-            if (shouldLoadPage && (await access(mark.manga))) {
-              blob = await fileFor(mark.manga, page);
-            }
-          } catch {
-            /* A saved cover remains available without folder permission. */
+        let blob: Blob | undefined;
+        const page =
+          mark.targetPage ?? mark.manga.chapters[mark.chapter]?.pages?.[mark.position.page];
+        const shouldLoadPage = Boolean(page && !mark.position.mangaBookmark);
+        try {
+          if (shouldLoadPage && page && (await access(mark.manga))) {
+            blob = await fileFor(mark.manga, page);
           }
-          if (live && blob) {
-            currentUrl = URL.createObjectURL(blob);
-            setUrl(currentUrl);
-          }
-        })();
-      },
-      { rootMargin: '100px' },
-    );
-    if (host.current) observer.observe(host.current);
+        } catch {
+          /* A saved cover remains available without folder permission. */
+        }
+        if (live && !blob) {
+          blob = mark.manga.cover ?? (await getCover(mark.manga.id).catch(() => undefined));
+        }
+        if (live && blob) {
+          currentUrl = URL.createObjectURL(blob);
+          setUrl(currentUrl);
+        }
+      })();
+    });
     return () => {
       live = false;
-      observer.disconnect();
+      unobserve();
       if (currentUrl && currentUrl.startsWith('blob:')) URL.revokeObjectURL(currentUrl);
     };
   }, [mark]);
@@ -144,7 +188,12 @@ function Thumbnail({ mark }: { mark: Mark }) {
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={() => setUrl('')}
+          onError={() =>
+            setUrl((prev) => {
+              if (prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+              return '';
+            })
+          }
         />
       ) : (
         <BookOpen size={30} />
@@ -204,6 +253,7 @@ export function BookmarkShelf({
     }
     loadBookmarks();
     const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
       if (e.data?.type === 'progress' || e.data?.type === 'library') loadBookmarks();
     };
     syncChannel?.addEventListener('message', onSync);
@@ -228,9 +278,31 @@ export function BookmarkShelf({
           if (!ids.has(item.id)) continue;
           const manga = await getManga(item.id);
           if (!manga) continue;
-          for (let i = 0; i < manga.chapters.length; i++)
-            for (const position of manga.chapters[i].bookmarks || [])
-              result.push({ manga, chapter: i, position });
+          const slimManga = {
+            id: manga.id,
+            title: manga.title,
+            slug: manga.slug,
+            localPath: manga.localPath,
+            lastChapter: manga.lastChapter,
+            addedAt: manga.addedAt,
+            updatedAt: manga.updatedAt,
+            revision: manga.revision,
+            sort: manga.sort,
+            handle: manga.handle,
+            chapters: [],
+          } as unknown as Manga;
+          for (let i = 0; i < manga.chapters.length; i++) {
+            const ch = manga.chapters[i];
+            for (const position of ch.bookmarks || []) {
+              result.push({
+                manga: slimManga,
+                chapter: i,
+                position,
+                chapterName: ch.name,
+                targetPage: position.mangaBookmark ? undefined : ch.pages?.[position.page],
+              });
+            }
+          }
         }
         if (live && currentGen === loadGen) {
           setMarks(result);
@@ -250,6 +322,7 @@ export function BookmarkShelf({
     }
     loadBookmarks();
     const onSync = (e: MessageEvent) => {
+      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
       if (e.data?.type === 'progress' || e.data?.type === 'library') loadBookmarks();
     };
     syncChannel?.addEventListener('message', onSync);

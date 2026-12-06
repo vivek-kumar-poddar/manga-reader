@@ -121,6 +121,11 @@ impl AllowedRoots {
         removed_active || removed_unavail
     }
 
+    pub fn clear(&self) {
+        self.active.write().unwrap().clear();
+        self.unavailable.write().unwrap().clear();
+    }
+
     pub fn get_roots(&self) -> Vec<PathBuf> {
         let mut all: Vec<PathBuf> = self.active.read().unwrap().iter().cloned().collect();
         for unavail in self.unavailable.read().unwrap().iter() {
@@ -183,4 +188,11 @@ pub fn save_persisted_roots(app: &AppHandle, allowed: &AllowedRoots) {
 pub fn init_allowed_roots(app: &AppHandle) -> AllowedRoots {
     let (active, unavailable) = load_persisted_roots(app);
     AllowedRoots::new(active, unavailable)
+}
+
+pub fn clear_allowed_roots(app: &AppHandle) {
+    if let Some(allowed) = app.try_state::<AllowedRoots>() {
+        allowed.clear();
+        save_persisted_roots(app, &allowed);
+    }
 }

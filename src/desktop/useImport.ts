@@ -46,6 +46,13 @@ export function useImport({
     desktopAPI.setProgressBar(-1);
   }, []);
 
+  const beginController = useCallback(() => {
+    controller.current?.abort();
+    const next = new AbortController();
+    controller.current = next;
+    return next;
+  }, []);
+
   const cancel = useCallback(() => {
     activeOp.current++;
     if (controller.current) {
@@ -58,43 +65,45 @@ export function useImport({
   // Clean up on component unmount
   useEffect(() => {
     return () => {
-      if (controller.current) {
-        controller.current.abort();
-      }
-      desktopAPI.setProgressBar(-1);
+      activeOp.current++;
+      controller.current?.abort();
+      finish();
     };
-  }, []);
+  }, [finish]);
 
-  const startOptions = useCallback((opId: number, phase: 'discover' | 'index'): ScanOptions => {
-    controller.current = new AbortController();
-    let last = 0;
-    desktopAPI.setProgressBar(2);
+  const startOptions = useCallback(
+    (opId: number, phase: 'discover' | 'index'): ScanOptions => {
+      const next = beginController();
+      let last = 0;
+      desktopAPI.setProgressBar(2);
 
-    return {
-      signal: controller.current.signal,
-      update: (s: ScanState) => {
-        if (activeOp.current !== opId) return;
-        const now = performance.now();
-        if (now - last > 80 || s.done === s.total) {
-          last = now;
-          setState((prev) => {
-            if (phase === 'discover' && prev.status === 'discovering') {
-              return { status: 'discovering', scan: s };
+      return {
+        signal: next.signal,
+        update: (s: ScanState) => {
+          if (activeOp.current !== opId) return;
+          const now = performance.now();
+          if (now - last > 80 || s.done === s.total) {
+            last = now;
+            setState((prev) => {
+              if (phase === 'discover' && prev.status === 'discovering') {
+                return { status: 'discovering', scan: s };
+              }
+              if (phase === 'index' && prev.status === 'indexing') {
+                return { status: 'indexing', scan: s };
+              }
+              return prev;
+            });
+            if (s.total > 0) {
+              desktopAPI.setProgressBar(Math.min(1, Math.max(0, s.done / s.total)));
+            } else {
+              desktopAPI.setProgressBar(2);
             }
-            if (phase === 'index' && prev.status === 'indexing') {
-              return { status: 'indexing', scan: s };
-            }
-            return prev;
-          });
-          if (s.total > 0) {
-            desktopAPI.setProgressBar(Math.min(1, Math.max(0, s.done / s.total)));
-          } else {
-            desktopAPI.setProgressBar(2);
           }
-        }
-      },
-    };
-  }, []);
+        },
+      };
+    },
+    [beginController],
+  );
 
   const discover = useCallback(
     async (read: (options: ScanOptions) => Promise<Source[]>, target?: Summary | Manga) => {
@@ -149,8 +158,11 @@ export function useImport({
           }
         }
       } finally {
-        if (activeOp.current === opId && outcome !== 'preview') {
-          desktopAPI.setProgressBar(-1);
+        if (activeOp.current === opId) {
+          controller.current = null;
+          if (outcome !== 'preview') {
+            desktopAPI.setProgressBar(-1);
+          }
         }
       }
     },
@@ -165,8 +177,7 @@ export function useImport({
         scan: { phase: 'index', done: 0, total: 0, title: plans[0]?.source.title ?? '' },
       });
 
-      const abortController = new AbortController();
-      controller.current = abortController;
+      const abortController = beginController();
       const startTime = performance.now();
 
       try {
@@ -267,7 +278,7 @@ export function useImport({
         }
       }
     },
-    [finish, onNotify, onRefresh],
+    [beginController, finish, onNotify, onRefresh],
   );
 
   const dismiss = useCallback(() => {

@@ -28,6 +28,8 @@ export function notifyDelete(id?: string): void {
 export interface StorageSyncMessage {
   type: 'library' | 'progress';
   id?: string;
+  sameWindow?: boolean;
+  origin?: 'progress-save';
 }
 
 export const syncChannel =
@@ -57,7 +59,9 @@ export function broadcastSync(msg: StorageSyncMessage): void {
 
   if (syncChannel && typeof MessageEvent !== 'undefined') {
     try {
-      syncChannel.dispatchEvent(new MessageEvent('message', { data: msg }));
+      syncChannel.dispatchEvent(
+        new MessageEvent('message', { data: { ...msg, sameWindow: true } }),
+      );
     } catch {
       // Ignore dispatch failure
     }

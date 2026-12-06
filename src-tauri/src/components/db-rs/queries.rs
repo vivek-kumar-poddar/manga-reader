@@ -1192,3 +1192,200 @@ pub fn finalize_library_view(
         inaccessible_ids,
     }
 }
+
+pub struct ChapterPrepData {
+    pub title: String,
+    pub local_path: Option<String>,
+    pub updated_at: f64,
+    pub revision: u64,
+    pub chapter_count: usize,
+    pub pages: Vec<PageRecord>,
+}
+
+pub fn list_manga_with_pending_dimensions(
+    conn: &Connection,
+) -> DbResult<Vec<(String, Option<String>)>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT m.id, m.local_path
+        FROM manga m
+        WHERE EXISTS (
+            SELECT 1 FROM pages p
+            WHERE p.manga_id = m.id
+              AND (p.dimensions_pending = 1 OR p.width = 0 OR p.height = 0)
+        )
+        "#,
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+pub fn get_manga_background_info(
+    conn: &Connection,
+    manga_id: &str,
+) -> DbResult<Option<(Option<String>, usize)>> {
+    conn.query_row(
+        r#"
+        SELECT m.local_path, (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m.id)
+        FROM manga m
+        WHERE m.id = ?1
+        LIMIT 1
+        "#,
+        params![manga_id],
+        |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, i64>(1)? as usize,
+            ))
+        },
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+pub fn chapter_has_pending_dimensions(
+    conn: &Connection,
+    manga_id: &str,
+    chapter_index: usize,
+) -> DbResult<bool> {
+    let has_pending: i64 = conn.query_row(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM pages
+            WHERE manga_id = ?1 AND chapter_idx = ?2
+              AND (dimensions_pending = 1 OR width = 0 OR height = 0)
+        )
+        "#,
+        params![manga_id, chapter_index as i64],
+        |row| row.get(0),
+    )?;
+    Ok(has_pending != 0)
+}
+
+pub fn get_chapter_for_prep(
+    conn: &Connection,
+    manga_id: &str,
+    chapter_index: usize,
+) -> DbResult<Option<ChapterPrepData>> {
+    let header = conn
+        .query_row(
+            r#"
+            SELECT m.title, m.local_path, m.updated_at, m.revision,
+                   (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m.id)
+            FROM manga m
+            WHERE m.id = ?1
+            LIMIT 1
+            "#,
+            params![manga_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, f64>(2)?,
+                    row.get::<_, i64>(3)? as u64,
+                    row.get::<_, i64>(4)? as usize,
+                ))
+            },
+        )
+        .optional()?;
+
+    let Some((title, local_path, updated_at, revision, chapter_count)) = header else {
+        return Ok(None);
+    };
+
+    if chapter_index >= chapter_count {
+        return Ok(Some(ChapterPrepData {
+            title,
+            local_path,
+            updated_at,
+            revision,
+            chapter_count,
+            pages: Vec::new(),
+        }));
+    }
+
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT name, path, width, height, size, modified, dimensions_pending
+        FROM pages
+        WHERE manga_id = ?1 AND chapter_idx = ?2
+        ORDER BY idx ASC
+        "#,
+    )?;
+    let rows = stmt.query_map(params![manga_id, chapter_index as i64], |row| {
+        Ok(PageRecord {
+            name: row.get(0)?,
+            path: row.get(1)?,
+            width: row.get::<_, i64>(2)? as u32,
+            height: row.get::<_, i64>(3)? as u32,
+            size: Some(row.get::<_, i64>(4)? as u64),
+            modified: Some(row.get::<_, f64>(5)?),
+            dimensions_pending: Some(row.get::<_, Option<i64>>(6)?.unwrap_or(0) != 0),
+        })
+    })?;
+    let mut pages = Vec::new();
+    for row in rows {
+        pages.push(row?);
+    }
+
+    Ok(Some(ChapterPrepData {
+        title,
+        local_path,
+        updated_at,
+        revision,
+        chapter_count,
+        pages,
+    }))
+}
+
+pub fn save_prepared_chapter_pages(
+    conn: &mut Connection,
+    manga_id: &str,
+    chapter_index: usize,
+    updates: &[(usize, u32, u32, u64, f64)],
+    updated_at: f64,
+) -> DbResult<u64> {
+    let tx = conn.transaction()?;
+    if !updates.is_empty() {
+        let mut stmt = tx.prepare(
+            r#"
+            UPDATE pages
+            SET width = ?1, height = ?2, size = ?3, modified = ?4, dimensions_pending = 0
+            WHERE manga_id = ?5 AND chapter_idx = ?6 AND idx = ?7
+            "#,
+        )?;
+        for &(idx, w, h, size, modified) in updates {
+            stmt.execute(params![
+                w as i64,
+                h as i64,
+                size as i64,
+                modified,
+                manga_id,
+                chapter_index as i64,
+                idx as i64,
+            ])?;
+        }
+    }
+
+    tx.execute(
+        "UPDATE manga SET updated_at = ?1, revision = COALESCE(revision, 1) + 1 WHERE id = ?2",
+        params![updated_at, manga_id],
+    )?;
+
+    let new_revision: u64 = tx
+        .query_row(
+            "SELECT revision FROM manga WHERE id = ?1",
+            params![manga_id],
+            |row| Ok(row.get::<_, i64>(0)? as u64),
+        )
+        .unwrap_or(1);
+
+    tx.commit()?;
+    Ok(new_revision)
+}

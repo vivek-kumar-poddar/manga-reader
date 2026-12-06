@@ -71,12 +71,18 @@ export async function getThumbnail(id: string): Promise<ArrayBuffer | null> {
       return response.byteLength > 0 ? response : null;
     }
     if (response instanceof Uint8Array) {
-      return response.byteLength > 0
-        ? (response.buffer.slice(
-            response.byteOffset,
-            response.byteOffset + response.byteLength,
-          ) as ArrayBuffer)
-        : null;
+      if (response.byteLength === 0) return null;
+      if (
+        response.buffer instanceof ArrayBuffer &&
+        response.byteOffset === 0 &&
+        response.byteLength === response.buffer.byteLength
+      ) {
+        return response.buffer;
+      }
+      return response.buffer.slice(
+        response.byteOffset,
+        response.byteOffset + response.byteLength,
+      ) as ArrayBuffer;
     }
     return null;
   } catch (err) {

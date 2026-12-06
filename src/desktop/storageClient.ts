@@ -2,11 +2,15 @@ import type { Manga, Page, Position, Settings, Summary } from '../model';
 import { limits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
 import {
+  ACCESS_CACHE_MAX_ENTRIES,
   ACCESS_CACHE_TTL_MS,
   accessCache,
   clearAccessCache,
   clearDirHandleCache,
   dirHandleCache,
+  getAccessCacheEntry,
+  pruneExpiredAccessCache,
+  setAccessCacheEntry,
   type AccessCacheEntry,
 } from '../dirCache';
 import {
@@ -22,6 +26,7 @@ import {
 import { ensureLibraryMigrated } from './legacyMigration';
 
 export {
+  ACCESS_CACHE_MAX_ENTRIES,
   ACCESS_CACHE_TTL_MS,
   accessCache,
   broadcastSync,
@@ -29,9 +34,12 @@ export {
   clearDirHandleCache,
   dirHandleCache,
   ensureLibraryMigrated,
+  getAccessCacheEntry,
   notifyDelete,
   onMangaDelete,
   onStorageSync,
+  pruneExpiredAccessCache,
+  setAccessCacheEntry,
   syncChannel,
   type AccessCacheEntry,
   type MangaDeleteListener,
@@ -169,7 +177,7 @@ export async function saveProgress(
     expectedUpdatedAt: m.updatedAt,
   });
   if (result === 'saved') {
-    broadcastSync({ type: 'progress', id: m.id });
+    broadcastSync({ type: 'progress', id: m.id, origin: 'progress-save' });
   }
   return result;
 }
@@ -233,12 +241,21 @@ export async function markAllChapters(mangaId: string, read: boolean): Promise<v
   broadcastSync({ type: 'library', id: mangaId });
 }
 
+function resetLibraryCaches(): void {
+  coverCache.clear();
+  sessionFiles.clear();
+  clearDirHandleCache();
+  notifyDelete();
+  broadcastSync({ type: 'library' });
+}
+
 export async function deleteManga(id: string): Promise<void> {
   if (!desktopAPI.repoDeleteManga) {
     throw new Error('repoDeleteManga is required on desktop');
   }
   await desktopAPI.repoDeleteManga(id);
   coverCache.delete(id);
+  sessionFiles.delete(id);
   clearDirHandleCache(id);
   notifyDelete(id);
   broadcastSync({ type: 'library', id });
@@ -249,10 +266,7 @@ export async function clearLibrary(): Promise<void> {
     throw new Error('repoClearLibrary is required on desktop');
   }
   await desktopAPI.repoClearLibrary();
-  coverCache.clear();
-  clearDirHandleCache();
-  notifyDelete();
-  broadcastSync({ type: 'library' });
+  resetLibraryCaches();
 }
 
 export async function resetProgress(): Promise<void> {
@@ -292,10 +306,7 @@ export async function restoreBackup(
   }
   const payload = typeof backup === 'string' ? backup : JSON.stringify(backup);
   const restored = await desktopAPI.restoreBackup(payload);
-  coverCache.clear();
-  clearDirHandleCache();
-  notifyDelete();
-  broadcastSync({ type: 'library' });
+  resetLibraryCaches();
   return restored;
 }
 
@@ -305,10 +316,7 @@ export async function importBackupFromFile(): Promise<Settings | null> {
   }
   const restored = await desktopAPI.importBackupFromFile();
   if (restored) {
-    coverCache.clear();
-    clearDirHandleCache();
-    notifyDelete();
-    broadcastSync({ type: 'library' });
+    resetLibraryCaches();
   }
   return restored;
 }

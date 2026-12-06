@@ -210,16 +210,15 @@ pub fn chapter_match<'a>(
     }
 
     // 2. Renamed chapter matching: same page count and all page signatures match
-    fn sig(name: &str, size: Option<u64>, modified: Option<f64>) -> String {
-        format!(
-            "{}\0{}\0{}",
+    fn sig(name: &str, size: Option<u64>, modified: Option<f64>) -> (&str, u64, i64) {
+        (
             name,
             size.unwrap_or(0),
-            modified.map(|m| m.round() as i64).unwrap_or(0)
+            modified.map(|m| m.round() as i64).unwrap_or(0),
         )
     }
 
-    let current_signatures: HashSet<String> = pages
+    let current_signatures: HashSet<(&str, u64, i64)> = pages
         .iter()
         .map(|p| sig(&p.name, p.size, p.modified))
         .collect();

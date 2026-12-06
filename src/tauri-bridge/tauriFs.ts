@@ -114,6 +114,13 @@ function toArrayBuffer(response: unknown): ArrayBuffer | null {
     return response;
   }
   if (response instanceof Uint8Array) {
+    if (
+      response.buffer instanceof ArrayBuffer &&
+      response.byteOffset === 0 &&
+      response.byteLength === response.buffer.byteLength
+    ) {
+      return response.buffer;
+    }
     return response.buffer.slice(
       response.byteOffset,
       response.byteOffset + response.byteLength,

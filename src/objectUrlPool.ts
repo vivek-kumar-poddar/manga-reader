@@ -4,8 +4,15 @@ interface PoolEntry {
   inCache: boolean;
 }
 
+function revokeUrl(url: string): void {
+  try {
+    URL.revokeObjectURL(url);
+  } catch {}
+}
+
 export class ObjectUrlPool {
   private entries = new Map<string, PoolEntry>();
+  private displacedPinned = new Map<string, PoolEntry[]>();
   private readonly maxEntries: number;
 
   constructor(maxEntries = 32) {
@@ -21,7 +28,30 @@ export class ObjectUrlPool {
   }
 
   get totalAllocated(): number {
-    return this.entries.size;
+    let count = this.entries.size;
+    for (const list of this.displacedPinned.values()) {
+      count += list.length;
+    }
+    return count;
+  }
+
+  private removeDisplaced(key: string, entry: PoolEntry): void {
+    const list = this.displacedPinned.get(key);
+    if (!list) return;
+    const idx = list.indexOf(entry);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      if (list.length === 0) this.displacedPinned.delete(key);
+    }
+  }
+
+  private decrementAndMaybeRevoke(key: string, entry: PoolEntry): void {
+    entry.refCount = Math.max(0, entry.refCount - 1);
+    if (!entry.inCache && entry.refCount <= 0) {
+      if (this.entries.get(key) === entry) this.entries.delete(key);
+      this.removeDisplaced(key, entry);
+      revokeUrl(entry.url);
+    }
   }
 
   get(key: string): string | undefined {
@@ -40,26 +70,19 @@ export class ObjectUrlPool {
     return () => {
       if (done) return;
       done = true;
-      entry.refCount = Math.max(0, entry.refCount - 1);
-      if (!entry.inCache && entry.refCount <= 0) {
-        if (this.entries.get(key) === entry) this.entries.delete(key);
-        try {
-          URL.revokeObjectURL(entry.url);
-        } catch {}
-      }
+      this.decrementAndMaybeRevoke(key, entry);
     };
   }
 
   release(key: string): void {
+    const displaced = this.displacedPinned.get(key);
+    if (displaced && displaced.length > 0) {
+      this.decrementAndMaybeRevoke(key, displaced[0]);
+      return;
+    }
     const entry = this.entries.get(key);
     if (!entry) return;
-    entry.refCount = Math.max(0, entry.refCount - 1);
-    if (!entry.inCache && entry.refCount <= 0) {
-      if (this.entries.get(key) === entry) this.entries.delete(key);
-      try {
-        URL.revokeObjectURL(entry.url);
-      } catch {}
-    }
+    this.decrementAndMaybeRevoke(key, entry);
   }
 
   set(key: string, url: string): void {
@@ -69,9 +92,14 @@ export class ObjectUrlPool {
       if (existing.url !== url) {
         existing.inCache = false;
         if (existing.refCount <= 0) {
-          try {
-            URL.revokeObjectURL(existing.url);
-          } catch {}
+          revokeUrl(existing.url);
+        } else {
+          let list = this.displacedPinned.get(key);
+          if (!list) {
+            list = [];
+            this.displacedPinned.set(key, list);
+          }
+          list.push(existing);
         }
       } else {
         existing.inCache = true;
@@ -84,9 +112,7 @@ export class ObjectUrlPool {
           oldEntry.inCache = false;
           if (oldEntry.refCount <= 0) {
             this.entries.delete(oldKey);
-            try {
-              URL.revokeObjectURL(oldEntry.url);
-            } catch {}
+            revokeUrl(oldEntry.url);
           }
           break;
         }
@@ -111,21 +137,30 @@ export class ObjectUrlPool {
       entry.inCache = false;
       if (entry.refCount <= 0) {
         this.entries.delete(key);
-        try {
-          URL.revokeObjectURL(entry.url);
-        } catch {}
+        revokeUrl(entry.url);
+      }
+    }
+  }
+
+  revokeMatching(predicate: (key: string) => boolean): void {
+    for (const [key, entry] of Array.from(this.entries.entries())) {
+      if (!predicate(key)) continue;
+      entry.inCache = false;
+      if (entry.refCount <= 0) {
+        this.entries.delete(key);
+        revokeUrl(entry.url);
       }
     }
   }
 
   clear(): void {
-    for (const [key, entry] of Array.from(this.entries.entries())) {
-      entry.inCache = false;
-      if (entry.refCount <= 0) {
-        this.entries.delete(key);
-        try {
-          URL.revokeObjectURL(entry.url);
-        } catch {}
+    this.revokeMatching(() => true);
+    for (const [key, list] of Array.from(this.displacedPinned.entries())) {
+      for (const entry of [...list]) {
+        if (entry.refCount <= 0) {
+          this.removeDisplaced(key, entry);
+          revokeUrl(entry.url);
+        }
       }
     }
   }

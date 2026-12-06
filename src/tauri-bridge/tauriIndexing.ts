@@ -13,109 +13,35 @@ import type {
   DesktopSourceDiscoveryDto,
 } from './types';
 
-export async function indexTitle(
-  root: string,
-  options?: IndexTitleOptions,
-  onProgress?: (progress: IndexScanProgress) => void,
-): Promise<IndexTitleDto> {
+async function invokeWithProgressChannel<T>(options: {
+  jobPrefix: string;
+  jobId?: string;
+  signal?: AbortSignal;
+  onProgress?: (progress: IndexScanProgress) => void;
+  cancelledSnippet?: string;
+  invokeFn: (channel: Channel<IndexScanProgress>, resolvedJobId?: string) => Promise<T>;
+}): Promise<T> {
+  const {
+    jobPrefix,
+    jobId: explicitJobId,
+    signal,
+    onProgress,
+    cancelledSnippet = 'Indexing cancelled',
+    invokeFn,
+  } = options;
+
+  if (signal?.aborted) {
+    throw new DOMException('The operation was aborted', 'AbortError');
+  }
+
+  const resolvedJobId =
+    explicitJobId ?? (signal ? `${jobPrefix}-${Math.random().toString(36).slice(2)}` : undefined);
+
   const channel = new Channel<IndexScanProgress>();
-  const jobId =
-    options?.jobId ??
-    (options?.signal ? `index-${Math.random().toString(36).slice(2)}` : undefined);
-
   let abortHandler: (() => void) | undefined;
-  if (options?.signal && jobId) {
-    if (options.signal.aborted) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
+  if (signal && resolvedJobId) {
     abortHandler = () => {
-      void cancelScan(jobId);
-    };
-    options.signal.addEventListener('abort', abortHandler, { once: true });
-  }
-
-  if (onProgress) {
-    channel.onmessage = (progress) => {
-      if (options?.signal?.aborted) {
-        if (jobId) void cancelScan(jobId);
-        return;
-      }
-      onProgress(progress);
-    };
-  }
-
-  try {
-    return await invokeCommand('index_title', {
-      root,
-      options: options
-        ? {
-            sort: options.sort,
-            warmChapters: options.warmChapters,
-            jobId,
-            title: options.title,
-            targetId: options.targetId ?? options.previous?.id,
-            previous: options.previous
-              ? {
-                  id: options.previous.id,
-                  title: options.previous.title,
-                  slug: options.previous.slug,
-                  lastChapter: options.previous.lastChapter,
-                  addedAt: options.previous.addedAt,
-                  revision: options.previous.revision,
-                  chapters: options.previous.chapters.map((c) => ({
-                    name: c.name,
-                    read: c.read,
-                    position: c.position,
-                    bookmarks: c.bookmarks,
-                    pages: c.pages.map((p) => ({
-                      name: p.name,
-                      path: p.path,
-                      width: p.width,
-                      height: p.height,
-                      size: p.size,
-                      modified: p.modified,
-                      dimensionsPending: p.dimensionsPending,
-                    })),
-                  })),
-                }
-              : undefined,
-          }
-        : undefined,
-      onProgress: channel,
-    } as any);
-  } catch (err) {
-    const fsErr = parseFsError(err);
-    if (
-      fsErr?.code === 'Cancelled' ||
-      (typeof err === 'string' && err.includes('Indexing cancelled')) ||
-      (err instanceof Error && err.message.includes('Indexing cancelled'))
-    ) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    throw err;
-  } finally {
-    if (abortHandler && options?.signal) {
-      options.signal.removeEventListener('abort', abortHandler);
-    }
-  }
-}
-
-export async function prepareChapter(
-  mangaId: string,
-  chapterIndex: number,
-  onProgress?: (progress: IndexScanProgress) => void,
-  signal?: AbortSignal,
-): Promise<PrepareChapterDto> {
-  const channel = new Channel<IndexScanProgress>();
-  const jobId = signal ? `prep-${Math.random().toString(36).slice(2)}` : undefined;
-
-  let abortHandler: (() => void) | undefined;
-  if (signal && jobId) {
-    if (signal.aborted) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    abortHandler = () => {
-      void cancelScan(jobId);
+      void cancelScan(resolvedJobId);
     };
     signal.addEventListener('abort', abortHandler, { once: true });
   }
@@ -123,7 +49,7 @@ export async function prepareChapter(
   if (onProgress) {
     channel.onmessage = (progress) => {
       if (signal?.aborted) {
-        if (jobId) void cancelScan(jobId);
+        if (resolvedJobId) void cancelScan(resolvedJobId);
         return;
       }
       onProgress(progress);
@@ -131,18 +57,13 @@ export async function prepareChapter(
   }
 
   try {
-    return await invokeCommand('prepare_chapter', {
-      mangaId,
-      chapterIndex,
-      jobId,
-      onProgress: channel,
-    });
+    return await invokeFn(channel, resolvedJobId);
   } catch (err) {
     const fsErr = parseFsError(err);
     if (
       fsErr?.code === 'Cancelled' ||
-      (typeof err === 'string' && err.includes('Indexing cancelled')) ||
-      (err instanceof Error && err.message.includes('Indexing cancelled'))
+      (typeof err === 'string' && err.includes(cancelledSnippet)) ||
+      (err instanceof Error && err.message.includes(cancelledSnippet))
     ) {
       throw new DOMException('The operation was aborted', 'AbortError');
     }
@@ -151,7 +72,80 @@ export async function prepareChapter(
     if (abortHandler && signal) {
       signal.removeEventListener('abort', abortHandler);
     }
+    channel.onmessage = () => {};
   }
+}
+
+export async function indexTitle(
+  root: string,
+  options?: IndexTitleOptions,
+  onProgress?: (progress: IndexScanProgress) => void,
+): Promise<IndexTitleDto> {
+  return await invokeWithProgressChannel({
+    jobPrefix: 'index',
+    jobId: options?.jobId,
+    signal: options?.signal,
+    onProgress,
+    invokeFn: (channel, jobId) =>
+      invokeCommand('index_title', {
+        root,
+        options: options
+          ? {
+              sort: options.sort,
+              warmChapters: options.warmChapters,
+              jobId,
+              title: options.title,
+              targetId: options.targetId ?? options.previous?.id,
+              previous: options.previous
+                ? {
+                    id: options.previous.id,
+                    title: options.previous.title,
+                    slug: options.previous.slug,
+                    lastChapter: options.previous.lastChapter,
+                    addedAt: options.previous.addedAt,
+                    revision: options.previous.revision,
+                    chapters: options.previous.chapters.map((c) => ({
+                      name: c.name,
+                      read: c.read,
+                      position: c.position,
+                      bookmarks: c.bookmarks,
+                      pages: c.pages.map((p) => ({
+                        name: p.name,
+                        path: p.path,
+                        width: p.width,
+                        height: p.height,
+                        size: p.size,
+                        modified: p.modified,
+                        dimensionsPending: p.dimensionsPending,
+                      })),
+                    })),
+                  }
+                : undefined,
+            }
+          : undefined,
+        onProgress: channel,
+      } as any),
+  });
+}
+
+export async function prepareChapter(
+  mangaId: string,
+  chapterIndex: number,
+  onProgress?: (progress: IndexScanProgress) => void,
+  signal?: AbortSignal,
+): Promise<PrepareChapterDto> {
+  return await invokeWithProgressChannel({
+    jobPrefix: 'prep',
+    signal,
+    onProgress,
+    invokeFn: (channel, jobId) =>
+      invokeCommand('prepare_chapter', {
+        mangaId,
+        chapterIndex,
+        jobId,
+        onProgress: channel,
+      }),
+  });
 }
 
 export async function planDesktopImport(
@@ -176,53 +170,18 @@ export async function runDesktopImport(
     onProgress?: (progress: IndexScanProgress) => void;
   },
 ): Promise<BatchImportReportDto> {
-  const channel = new Channel<IndexScanProgress>();
-  const jobId =
-    options?.jobId ??
-    (options?.signal ? `batch-${Math.random().toString(36).slice(2)}` : undefined);
-
-  let abortHandler: (() => void) | undefined;
-  if (options?.signal && jobId) {
-    if (options.signal.aborted) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    abortHandler = () => {
-      void cancelScan(jobId);
-    };
-    options.signal.addEventListener('abort', abortHandler, { once: true });
-  }
-
-  if (options?.onProgress) {
-    channel.onmessage = (progress) => {
-      if (options.signal?.aborted) {
-        if (jobId) void cancelScan(jobId);
-        return;
-      }
-      options.onProgress!(progress);
-    };
-  }
-
-  try {
-    return await invokeCommand('run_desktop_import', {
-      plans,
-      jobId,
-      onProgress: channel,
-    });
-  } catch (err) {
-    const fsErr = parseFsError(err);
-    if (
-      fsErr?.code === 'Cancelled' ||
-      (typeof err === 'string' && err.includes('Indexing cancelled')) ||
-      (err instanceof Error && err.message.includes('Indexing cancelled'))
-    ) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    throw err;
-  } finally {
-    if (abortHandler && options?.signal) {
-      options.signal.removeEventListener('abort', abortHandler);
-    }
-  }
+  return await invokeWithProgressChannel({
+    jobPrefix: 'batch',
+    jobId: options?.jobId,
+    signal: options?.signal,
+    onProgress: options?.onProgress,
+    invokeFn: (channel, jobId) =>
+      invokeCommand('run_desktop_import', {
+        plans,
+        jobId,
+        onProgress: channel,
+      }),
+  });
 }
 
 export async function discoverDesktopSource(
@@ -233,53 +192,19 @@ export async function discoverDesktopSource(
     onProgress?: (progress: IndexScanProgress) => void;
   },
 ): Promise<DesktopSourceDiscoveryDto> {
-  const channel = new Channel<IndexScanProgress>();
-  const scanId =
-    options?.scanId ??
-    (options?.signal ? `discover-${Math.random().toString(36).slice(2)}` : undefined);
-
-  let abortHandler: (() => void) | undefined;
-  if (options?.signal && scanId) {
-    if (options.signal.aborted) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    abortHandler = () => {
-      void cancelScan(scanId);
-    };
-    options.signal.addEventListener('abort', abortHandler, { once: true });
-  }
-
-  if (options?.onProgress) {
-    channel.onmessage = (progress) => {
-      if (options.signal?.aborted) {
-        if (scanId) void cancelScan(scanId);
-        return;
-      }
-      options.onProgress!(progress);
-    };
-  }
-
-  try {
-    return await invokeCommand('discover_desktop_source', {
-      folderPath,
-      scanId,
-      onProgress: channel,
-    });
-  } catch (err) {
-    const fsErr = parseFsError(err);
-    if (
-      fsErr?.code === 'Cancelled' ||
-      (typeof err === 'string' && err.includes('cancelled')) ||
-      (err instanceof Error && err.message.includes('cancelled'))
-    ) {
-      throw new DOMException('The operation was aborted', 'AbortError');
-    }
-    throw err;
-  } finally {
-    if (abortHandler && options?.signal) {
-      options.signal.removeEventListener('abort', abortHandler);
-    }
-  }
+  return await invokeWithProgressChannel({
+    jobPrefix: 'discover',
+    jobId: options?.scanId,
+    signal: options?.signal,
+    onProgress: options?.onProgress,
+    cancelledSnippet: 'cancelled',
+    invokeFn: (channel, scanId) =>
+      invokeCommand('discover_desktop_source', {
+        folderPath,
+        scanId,
+        onProgress: channel,
+      }),
+  });
 }
 
 export async function scheduleBackground(

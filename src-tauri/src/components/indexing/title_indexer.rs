@@ -708,7 +708,46 @@ pub async fn index_title_core(
     let title_for_commit = title_name.clone();
     let root_str_for_commit = root_path.to_string_lossy().to_string();
     let sort_for_commit = sort_mode.clone();
-    let chapters_for_commit = final_chapters.clone();
+    let chapters_for_commit: Vec<crate::db::ChapterRecord> = final_chapters
+        .iter()
+        .map(|c| crate::db::ChapterRecord {
+            id: None,
+            name: c.name.clone(),
+            pages: c
+                .pages
+                .iter()
+                .map(|p| crate::db::PageRecord {
+                    name: p.name.clone(),
+                    path: p.path.clone(),
+                    width: p.width,
+                    height: p.height,
+                    size: p.size,
+                    modified: p.modified,
+                    dimensions_pending: Some(p.dimensions_pending),
+                })
+                .collect(),
+            read: c.read,
+            position: c.position.as_ref().map(|p| crate::db::PositionRecord {
+                page: p.page as u32,
+                path: p.path.clone(),
+                fraction: p.fraction.unwrap_or(0.0),
+                manga_bookmark: p.manga_bookmark,
+                timestamp: p.timestamp,
+            }),
+            bookmarks: Some(
+                c.bookmarks
+                    .iter()
+                    .map(|b| crate::db::PositionRecord {
+                        page: b.page as u32,
+                        path: b.path.clone(),
+                        fraction: b.fraction.unwrap_or(0.0),
+                        manga_bookmark: b.manga_bookmark,
+                        timestamp: b.timestamp,
+                    })
+                    .collect(),
+            ),
+        })
+        .collect();
 
     let slug = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let resolved_slug = if let Some(existing_slug) = preserve_prev_slug {
@@ -738,46 +777,7 @@ pub async fn index_title_core(
                 updated_at: now,
                 revision: Some(revision),
                 sort: Some(sort_for_commit),
-                chapters: chapters_for_commit
-                    .iter()
-                    .map(|c| crate::db::ChapterRecord {
-                        id: None,
-                        name: c.name.clone(),
-                        pages: c
-                            .pages
-                            .iter()
-                            .map(|p| crate::db::PageRecord {
-                                name: p.name.clone(),
-                                path: p.path.clone(),
-                                width: p.width,
-                                height: p.height,
-                                size: p.size,
-                                modified: p.modified,
-                                dimensions_pending: Some(p.dimensions_pending),
-                            })
-                            .collect(),
-                        read: c.read,
-                        position: c.position.as_ref().map(|p| crate::db::PositionRecord {
-                            page: p.page as u32,
-                            path: p.path.clone(),
-                            fraction: p.fraction.unwrap_or(0.0),
-                            manga_bookmark: p.manga_bookmark,
-                            timestamp: p.timestamp,
-                        }),
-                        bookmarks: Some(
-                            c.bookmarks
-                                .iter()
-                                .map(|b| crate::db::PositionRecord {
-                                    page: b.page as u32,
-                                    path: b.path.clone(),
-                                    fraction: b.fraction.unwrap_or(0.0),
-                                    manga_bookmark: b.manga_bookmark,
-                                    timestamp: b.timestamp,
-                                })
-                                .collect(),
-                        ),
-                    })
-                    .collect(),
+                chapters: chapters_for_commit,
             };
             db_state
                 .save_manga_sync(&rec)

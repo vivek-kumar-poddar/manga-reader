@@ -15,7 +15,7 @@ import {
   type Issue,
 } from '../data.web';
 import { type ImportPlan } from '../ImportDialogs';
-import { desktopAPI } from '../tauriBridge';
+import { desktopAPI, type ImportedTitleSummaryDto } from '../tauriBridge';
 
 type ImportState =
   | { status: 'idle' }
@@ -25,7 +25,7 @@ type ImportState =
   | {
       status: 'complete';
       report: {
-        titles: Manga[];
+        titles: ImportedTitleSummaryDto[];
         count: number;
         reused: number;
         issues: Issue[];
@@ -45,6 +45,7 @@ export function useImport({
   const activeOp = useRef<number>(0);
   const controller = useRef<AbortController | null>(null);
   const stagedSources = useRef<Source[]>([]);
+  const mountedRef = useRef<boolean>(true);
 
   const cleanupStaged = useCallback(() => {
     if (stagedSources.current.length > 0) {
@@ -59,6 +60,13 @@ export function useImport({
     desktopAPI.setProgressBar(-1);
   }, [cleanupStaged]);
 
+  const beginController = useCallback(() => {
+    controller.current?.abort();
+    const next = new AbortController();
+    controller.current = next;
+    return next;
+  }, []);
+
   const cancel = useCallback(() => {
     activeOp.current++;
     if (controller.current) {
@@ -70,45 +78,48 @@ export function useImport({
 
   // Clean up on component unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (controller.current) {
-        controller.current.abort();
-      }
-      cleanupStaged();
-      desktopAPI.setProgressBar(-1);
+      mountedRef.current = false;
+      activeOp.current++;
+      controller.current?.abort();
+      finish();
     };
-  }, [cleanupStaged]);
+  }, [finish]);
 
-  const startOptions = useCallback((opId: number, phase: 'discover' | 'index'): ScanOptions => {
-    controller.current = new AbortController();
-    let last = 0;
-    desktopAPI.setProgressBar(2);
+  const startOptions = useCallback(
+    (opId: number, phase: 'discover' | 'index'): ScanOptions => {
+      const next = beginController();
+      let last = 0;
+      desktopAPI.setProgressBar(2);
 
-    return {
-      signal: controller.current.signal,
-      update: (s: ScanState) => {
-        if (activeOp.current !== opId) return;
-        const now = performance.now();
-        if (now - last > 80 || s.done === s.total) {
-          last = now;
-          setState((prev) => {
-            if (phase === 'discover' && prev.status === 'discovering') {
-              return { status: 'discovering', scan: s };
+      return {
+        signal: next.signal,
+        update: (s: ScanState) => {
+          if (activeOp.current !== opId) return;
+          const now = performance.now();
+          if (now - last > 80 || s.done === s.total) {
+            last = now;
+            setState((prev) => {
+              if (phase === 'discover' && prev.status === 'discovering') {
+                return { status: 'discovering', scan: s };
+              }
+              if (phase === 'index' && prev.status === 'indexing') {
+                return { status: 'indexing', scan: s };
+              }
+              return prev;
+            });
+            if (s.total > 0) {
+              desktopAPI.setProgressBar(Math.min(1, Math.max(0, s.done / s.total)));
+            } else {
+              desktopAPI.setProgressBar(2);
             }
-            if (phase === 'index' && prev.status === 'indexing') {
-              return { status: 'indexing', scan: s };
-            }
-            return prev;
-          });
-          if (s.total > 0) {
-            desktopAPI.setProgressBar(Math.min(1, Math.max(0, s.done / s.total)));
-          } else {
-            desktopAPI.setProgressBar(2);
           }
-        }
-      },
-    };
-  }, []);
+        },
+      };
+    },
+    [beginController],
+  );
 
   const discover = useCallback(
     async (read: (options: ScanOptions) => Promise<Source[]>, target?: Summary | Manga) => {
@@ -125,10 +136,16 @@ export function useImport({
 
       try {
         sources = await read(options);
-        if (activeOp.current !== opId) return;
+        if (activeOp.current !== opId) {
+          discardScan(sources);
+          return;
+        }
         stagedSources.current = sources;
         await warmSources(sources, options);
-        if (activeOp.current !== opId) return;
+        if (activeOp.current !== opId) {
+          cleanupStaged();
+          return;
+        }
         options.signal?.throwIfAborted();
 
         if (!sources.length) {
@@ -146,17 +163,22 @@ export function useImport({
           });
         }
       } catch (e) {
-        cleanupStaged();
         if (activeOp.current === opId) {
+          cleanupStaged();
           const isAbort = e instanceof DOMException && e.name === 'AbortError';
           outcome = isAbort ? 'cancelled' : 'failed';
           const msg = isAbort ? 'Import cancelled. Existing data is unchanged.' : errorMessage(e);
           setState(isAbort ? { status: 'idle' } : { status: 'failed', message: msg });
           onNotify(msg);
+        } else if (sources.length > 0) {
+          discardScan(sources);
         }
       } finally {
-        if (activeOp.current === opId && outcome !== 'preview') {
-          desktopAPI.setProgressBar(-1);
+        if (activeOp.current === opId) {
+          controller.current = null;
+          if (outcome !== 'preview') {
+            desktopAPI.setProgressBar(-1);
+          }
         }
       }
     },
@@ -174,7 +196,7 @@ export function useImport({
       const options = startOptions(opId, 'index');
       const issues: Issue[] = [];
       const retry: ImportPlan[] = [];
-      const titles: Manga[] = [];
+      const titles: ImportedTitleSummaryDto[] = [];
       let count = 0;
       let reused = 0;
 
@@ -196,7 +218,19 @@ export function useImport({
             }
             await saveManga(result.m);
             count++;
-            titles.push(result.m);
+            titles.push({
+              id: result.m.id,
+              title: result.m.title,
+              slug: result.m.slug || '',
+              localPath: result.m.localPath || '',
+              updatedAt: result.m.updatedAt,
+              chapterCount: result.m.chapters.length,
+              pageCount: result.m.chapters.reduce((n, c) => n + c.pages.length, 0),
+              hasPendingDimensions: result.m.chapters.some((c) =>
+                c.pages.some((p) => p.dimensionsPending),
+              ),
+              reused: result.reused,
+            });
             scheduleBackground(result.m);
             reused += result.reused;
             issues.push(
@@ -216,7 +250,9 @@ export function useImport({
           }
         }
 
-        await onRefresh();
+        if (mountedRef.current && (activeOp.current === opId || count > 0)) {
+          await onRefresh();
+        }
         if (activeOp.current === opId) {
           setState({
             status: 'complete',
@@ -224,7 +260,9 @@ export function useImport({
           });
         }
       } catch (e) {
-        await onRefresh();
+        if (mountedRef.current && (activeOp.current === opId || count > 0)) {
+          await onRefresh();
+        }
         if (activeOp.current === opId) {
           const isAbort = e instanceof DOMException && e.name === 'AbortError';
           const msg = isAbort

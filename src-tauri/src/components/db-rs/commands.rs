@@ -241,6 +241,8 @@ pub async fn sqlite_clear_library(app: AppHandle, state: State<'_, DbState>) -> 
     state.write(clear_library).await?;
     crate::storage::invalidate_storage_cache(&app);
     crate::storage::invalidate_access_cache(&app);
+    crate::commands::fs::clear_discovery_cache(&app);
+    crate::commands::fs::clear_allowed_roots(&app);
     Ok(())
 }
 
@@ -324,9 +326,8 @@ pub async fn restore_library_backup(
     state: State<'_, DbState>,
     backup_json: String,
 ) -> DbResult<serde_json::Value> {
-    let payload = tauri::async_runtime::spawn_blocking({
-        let backup_json = backup_json.clone();
-        move || crate::validation::validate_backup_json(&backup_json)
+    let payload = tauri::async_runtime::spawn_blocking(move || {
+        crate::validation::validate_backup_json(&backup_json)
     })
     .await
     .map_err(|e| DbError::Task(format!("Validation task failed: {e}")))?
@@ -337,5 +338,6 @@ pub async fn restore_library_backup(
         .await?;
     crate::storage::invalidate_storage_cache(&app);
     crate::storage::invalidate_access_cache(&app);
+    crate::commands::fs::clear_discovery_cache(&app);
     Ok(res)
 }
