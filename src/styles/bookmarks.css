@@ -110,6 +110,12 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transform-origin: center center;
+  transition: transform 300ms ease-in-out;
+}
+
+.bookmark-card:hover .bookmark-thumbnail img {
+  transform: scale(1.05);
 }
 
 .bookmark-caption {
