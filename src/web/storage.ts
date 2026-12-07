@@ -124,6 +124,13 @@ export function invalidateBookmarkCache(): void {
 
 syncChannel?.addEventListener('message', (e: MessageEvent) => {
   if (e.data?.sameWindow) return;
+  if (e.data?.removal === 'all') {
+    sessionFiles.clear();
+    notifyDelete();
+  } else if (e.data?.removal === 'title' && typeof e.data.id === 'string') {
+    sessionFiles.delete(e.data.id);
+    notifyDelete(e.data.id);
+  }
   cachedSummaries = null;
   invalidateBookmarkCache();
   clearDirHandleCache();
@@ -300,7 +307,7 @@ export async function getCoverIdb(id: string): Promise<Blob | undefined> {
   return undefined;
 }
 
-export async function getMangaIdb(id: string): Promise<Manga | undefined> {
+export async function getMangaIdb(id: string, includeCover = true): Promise<Manga | undefined> {
   const d = await db;
   const raw = await d.get('manga', id);
   if (!raw) return undefined;
@@ -314,7 +321,7 @@ export async function getMangaIdb(id: string): Promise<Manga | undefined> {
   const [entries, s, cover] = await Promise.all([
     d.getAllFromIndex('progress', 'mangaId', id),
     d.get('summaries', id),
-    getCoverIdb(id),
+    includeCover ? getCoverIdb(id) : undefined,
   ]);
   const byName = new Map(
     (entries as Progress[])
@@ -630,7 +637,7 @@ export async function deleteMangaIdb(id: string): Promise<void> {
       console.warn(`[deleteManga] Failed to delete thumbnail from disk for "${id}":`, err);
     });
   }
-  broadcastSync({ type: 'library', id });
+  broadcastSync({ type: 'library', id, removal: 'title' });
 }
 
 export async function clearLibraryIdb(): Promise<void> {
@@ -651,7 +658,7 @@ export async function clearLibraryIdb(): Promise<void> {
       console.warn(`[clearLibrary] Failed to clear disk thumbnails:`, err);
     });
   }
-  broadcastSync({ type: 'library' });
+  broadcastSync({ type: 'library', removal: 'all' });
 }
 
 let isRestoring = false;
@@ -945,10 +952,7 @@ export class IndexedDBLibraryRepo implements LibraryRepo {
     return saveStoredSettingsIdb(settings);
   }
   async exportBackup(): Promise<string> {
-    const list = await this.allManga();
-    const manga = list.map(({ handle: _h, cover: _c, ...rest }: Manga) => rest);
-    const settings = (await this.getStoredSettings()) ?? defaults;
-    return JSON.stringify({ version: 2, manga, settings });
+    return (await exportBackupIdbBlob()).text();
   }
   restoreBackup(backup: { manga: Manga[]; settings: Settings } | string): Promise<Settings> {
     const payload = typeof backup === 'string' ? JSON.parse(backup) : backup;
@@ -1039,6 +1043,26 @@ export const getStoredSettings = async (): Promise<Settings | undefined> =>
   repo.getStoredSettings();
 export const saveStoredSettings = async (settings: Settings): Promise<Settings> =>
   repo.saveStoredSettings(settings);
+async function exportBackupIdbBlob(): Promise<Blob> {
+  const parts: BlobPart[] = ['{"version":2,"manga":['];
+  let first = true;
+  for (const { id } of await listLibraryIdb()) {
+    const manga = await getMangaIdb(id, false);
+    if (!manga) continue;
+    const { handle: _handle, cover: _cover, ...metadata } = manga;
+    parts.push(new Blob([first ? '' : ',', JSON.stringify(metadata)]));
+    first = false;
+  }
+  parts.push('],"settings":', JSON.stringify((await getStoredSettingsIdb()) ?? defaults), '}');
+  return new Blob(parts, { type: 'application/json' });
+}
+
+export async function exportBackupBlob(): Promise<Blob> {
+  const active = getRepo();
+  if (active instanceof IndexedDBLibraryRepo) return exportBackupIdbBlob();
+  return new Blob([(await active.exportBackup?.()) ?? ''], { type: 'application/json' });
+}
+
 export const exportBackup = async (): Promise<string> =>
   repo.exportBackup ? repo.exportBackup() : '';
 export const restoreBackup = async (

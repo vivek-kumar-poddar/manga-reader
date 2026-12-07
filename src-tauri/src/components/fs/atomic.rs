@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -37,6 +38,13 @@ impl Drop for DestLockCleanup {
 /// Atomically writes data to path using a unique same-directory temporary file
 /// serialized per destination, syncing to disk before renaming over the target.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    write_atomic_with(path, |file| file.write_all(data))
+}
+
+pub fn write_atomic_with(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let key = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let _cleanup = DestLockCleanup { key: key.clone() };
     let dest_lock = get_destination_lock(&key);
@@ -54,9 +62,8 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = parent.join(format!(".{file_stem}_{pid}_{counter}.tmp"));
 
     let res = (|| -> std::io::Result<()> {
-        use std::io::Write;
         let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(data)?;
+        write(&mut file)?;
         file.sync_all()?;
         drop(file);
 

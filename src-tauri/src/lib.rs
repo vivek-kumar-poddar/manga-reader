@@ -24,8 +24,12 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Listener, Manager};
 
+const MAX_BUFFERED_IMAGE_RESPONSES: usize = 2;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let image_requests =
+        std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_BUFFERED_IMAGE_RESPONSES));
     // Migrate any profile data from legacy identifier com.mangareader.desktop before WebView2 launches
     migration::migrate_legacy_data_if_needed();
 
@@ -37,11 +41,20 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .register_asynchronous_uri_scheme_protocol("mangaimg", |ctx, req, responder| {
+        .register_asynchronous_uri_scheme_protocol("mangaimg", move |ctx, req, responder| {
             let app_handle = ctx.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                let res = protocol::handle_mangaimg_request(&app_handle, req);
-                responder.respond(res);
+            let image_requests = image_requests.clone();
+            tauri::async_runtime::spawn(async move {
+                // Each full response can buffer up to MAX_FILE_READ_BYTES.
+                let permit = image_requests.acquire_owned().await.expect("image limiter is never closed");
+                tauri::async_runtime::spawn_blocking(move || {
+                    let response = protocol::handle_mangaimg_request(&app_handle, req);
+                    // Wry otherwise queues the buffer to the main thread after respond returns.
+                    let _ = app_handle.run_on_main_thread(move || {
+                        let _permit = permit;
+                        responder.respond(response);
+                    });
+                });
             });
         })
         .plugin(tauri_plugin_opener::init())
@@ -113,6 +126,7 @@ pub fn run() {
             import::plan_desktop_import,
             import::run_desktop_import,
             import_scan::discover_desktop_source,
+            import_scan::discard_desktop_discovery,
             commands::diagnostics::record_diagnostic,
             commands::diagnostics::get_diagnostics,
             commands::geometry::compute_offsets,

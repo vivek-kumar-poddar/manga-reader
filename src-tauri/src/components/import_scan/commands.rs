@@ -1,4 +1,5 @@
-use tauri::AppHandle;
+use std::path::Path;
+use tauri::{AppHandle, Manager};
 
 use crate::commands::fs::FsError;
 use crate::indexing::ScanProgress;
@@ -17,4 +18,12 @@ pub async fn discover_desktop_source(
         on_progress.send(prog).map_err(|_| ())
     })
     .await
+}
+
+#[tauri::command(async)]
+pub fn discard_desktop_discovery(app: AppHandle, folder_paths: Vec<String>) {
+    let state = app.state::<crate::commands::fs::DiscoveryState>();
+    for path in folder_paths {
+        state.remove_for_path(Path::new(&path));
+    }
 }

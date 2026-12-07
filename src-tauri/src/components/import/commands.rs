@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use tauri::{AppHandle, Manager};
@@ -99,33 +100,29 @@ pub async fn plan_desktop_import(
         )));
     }
 
-    let mut candidates: Vec<DiscoveredPage> =
-        if let Some(discovery_state) = app.try_state::<DiscoveryState>() {
-            if let Some(snapshot) = discovery_state.get_for_path(&root) {
-                snapshot
-                    .candidates
-                    .into_iter()
-                    .filter(|c| Path::new(&c.absolute_path).starts_with(&root))
-                    .collect()
-            } else {
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
-
-    if candidates.is_empty() {
-        let root_clone = root.clone();
-        candidates = tauri::async_runtime::spawn_blocking(move || {
-            scan_candidates_metadata_only(&root_clone)
-        })
-        .await
-        .map_err(|e| FsError::Io(e.to_string()))?;
-
-        if let Some(discovery_state) = app.try_state::<DiscoveryState>() {
-            discovery_state.store(root.clone(), candidates.clone());
+    let discovery_state = app.try_state::<DiscoveryState>();
+    let snapshot = discovery_state
+        .as_ref()
+        .and_then(|state| state.get_for_path(&root));
+    let candidates = if let Some(snapshot) = snapshot.filter(|snapshot| {
+        snapshot
+            .candidates
+            .iter()
+            .any(|page| Path::new(&page.absolute_path).starts_with(&root))
+    }) {
+        snapshot.candidates
+    } else {
+        let scan_root = root.clone();
+        let candidates = Arc::new(
+            tauri::async_runtime::spawn_blocking(move || scan_candidates_metadata_only(&scan_root))
+                .await
+                .map_err(|e| FsError::Io(e.to_string()))?,
+        );
+        if let Some(state) = discovery_state {
+            state.store_shared(root.clone(), Arc::clone(&candidates));
         }
-    }
+        candidates
+    };
 
     let db_state = app.state::<DbState>();
     let overrides = target_overrides.unwrap_or_default();
@@ -135,7 +132,9 @@ pub async fn plan_desktop_import(
         .read(move |conn| {
             build_import_plans(
                 &root_for_db,
-                &candidates,
+                candidates
+                    .iter()
+                    .filter(|page| Path::new(&page.absolute_path).starts_with(&root_for_db)),
                 split_collection,
                 target_id.as_deref(),
                 &overrides,

@@ -1,4 +1,5 @@
-import { limits, assertImageDimensions, withinTime } from '../limits';
+import { limits, assertImageDimensions, canResizeImage, withinTime } from '../limits';
+import { readImageHeader } from './imageHeaders';
 
 export function imageFile(f: Pick<File, 'name' | 'type'>): boolean {
   return (
@@ -66,6 +67,9 @@ export async function thumbnail(
   quality = 0.65,
 ): Promise<Blob | undefined> {
   signal?.throwIfAborted();
+  const size = await readImageHeader(file);
+  signal?.throwIfAborted();
+  if (!size || !canResizeImage(...size)) return undefined;
 
   const url = URL.createObjectURL(file);
   try {
@@ -96,7 +100,7 @@ export async function thumbnail(
     });
 
     try {
-      assertImageDimensions(im.naturalWidth, im.naturalHeight);
+      if (!canResizeImage(im.naturalWidth, im.naturalHeight)) return undefined;
       const c = document.createElement('canvas');
       try {
         const scale = Math.min(1024 / im.naturalWidth, 1024 / im.naturalHeight, 1.0);

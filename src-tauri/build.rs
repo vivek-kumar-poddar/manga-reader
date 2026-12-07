@@ -70,6 +70,7 @@ fn main() {
             "plan_desktop_import",
             "run_desktop_import",
             "discover_desktop_source",
+            "discard_desktop_discovery",
             "get_storage_stats",
             "save_file_dialog",
             "export_backup_to_file",

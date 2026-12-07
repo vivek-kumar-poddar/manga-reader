@@ -152,22 +152,21 @@ pub async fn index_title_core(
     let (mut scanned_files, mut traversal_issues) =
         if let Some(discovery_state) = app.try_state::<crate::commands::fs::DiscoveryState>() {
             if let Some(snapshot) = discovery_state.get_for_path(&root_path) {
-                let relevant: Vec<_> = snapshot
+                if snapshot
                     .candidates
-                    .into_iter()
-                    .filter(|c| {
-                        let p = Path::new(&c.absolute_path);
-                        p.starts_with(&root_path)
-                    })
-                    .collect();
-
-                if !relevant.is_empty() {
+                    .iter()
+                    .any(|page| Path::new(&page.absolute_path).starts_with(&root_path))
+                {
                     let root_clone2 = root_path.clone();
                     let cancel_clone = cancel_flag.clone();
                     tauri::async_runtime::spawn_blocking(move || {
                         let mut files = Vec::new();
                         let mut issues = Vec::new();
-                        for c in relevant {
+                        for c in snapshot
+                            .candidates
+                            .iter()
+                            .filter(|page| Path::new(&page.absolute_path).starts_with(&root_clone2))
+                        {
                             if let Some(ref cf) = cancel_clone {
                                 if cf.load(Ordering::Relaxed) {
                                     break;

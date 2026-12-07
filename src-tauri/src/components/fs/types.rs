@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub const MAX_DEPTH: usize = 64;
 pub const MAX_SCAN_FILES: usize = 100_000;
@@ -86,7 +86,7 @@ pub struct LibraryDiscovery {
 pub struct DiscoverySnapshot {
     pub root_path: PathBuf,
     pub created_at: std::time::Instant,
-    pub candidates: Vec<DiscoveredPage>,
+    pub candidates: Arc<Vec<DiscoveredPage>>,
 }
 
 const DISCOVERY_SNAPSHOT_TTL_SECS: u64 = 900;
@@ -108,6 +108,15 @@ impl DiscoveryState {
         &self,
         root_path: PathBuf,
         candidates: Vec<DiscoveredPage>,
+        now: std::time::Instant,
+    ) {
+        self.store_shared_at(root_path, Arc::new(candidates), now);
+    }
+
+    fn store_shared_at(
+        &self,
+        root_path: PathBuf,
+        candidates: Arc<Vec<DiscoveredPage>>,
         now: std::time::Instant,
     ) {
         if let Ok(mut map) = self.snapshots.lock() {
@@ -134,6 +143,10 @@ impl DiscoveryState {
 
     pub fn store(&self, root_path: PathBuf, candidates: Vec<DiscoveredPage>) {
         self.store_at(root_path, candidates, std::time::Instant::now());
+    }
+
+    pub fn store_shared(&self, root_path: PathBuf, candidates: Arc<Vec<DiscoveredPage>>) {
+        self.store_shared_at(root_path, candidates, std::time::Instant::now());
     }
 
     pub fn get_for_path_at(

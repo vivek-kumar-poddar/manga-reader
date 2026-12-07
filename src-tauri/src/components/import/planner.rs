@@ -42,14 +42,15 @@ fn compute_chapter_previews_from_pages(
     result
 }
 
-pub fn build_import_plans(
+pub fn build_import_plans<'a>(
     root: &Path,
-    candidates: &[DiscoveredPage],
+    candidates: impl IntoIterator<Item = &'a DiscoveredPage>,
     split_collection: bool,
     default_target_id: Option<&str>,
     target_overrides: &HashMap<String, Option<String>>,
     conn: &Connection,
 ) -> Result<DesktopImportPlanResponse, FsError> {
+    let candidates: Vec<_> = candidates.into_iter().take(MAX_SCAN_FILES + 1).collect();
     if candidates.len() > MAX_SCAN_FILES {
         return Err(FsError::TooLarge(format!(
             "Selected image candidates exceed limit of {MAX_SCAN_FILES}"
@@ -65,7 +66,7 @@ pub fn build_import_plans(
 
     let grouped: Vec<TitleGroup<'_>> = if !split_collection || candidates.is_empty() {
         let items = candidates
-            .iter()
+            .into_iter()
             .map(|c| {
                 let abs = Path::new(&c.absolute_path);
                 let rel = match abs.strip_prefix(root) {

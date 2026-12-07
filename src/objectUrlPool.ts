@@ -101,12 +101,10 @@ export class ObjectUrlPool {
           }
           list.push(existing);
         }
-      } else {
-        existing.inCache = true;
-        this.entries.set(key, existing);
-        return;
       }
-    } else if (this.size >= this.maxEntries) {
+    }
+
+    if (this.size >= this.maxEntries) {
       for (const [oldKey, oldEntry] of this.entries.entries()) {
         if (oldEntry.inCache) {
           oldEntry.inCache = false;
@@ -119,11 +117,9 @@ export class ObjectUrlPool {
       }
     }
 
-    this.entries.set(key, {
-      url,
-      refCount: 0,
-      inCache: true,
-    });
+    const entry = existing?.url === url ? existing : { url, refCount: 0, inCache: true };
+    entry.inCache = true;
+    this.entries.set(key, entry);
   }
 
   has(key: string): boolean {

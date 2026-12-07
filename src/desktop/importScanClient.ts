@@ -40,7 +40,10 @@ export type Source = {
   desktopChapters?: ChapterPreview[];
 };
 
-export function discardScan(_sources: Source[]): void {}
+export function discardScan(sources: Source[]): void {
+  const paths = sources.flatMap(({ localPath }) => (localPath ? [localPath] : []));
+  if (paths.length) void desktopAPI.discardDesktopDiscovery?.(paths).catch(() => {});
+}
 
 export async function warmSources(
   _sources: Source[],

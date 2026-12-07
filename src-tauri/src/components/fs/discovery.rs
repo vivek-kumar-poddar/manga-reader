@@ -400,6 +400,7 @@ pub async fn discover_library_core(
         .collect();
 
     if let Some(state) = app.try_state::<DiscoveryState>() {
+        check_cancelled(handle.as_ref())?;
         state.store(root.clone(), all_pages);
     }
 
@@ -435,7 +436,7 @@ pub async fn read_verified_image_bytes(
     }
 
     // Open file directly - holding the descriptor prevents TOCTOU junction / link substitution
-    let mut file = tokio::fs::File::open(resolved)
+    let file = tokio::fs::File::open(resolved)
         .await
         .map_err(|e| FsError::Io(format!("Failed to open file: {e}")))?;
 
@@ -458,10 +459,17 @@ pub async fn read_verified_image_bytes(
         )));
     }
 
+    use tokio::io::AsyncReadExt;
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    tokio::io::AsyncReadExt::read_to_end(&mut file, &mut bytes)
+    file.take(MAX_FILE_READ_BYTES + 1)
+        .read_to_end(&mut bytes)
         .await
         .map_err(|e| FsError::Io(format!("Failed to read file bytes: {e}")))?;
+    if bytes.len() as u64 > MAX_FILE_READ_BYTES {
+        return Err(FsError::TooLarge(format!(
+            "File exceeds safety cap of {MAX_FILE_READ_BYTES} bytes"
+        )));
+    }
 
     Ok(bytes)
 }

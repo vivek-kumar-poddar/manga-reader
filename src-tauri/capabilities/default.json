@@ -73,6 +73,7 @@
     "allow-plan-desktop-import",
     "allow-run-desktop-import",
     "allow-discover-desktop-source",
+    "allow-discard-desktop-discovery",
     "allow-get-storage-stats",
     "allow-save-file-dialog",
     "allow-export-backup-to-file",

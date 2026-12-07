@@ -184,6 +184,10 @@ export async function runDesktopImport(
   });
 }
 
+export function discardDesktopDiscovery(folderPaths: string[]): Promise<void> {
+  return invokeCommand('discard_desktop_discovery', { folderPaths });
+}
+
 export async function discoverDesktopSource(
   folderPath: string,
   options?: {

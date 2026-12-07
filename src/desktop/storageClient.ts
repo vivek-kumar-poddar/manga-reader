@@ -291,6 +291,10 @@ export async function saveStoredSettings(settings: Settings): Promise<Settings> 
   return await desktopAPI.storageSaveSettings(settings);
 }
 
+export async function exportBackupBlob(): Promise<Blob> {
+  return new Blob([await exportBackup()], { type: 'application/json' });
+}
+
 export async function exportBackup(): Promise<string> {
   if (!desktopAPI.exportBackup) {
     throw new Error('exportBackup is required on desktop');

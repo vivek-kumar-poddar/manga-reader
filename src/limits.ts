@@ -51,6 +51,15 @@ export function assertImageDimensions(width: number, height: number): void {
   }
 }
 
+export function canResizeImage(width: number, height: number): boolean {
+  return (
+    width > 0 &&
+    height > 0 &&
+    width * height <= limits.imagePixels &&
+    Math.max(width, height) <= limits.imageSide
+  );
+}
+
 export function assertMangaLimits(manga: Manga): number {
   assertAtMost(manga.chapters.length, limits.chaptersPerTitle, 'Chapters per title');
   let pages = 0;

@@ -3,17 +3,32 @@ use super::models::MangaRecord;
 use super::queries::{get_manga, get_settings, list_library};
 use super::schema::insert_or_replace_manga;
 use rusqlite::Connection;
+use std::io::Write;
 
 pub fn export_backup_json(conn: &Connection) -> DbResult<String> {
-    let summaries = list_library(conn)?;
-    let mut manga_list = Vec::with_capacity(summaries.len());
-    for s in summaries {
-        if let Some(m) = get_manga(conn, &s.id)? {
-            manga_list.push(m);
+    let mut bytes = Vec::new();
+    write_backup_json(conn, &mut bytes)?;
+    String::from_utf8(bytes).map_err(|e| DbError::Serialization(e.to_string()))
+}
+
+pub fn write_backup_json(conn: &Connection, mut writer: impl Write) -> DbResult<()> {
+    let tx = conn.unchecked_transaction()?;
+    let io_error = |err: std::io::Error| DbError::Io(err.to_string());
+    writer
+        .write_all(br#"{"version":2,"manga":["#)
+        .map_err(io_error)?;
+    let mut first = true;
+    for summary in list_library(&tx)? {
+        if let Some(manga) = get_manga(&tx, &summary.id)? {
+            if !first {
+                writer.write_all(b",").map_err(io_error)?;
+            }
+            serde_json::to_writer(&mut writer, &manga)?;
+            first = false;
         }
     }
 
-    let settings = get_settings(conn, "global")?.unwrap_or_else(|| {
+    let settings = get_settings(&tx, "global")?.unwrap_or_else(|| {
         serde_json::json!({
             "theme": "system",
             "mode": "continuous",
@@ -38,13 +53,11 @@ pub fn export_backup_json(conn: &Connection) -> DbResult<String> {
         })
     });
 
-    let payload = serde_json::json!({
-        "version": 2,
-        "manga": manga_list,
-        "settings": settings,
-    });
-
-    serde_json::to_string(&payload).map_err(DbError::from)
+    writer.write_all(br#"],"settings":"#).map_err(io_error)?;
+    serde_json::to_writer(&mut writer, &settings)?;
+    writer.write_all(b"}").map_err(io_error)?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub fn restore_backup_tx(

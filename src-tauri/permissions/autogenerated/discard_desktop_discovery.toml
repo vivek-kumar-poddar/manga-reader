@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discard-desktop-discovery"
+description = "Enables the discard_desktop_discovery command without any pre-configured scope."
+commands.allow = ["discard_desktop_discovery"]
+
+[[permission]]
+identifier = "deny-discard-desktop-discovery"
+description = "Denies the discard_desktop_discovery command without any pre-configured scope."
+commands.deny = ["discard_desktop_discovery"]

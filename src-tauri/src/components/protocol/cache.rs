@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::fs::ALLOWED_IMAGE_EXTENSIONS;
+use crate::commands::fs::{MAX_SCAN_FILES, is_ignored_directory, is_image_file, natural_order};
 
 /// Verifies whether a path is an explicitly managed image artifact in the thumbnail or variant cache.
 /// Prevents broad authorization of arbitrary files in the cache or data directory.
@@ -83,59 +83,50 @@ pub fn try_find_and_generate_cover(
         }
     }
 
-    if let Ok(entries) = std::fs::read_dir(base_dir) {
-        let mut files: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file())
-            .collect();
-        files.sort_by(|a, b| {
-            crate::commands::fs::natural_order(&a.to_string_lossy(), &b.to_string_lossy())
-        });
-        for path in files {
-            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                if ALLOWED_IMAGE_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
-                    return crate::commands::image::generate_sized_thumbnail_direct(
-                        app, &path, manga_id, size,
-                    );
-                }
-            }
-        }
+    if let Some(path) = first_cover_image(base_dir) {
+        return crate::commands::image::generate_sized_thumbnail_direct(app, &path, manga_id, size);
     }
 
     if let Ok(entries) = std::fs::read_dir(base_dir) {
-        let mut subdirs: Vec<PathBuf> = entries
+        let mut earliest_cover: Option<(PathBuf, PathBuf)> = None;
+        for dir in entries
+            .take(MAX_SCAN_FILES)
             .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir() && !crate::commands::fs::is_ignored_directory(p))
-            .collect();
-        subdirs.sort_by(|a, b| {
-            crate::commands::fs::natural_order(&a.to_string_lossy(), &b.to_string_lossy())
-        });
-        for subdir in subdirs {
-            if let Ok(sub_entries) = std::fs::read_dir(&subdir) {
-                let mut files: Vec<PathBuf> = sub_entries
-                    .flatten()
-                    .map(|e| e.path())
-                    .filter(|p| p.is_file())
-                    .collect();
-                files.sort_by(|a, b| {
-                    crate::commands::fs::natural_order(&a.to_string_lossy(), &b.to_string_lossy())
-                });
-                for f in files {
-                    if let Some(ext) = f.extension().and_then(|e| e.to_str()) {
-                        if ALLOWED_IMAGE_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
-                            return crate::commands::image::generate_sized_thumbnail_direct(
-                                app, &f, manga_id, size,
-                            );
-                        }
-                    }
-                }
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir() && !is_ignored_directory(path))
+        {
+            if earliest_cover
+                .as_ref()
+                .is_some_and(|(earliest, _)| !cover_path_order(&dir, earliest).is_lt())
+            {
+                continue;
             }
+            if let Some(path) = first_cover_image(&dir) {
+                earliest_cover = Some((dir, path));
+            }
+        }
+        if let Some((_, path)) = earliest_cover {
+            return crate::commands::image::generate_sized_thumbnail_direct(
+                app, &path, manga_id, size,
+            );
         }
     }
 
     Err("No image found to generate cover".into())
+}
+
+fn first_cover_image(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .take(MAX_SCAN_FILES)
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| is_image_file(path) && path.is_file())
+        .min_by(|a, b| cover_path_order(a, b))
+}
+
+fn cover_path_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+    natural_order(&a.to_string_lossy(), &b.to_string_lossy())
 }
 
 pub fn safe_name(s: &str) -> bool {

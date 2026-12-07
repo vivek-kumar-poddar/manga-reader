@@ -30,6 +30,7 @@ export interface StorageSyncMessage {
   id?: string;
   sameWindow?: boolean;
   origin?: 'progress-save';
+  removal?: 'title' | 'all';
 }
 
 export const syncChannel =

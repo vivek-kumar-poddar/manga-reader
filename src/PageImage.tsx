@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { fileFor, errorMessage, type Manga, type Page } from './data';
-import { limits, assertImageDimensions } from './limits';
+import { limits, assertImageDimensions, canResizeImage } from './limits';
 import { enqueueImage, reprioritizeImage, type CancelHandle } from './imageQueue';
 import { getObjectUrl, storeObjectUrl, retainObjectUrl } from './objectUrlPool';
 import { desktopAPI, dimensions, downscaleImage } from './tauriBridge';
@@ -207,8 +207,7 @@ function PageImage({
               typeof matchMedia === 'function' &&
               matchMedia('(max-width:700px)').matches &&
               pageWidth > 1000 &&
-              pageWidth * pageHeight <= limits.imagePixels &&
-              Math.max(pageWidth, pageHeight) <= limits.imageSide;
+              canResizeImage(pageWidth, pageHeight);
 
             if (
               isLowQualityNeeded &&

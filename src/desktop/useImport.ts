@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   broadcastSync,
   clearDirHandleCache,
+  discardScan,
   errorMessage,
   type Source,
   type Summary,
@@ -40,11 +41,18 @@ export function useImport({
   const [state, setState] = useState<ImportState>({ status: 'idle' });
   const activeOp = useRef<number>(0);
   const controller = useRef<AbortController | null>(null);
+  const stagedSources = useRef<Source[]>([]);
+
+  const releasePreview = useCallback(() => {
+    discardScan(stagedSources.current);
+    stagedSources.current = [];
+  }, []);
 
   const finish = useCallback(() => {
     controller.current = null;
+    releasePreview();
     desktopAPI.setProgressBar(-1);
-  }, []);
+  }, [releasePreview]);
 
   const beginController = useCallback(() => {
     controller.current?.abort();
@@ -108,6 +116,7 @@ export function useImport({
   const discover = useCallback(
     async (read: (options: ScanOptions) => Promise<Source[]>, target?: Summary | Manga) => {
       const opId = ++activeOp.current;
+      releasePreview();
       setState({
         status: 'discovering',
         scan: { phase: 'discover', done: 0, total: 0, title: target?.title ?? '' },
@@ -119,7 +128,11 @@ export function useImport({
 
       try {
         const sources = await read(options);
-        if (activeOp.current !== opId) return;
+        if (activeOp.current !== opId) {
+          discardScan(sources);
+          return;
+        }
+        stagedSources.current = sources;
         options.signal?.throwIfAborted();
 
         if (!sources.length) {
@@ -161,12 +174,13 @@ export function useImport({
         if (activeOp.current === opId) {
           controller.current = null;
           if (outcome !== 'preview') {
+            releasePreview();
             desktopAPI.setProgressBar(-1);
           }
         }
       }
     },
-    [onNotify, startOptions],
+    [onNotify, releasePreview, startOptions],
   );
 
   const runImport = useCallback(
@@ -282,8 +296,9 @@ export function useImport({
   );
 
   const dismiss = useCallback(() => {
+    releasePreview();
     setState({ status: 'idle' });
-  }, []);
+  }, [releasePreview]);
 
   return {
     state,

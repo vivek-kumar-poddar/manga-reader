@@ -29,6 +29,7 @@ export {
   onMangaDelete,
   clearLibrary,
   exportBackup,
+  exportBackupBlob,
   restoreBackup,
   importBackupFromFile,
   resetProgress,

@@ -481,6 +481,7 @@ export interface TauriCommands {
     };
     return: BatchImportReportDto;
   };
+  discard_desktop_discovery: { args: { folderPaths: string[] }; return: void };
   discover_desktop_source: {
     args: {
       folderPath: string;
@@ -649,6 +650,7 @@ export interface DesktopAPI {
       onProgress?: (progress: IndexScanProgress) => void;
     },
   ): Promise<BatchImportReportDto>;
+  discardDesktopDiscovery?(folderPaths: string[]): Promise<void>;
   discoverDesktopSource?(
     folderPath: string,
     options?: {

@@ -5,7 +5,7 @@ import { useApp } from '../app-tsx';
 import { limits, assertAtMost, withinTime } from '../limits';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
 import {
-  exportBackup,
+  exportBackupBlob,
   restoreBackup,
   importBackupFromFile,
   resetProgress,
@@ -66,8 +66,7 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
       }
       return;
     }
-    const jsonStr = await exportBackup();
-    const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json' }));
+    const url = URL.createObjectURL(await exportBackupBlob());
     const a = document.createElement('a');
     a.href = url;
     a.download = 'manga-reader-backup.json';

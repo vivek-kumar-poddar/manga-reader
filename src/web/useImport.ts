@@ -3,7 +3,6 @@ import {
   warmSources,
   discardScan,
   indexSource,
-  saveManga,
   scheduleBackground,
   getManga,
   errorMessage,
@@ -216,7 +215,6 @@ export function useImport({
             if (activeOp.current !== opId || options.signal?.aborted) {
               break;
             }
-            await saveManga(result.m);
             count++;
             titles.push({
               id: result.m.id,

@@ -845,3 +845,23 @@ Verification battery:
 | `npm run build`                                                             | Web Production     | Builds production client with PWA service worker.                                                         |
 | `npm run build:desktop`                                                     | Desktop Production | Compiles desktop bundle with tree-shaken desktop modules (`dist/assets/index-*.js` ~98 kB).               |
 | `npm run format:check`                                                      | Repository         | Enforces Prettier code formatting rules.                                                                  |
+
+## Memory audit evidence
+
+The [audit report](memory-audit.txt) records findings and proposed fixes at baseline `d9bbf96`. The inventory read 262 tracked files and indexed 534 npm and 537 Cargo dependency entries. The Windows Cargo dependency graph resolved with `cargo tree --manifest-path src-tauri/Cargo.toml --locked`.
+
+- `npm run typecheck` passed for web and desktop.
+- Executing the actual `ObjectUrlPool` TypeScript in Node reproduced two cached entries after reinserting a pinned key into a pool capped at one. Releasing the old pin left both cached entries. Clearing the pool released all entries.
+- A Vite and Playwright reproduction imported an image in one Chrome tab and deleted its title in a second. The importing tab received the sync event and read a missing title from IndexedDB while its session map still held the original file.
+- Local updater 2.14.1 source verified resource-table insertion on each available update. The app's polling path leaves the returned resource ID open.
+- Exhaustive manual function and dependency review, live updater resource counts, and production memory profiles remain pending.
+
+## Memory audit fixes
+
+Migration step 74 addresses the 11 findings in the [memory audit](memory-audit.txt#implemented-fixes). Verification covered the following paths.
+
+- `cargo test --manifest-path src-tauri/Cargo.toml --locked` passed all 101 tests, including native backup round-trip, atomic file writes, import planning, and discovery cache lifecycle.
+- `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`, `npm run build`, and `npm run build:desktop` passed. The desktop build ran both typechecks.
+- Chrome checks passed for cross-tab delete and clear, object-URL replacement and reactivation, single-revision import, backup contents, PNG/JPEG/WebP thumbnails, and oversized thumbnail rejection.
+- A two-tab Web Lock check observed one immediate attempt and one delayed retry, then verified cancellation stopped retries.
+- Mocked Tauri IPC verified that repeated update checks, install success, and install failure released their resource handles. A live signed update and production memory profiling were outside these checks.

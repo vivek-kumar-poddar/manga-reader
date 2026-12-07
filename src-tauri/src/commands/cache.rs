@@ -447,15 +447,17 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
         if ext != "json" {
             return Err("Only .json backup exports are permitted".to_string());
         }
-        let json_str = db
-            .read(crate::db::export_backup_json)
-            .await
-            .map_err(|e| e.to_string())?;
-        let bytes = json_str.into_bytes();
-        tokio::task::spawn_blocking(move || crate::commands::fs::write_atomic(&pb, &bytes))
-            .await
-            .map_err(|e| format!("Write task join error: {e}"))?
-            .map_err(|e| format!("Failed to write backup file: {e}"))?;
+        db.read(move |conn| {
+            use std::io::Write;
+            crate::commands::fs::write_atomic_with(&pb, |file| {
+                let mut writer = std::io::BufWriter::new(file);
+                crate::db::write_backup_json(conn, &mut writer).map_err(std::io::Error::other)?;
+                writer.flush()
+            })
+            .map_err(|e| crate::db::DbError::Io(e.to_string()))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
         Ok(true)
     } else {
         Ok(false)

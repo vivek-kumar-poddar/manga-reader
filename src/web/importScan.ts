@@ -984,15 +984,15 @@ export async function indexSource(
   const mangaId = previous?.id || generateUUID();
 
   if (!cover && !desktopAPI.isDesktop) {
-    try {
-      cover = await thumbnail(
-        await readFile(coverEntry || source.files.get(chapters[0].pages[0].path)!),
-      );
-    } catch {
+    const firstPage = source.files.get(chapters[0].pages[0].path)!;
+    const candidates =
+      coverEntry && coverEntry !== firstPage ? [coverEntry, firstPage] : [firstPage];
+    for (const entry of candidates) {
       try {
-        cover = await thumbnail(await readFile(source.files.get(chapters[0].pages[0].path)!));
+        cover = await thumbnail(await readFile(entry), options.signal);
+        if (cover) break;
       } catch {
-        /* A text cover is displayed if no preview can be decoded. */
+        alive(options.signal);
       }
     }
   }
@@ -1022,6 +1022,7 @@ export async function indexSource(
     (await listLibrary()).map((x) => x.slug).filter((s): s is string => Boolean(s)),
   );
   m.slug = uniqueSlug(m.title, used);
+  alive(options.signal);
   await saveManga(m);
   if (!source.handle && !source.localPath) sessionFiles.set(m.id, source.files);
   else sessionFiles.delete(m.id);
@@ -1211,10 +1212,17 @@ function computeChapterIndexOrder(chapterCount: number, priority?: number): numb
 
 const backgroundJobs = new Map<string, BackgroundJob>();
 let backgroundRunning = false;
+let backgroundRetry: ReturnType<typeof setTimeout> | undefined;
+
+function clearBackgroundRetry() {
+  clearTimeout(backgroundRetry);
+  backgroundRetry = undefined;
+}
 
 export function stopBackground(id: string) {
   backgroundJobs.get(id)?.controller.abort();
   backgroundJobs.delete(id);
+  if (backgroundJobs.size === 0) clearBackgroundRetry();
 }
 
 export function stopAllBackground() {
@@ -1222,6 +1230,7 @@ export function stopAllBackground() {
     job.controller.abort();
   }
   backgroundJobs.clear();
+  clearBackgroundRetry();
 }
 
 onMangaDelete((id) => {
@@ -1283,12 +1292,16 @@ async function runDrainPass() {
 }
 
 async function drainBackground() {
-  if (backgroundRunning) return;
+  if (backgroundRunning || backgroundRetry !== undefined) return;
   backgroundRunning = true;
+  let lockBusy = false;
   try {
     if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks?.request) {
       await navigator.locks.request('manga-reader:bg-prep', { ifAvailable: true }, async (lock) => {
-        if (!lock) return;
+        if (!lock) {
+          lockBusy = true;
+          return;
+        }
         await runDrainPass();
       });
     } else {
@@ -1296,7 +1309,15 @@ async function drainBackground() {
     }
   } finally {
     backgroundRunning = false;
-    if (backgroundJobs.size) setTimeout(() => void drainBackground(), 0);
+    if (backgroundJobs.size) {
+      backgroundRetry = setTimeout(
+        () => {
+          backgroundRetry = undefined;
+          void drainBackground();
+        },
+        lockBusy ? 1000 : 0,
+      );
+    }
   }
 }
 

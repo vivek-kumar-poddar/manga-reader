@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, Resource, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { invokeCommand } from './runtime';
 import type {
@@ -100,21 +100,29 @@ export function onDragDrop(callback: (paths: string[]) => void): () => void {
   };
 }
 
+function acquireUpdate() {
+  return invoke<(DesktopUpdateInfo & { rid: number }) | null>('plugin:updater|check');
+}
+
 export async function checkForUpdate(): Promise<DesktopUpdateInfo | null> {
-  try {
-    return await invoke<DesktopUpdateInfo | null>('plugin:updater|check');
-  } catch (err) {
-    console.warn('Tauri updater check failed:', err);
-    throw err;
-  }
+  const update = await acquireUpdate();
+  if (!update) return null;
+  const { rid, ...info } = update;
+  await new Resource(rid).close();
+  return info;
 }
 
 export async function installUpdate(): Promise<void> {
+  const update = await acquireUpdate();
+  if (!update) return;
+  const resource = new Resource(update.rid);
   try {
-    await invoke('plugin:updater|download_and_install');
-  } catch (err) {
-    console.error('Failed to install desktop update:', err);
-    throw err;
+    await invoke('plugin:updater|download_and_install', {
+      rid: resource.rid,
+      onEvent: new Channel(),
+    });
+  } finally {
+    await resource.close();
   }
 }
 
