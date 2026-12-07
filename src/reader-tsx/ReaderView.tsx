@@ -11,7 +11,7 @@ import { useSearchParams, useParams, useNavigate, useLocation } from 'react-rout
 import { ChevronRight, X } from 'lucide-react';
 import { mangaPath, chapterIndex } from '../paths';
 import { limits } from '../limits';
-import { desktopAPI } from '../tauriBridge';
+import { desktopAPI, type ReaderChapterSummary } from '../tauriBridge';
 import type { PageOffset, WindowRange } from '../model';
 import { useApp } from '../app-tsx';
 import {
@@ -42,26 +42,41 @@ import { ReaderContent } from './ReaderContent';
 import { ChapterEnd } from './ChapterEnd';
 import { ShortcutsModal } from './ShortcutsModal';
 
-const VIRTUALIZATION_THRESHOLD = 8;
+import { computeOffsets, getWindowRange, VIRTUALIZATION_THRESHOLD } from './geometry';
 type Offset = PageOffset;
 
-export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAllowed?: boolean }) {
+export function ReaderView({
+  manga,
+  initialAllowed,
+  desktopChapterIndex,
+  chapterManifest,
+  canonicalize = true,
+}: {
+  manga: Manga;
+  initialAllowed?: boolean;
+  desktopChapterIndex?: number;
+  chapterManifest?: ReaderChapterSummary[];
+  canonicalize?: boolean;
+}) {
   const [params] = useSearchParams();
   const { chapterSegment, mangaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { settings: s, setSettings, openSettings, notify, relink, refresh } = useApp();
-  const ci = chapterIndex(
-    chapterSegment,
-    manga.chapters.length,
-    mangaId ? Number(params.get('chapter') ?? manga.lastChapter) : manga.lastChapter,
-  );
+  const ci =
+    desktopChapterIndex ??
+    chapterIndex(
+      chapterSegment,
+      manga.chapters.length,
+      mangaId ? Number(params.get('chapter') ?? manga.lastChapter) : manga.lastChapter,
+    );
   const chapter = manga.chapters[ci];
 
   useEffect(() => {
+    if (!canonicalize) return;
     const canonical = mangaPath(manga, ci);
     if (location.pathname !== canonical || location.search) navigate(canonical, { replace: true });
-  }, [manga.slug, ci, location.pathname, location.search, navigate]);
+  }, [manga.slug, ci, location.pathname, location.search, navigate, canonicalize]);
 
   const [allowed, setAllowed] = useState<boolean | null>(() => {
     if (initialAllowed !== undefined) return initialAllowed;
@@ -99,7 +114,10 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     let hasUnindexedInWindow = false;
     for (let i = start; i <= end; i++) {
       const ch = manga.chapters[i];
-      if (ch && ch.pages.some((p) => p.dimensionsPending || p.width === 0 || p.height === 0)) {
+      if (
+        chapterManifest?.[i]?.hasPendingDimensions ||
+        ch?.pages.some((p) => p.dimensionsPending || p.width === 0 || p.height === 0)
+      ) {
         hasUnindexedInWindow = true;
         break;
       }
@@ -108,7 +126,8 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     // If index is not available for all previous and next 10 chapters,
     // start indexing it at that point with 1+1 chapter indexing without notifying the user
     if (hasUnindexedInWindow) {
-      scheduleBackground(manga, ci);
+      if (chapterManifest) void desktopAPI.scheduleBackground?.(manga.id, ci);
+      else scheduleBackground(manga, ci);
     }
 
     // Seamlessly prepare current chapter ci if it has pending dimensions, without blocking gate or notification
@@ -145,8 +164,6 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
   const measuredHeights = useRef<Map<number, number>>(new Map());
   const lastWindowScrollY = useRef(0);
   const mountedRef = useRef(true);
-  const windowReqGen = useRef(0);
-  const measureReqGen = useRef(0);
   const resetFrameRef = useRef(0);
   const [windowRange, setWindowRange] = useState<WindowRange>(() => ({
     startIndex: 0,
@@ -234,6 +251,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       void verify();
     } else {
       clearTimeout(fallbackTimer);
+      setAllowed(initialAllowed);
     }
     const onSync = (e: MessageEvent) => {
       if (e.data?.sameWindow && e.data?.type === 'progress') return;
@@ -247,7 +265,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       clearTimeout(fallbackTimer);
       syncChannel?.removeEventListener('message', onSync);
     };
-  }, [manga.id, manga.updatedAt]);
+  }, [manga.id, manga.updatedAt, initialAllowed]);
 
   const { dirty, lastSave, snapshotRevision, flush, capture } = useProgressSave({
     metadata,
@@ -270,7 +288,6 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       latest.current.s.mode !== 'continuous' ||
       chapter.pages.length <= VIRTUALIZATION_THRESHOLD
     ) {
-      windowReqGen.current++;
       setWindowRange((prev) => {
         if (prev.startIndex === 0 && prev.endIndex === Math.max(0, chapter.pages.length - 1)) {
           return prev;
@@ -293,20 +310,17 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       return;
     }
     lastWindowScrollY.current = y;
-    const reqGen = ++windowReqGen.current;
-    void desktopAPI.getWindowRange(offsets.current, y, h, 3).then((next) => {
-      if (!mountedRef.current || reqGen !== windowReqGen.current) return;
-      setWindowRange((prev) => {
-        if (
-          prev.startIndex === next.startIndex &&
-          prev.endIndex === next.endIndex &&
-          Math.abs(prev.topSpacer - next.topSpacer) < 2 &&
-          Math.abs(prev.bottomSpacer - next.bottomSpacer) < 2
-        ) {
-          return prev;
-        }
-        return next;
-      });
+    const next = getWindowRange(offsets.current, y, h, 3);
+    setWindowRange((prev) => {
+      if (
+        prev.startIndex === next.startIndex &&
+        prev.endIndex === next.endIndex &&
+        Math.abs(prev.topSpacer - next.topSpacer) < 2 &&
+        Math.abs(prev.bottomSpacer - next.bottomSpacer) < 2
+      ) {
+        return prev;
+      }
+      return next;
     });
   }
 
@@ -326,23 +340,17 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     const containerWidth = content.current?.clientWidth || window.innerWidth;
     const viewportHeight = window.innerHeight;
     const measuredObj = Object.fromEntries(measuredHeights.current);
-    const reqGen = ++measureReqGen.current;
-    void desktopAPI
-      .computeOffsets(
-        chapter.pages,
-        {
-          containerWidth,
-          viewportHeight,
-          layout: latest.current.s.layout,
-          maxWidth: latest.current.s.maxWidth,
-          zoom: latest.current.zoom,
-        },
-        measuredObj,
-      )
-      .then((res) => {
-        if (!mountedRef.current || reqGen !== measureReqGen.current) return;
-        offsets.current = res;
-      });
+    offsets.current = computeOffsets(
+      chapter.pages,
+      {
+        containerWidth,
+        viewportHeight,
+        layout: latest.current.s.layout,
+        maxWidth: latest.current.s.maxWidth,
+        zoom: latest.current.zoom,
+      },
+      measuredObj,
+    );
   }
 
   function restore(anchor: Position) {
@@ -393,7 +401,10 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         restore(pendingRestore.current!);
         capture();
       });
-    } else navigate(mangaPath(manga, index));
+    } else
+      navigate(mangaPath(manga, index), {
+        state: { resetReaderChapter: reset && !!chapterManifest },
+      });
     endHandled.current = false;
     setEnded(false);
   }
@@ -788,8 +799,6 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      windowReqGen.current++;
-      measureReqGen.current++;
       cancelAnimationFrame(resetFrameRef.current);
       void actions.current
         .flush()
@@ -885,7 +894,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         .sqliteUpdatePageDimensions(metadata.current.id, targetChapter, batch)
         .catch(() => {});
     } else {
-      void saveManga(metadata.current).catch(() => {});
+      if (!chapterManifest) void saveManga(metadata.current).catch(() => {});
     }
   }, []);
   useEffect(() => {

@@ -73,6 +73,10 @@ pub struct BatchImportReportDto {
     pub count: usize,
     pub reused: usize,
     pub issues: Vec<ScanIssue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_rid: Option<tauri::ResourceId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue_count: Option<usize>,
     pub retry_plans: Vec<BatchImportRetryPlanDto>,
     pub cancelled: bool,
 }

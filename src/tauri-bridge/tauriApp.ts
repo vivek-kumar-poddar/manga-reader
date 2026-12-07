@@ -130,8 +130,12 @@ export async function getStorageStats(): Promise<StorageStats> {
   return invokeCommand('get_storage_stats', {});
 }
 
-export async function saveFileDialog(defaultName: string, content: string): Promise<boolean> {
-  return invokeCommand('save_file_dialog', { defaultName, content });
+export async function saveFileDialog(
+  defaultName: string,
+  content: string,
+  reportRid?: number,
+): Promise<boolean> {
+  return invokeCommand('save_file_dialog', { defaultName, content, reportRid });
 }
 
 export async function exportBackupToFile(): Promise<boolean> {

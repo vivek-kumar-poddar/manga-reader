@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
 import { useImport } from '@platform/useImport';
@@ -39,6 +39,9 @@ const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
 const ImportComplete = lazy(() => import('./ImportComplete'));
 
 export default function App() {
+  const { pathname } = useLocation();
+  const readerOpen =
+    matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname);
   const [settings, setSettingsState] = useState<Settings>(defaults);
   const [library, setLibrary] = useState<Summary[]>([]);
   const [ready, setReady] = useState(false);
@@ -305,10 +308,16 @@ export default function App() {
 
   function exportReport() {
     if (importState.status !== 'complete') return;
-    const text = importState.report.issues.map((i) => `${i.path}: ${i.reason}`).join('\n');
+    const report = importState.report;
+    const reportRid =
+      'reportRid' in report && typeof report.reportRid === 'number' ? report.reportRid : undefined;
+    const text =
+      reportRid === undefined
+        ? report.issues.map((issue) => issue.path + ': ' + issue.reason).join('\n')
+        : '';
     if (desktopAPI.isDesktop && desktopAPI.saveFileDialog) {
       void desktopAPI
-        .saveFileDialog('manga-report.txt', text)
+        .saveFileDialog('manga-report.txt', text, reportRid)
         .then((saved) => {
           if (saved) notify('Report saved.');
         })
@@ -426,11 +435,17 @@ export default function App() {
           onImport={(plans) => void runImport(plans)}
         />
       )}
-      {importState.status === 'complete' && (
+      {importState.status === 'complete' && !readerOpen && (
         <Suspense fallback={null}>
           <ImportComplete
             titles={importState.report.titles}
             issues={importState.report.issues}
+            issueCount={
+              'issueCount' in importState.report &&
+              typeof importState.report.issueCount === 'number'
+                ? importState.report.issueCount
+                : undefined
+            }
             onClose={dismissImport}
             onExport={exportReport}
             onRetry={() => void runImport(importState.report.retry)}

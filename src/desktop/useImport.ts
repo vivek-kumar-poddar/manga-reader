@@ -1,3 +1,4 @@
+import { Resource } from '@tauri-apps/api/core';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   broadcastSync,
@@ -27,6 +28,8 @@ type ImportState =
         count: number;
         reused: number;
         issues: Issue[];
+        issueCount?: number;
+        reportRid?: number;
         retry: ImportPlan[];
       };
     }
@@ -47,6 +50,13 @@ export function useImport({
   const activeOp = useRef<number>(0);
   const controller = useRef<AbortController | null>(null);
   const stagedSources = useRef<Source[]>([]);
+  const reportResources = useRef(new Map<number, Resource>());
+  const releaseReport = useCallback((rid?: number) => {
+    if (rid === undefined) return;
+    const resource = reportResources.current.get(rid);
+    reportResources.current.delete(rid);
+    void resource?.close().catch(() => {});
+  }, []);
 
   const releasePreview = useCallback(() => {
     discardScan(stagedSources.current);
@@ -87,9 +97,10 @@ export function useImport({
       controller.current?.abort();
       for (const active of indexing.current.values()) active.abort();
       indexing.current.clear();
+      for (const rid of reportResources.current.keys()) releaseReport(rid);
       finish();
     };
-  }, [finish]);
+  }, [finish, releaseReport]);
 
   const discover = useCallback(
     async (read: (options: ScanOptions) => Promise<Source[]>, target?: Summary | Manga) => {
@@ -189,10 +200,13 @@ export function useImport({
         stagedSources.current = [];
         setState({ status: 'idle' });
       } else {
+        releaseReport(reports[0]?.report.reportRid);
         setReports((prev) => prev.slice(1));
         setState({ status: 'idle' });
       }
       const startTime = performance.now();
+      let reportRid: number | undefined;
+      let published = false;
 
       try {
         if (!desktopAPI.runDesktopImport) {
@@ -214,6 +228,7 @@ export function useImport({
 
         const report = await desktopAPI.runDesktopImport(nativePlans, {
           signal: abortController.signal,
+          compactReport: true,
           onProgress: (prog) => {
             if (!indexing.current.has(job)) return;
             setIndexScans((prev) =>
@@ -227,6 +242,9 @@ export function useImport({
           },
         });
 
+        reportRid = report.reportRid;
+        if (reportRid !== undefined)
+          reportResources.current.set(reportRid, new Resource(reportRid));
         clearDirHandleCache();
         for (const title of report.titles) broadcastSync({ type: 'library', id: title.id });
 
@@ -250,6 +268,7 @@ export function useImport({
         }, []);
 
         keepDiscoveryForRetry = retry.length > 0;
+        published = true;
         setReports((prev) => [
           ...prev,
           {
@@ -260,6 +279,8 @@ export function useImport({
               count: report.count,
               reused: report.reused,
               issues: report.issues,
+              issueCount: report.issueCount,
+              reportRid,
               retry,
             },
           },
@@ -284,6 +305,7 @@ export function useImport({
           }
         }
       } finally {
+        if (!published) releaseReport(reportRid);
         if (!keepDiscoveryForRetry) discardScan(sources);
         if (indexing.current.delete(job)) {
           setIndexScans((prev) => {
@@ -294,18 +316,19 @@ export function useImport({
         }
       }
     },
-    [foreground.status, onNotify, onRefresh, reports],
+    [foreground.status, onNotify, onRefresh, releaseReport, reports],
   );
 
   const dismiss = useCallback(() => {
     if (foreground.status !== 'preview' && reports[0]) {
+      releaseReport(reports[0].report.reportRid);
       discardScan(reports[0].sources);
       setReports((prev) => prev.slice(1));
     } else {
       releasePreview();
       setState({ status: 'idle' });
     }
-  }, [foreground.status, releasePreview, reports]);
+  }, [foreground.status, releasePreview, releaseReport, reports]);
 
   let indexScan: ScanState | undefined;
   for (const scan of indexScans.values()) indexScan = scan;

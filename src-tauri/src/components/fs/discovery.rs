@@ -68,7 +68,14 @@ pub async fn discover_library(
     folder_path: String,
     scan_id: Option<String>,
 ) -> Result<LibraryDiscovery, FsError> {
-    discover_library_core(&app, &folder_path, scan_id.as_deref(), None).await
+    discover_library_core(&app, &folder_path, scan_id.as_deref(), None)
+        .await
+        .map(|result| result.library)
+}
+
+pub struct DiscoveryOutput {
+    pub library: LibraryDiscovery,
+    pub preview_counts: Vec<(String, usize)>,
 }
 
 pub async fn discover_library_core(
@@ -76,13 +83,16 @@ pub async fn discover_library_core(
     folder_path: &str,
     scan_id: Option<&str>,
     on_progress: Option<DiscoveryProgressCb<'_>>,
-) -> Result<LibraryDiscovery, FsError> {
+) -> Result<DiscoveryOutput, FsError> {
     let raw_path = std::path::Path::new(folder_path.trim());
     if !raw_path.exists() || !raw_path.is_dir() {
-        return Ok(LibraryDiscovery {
-            root_path: folder_path.to_string(),
-            titles: Vec::new(),
-            total_files: 0,
+        return Ok(DiscoveryOutput {
+            library: LibraryDiscovery {
+                root_path: folder_path.to_string(),
+                titles: Vec::new(),
+                total_files: 0,
+            },
+            preview_counts: Vec::new(),
         });
     }
 
@@ -228,10 +238,61 @@ pub async fn discover_library_core(
     }
 
     if total_files == 0 {
-        return Ok(LibraryDiscovery {
-            root_path: root.to_string_lossy().to_string(),
-            titles: Vec::new(),
-            total_files: 0,
+        return Ok(DiscoveryOutput {
+            library: LibraryDiscovery {
+                root_path: root.to_string_lossy().to_string(),
+                titles: Vec::new(),
+                total_files: 0,
+            },
+            preview_counts: Vec::new(),
+        });
+    }
+
+    if on_progress.is_some() {
+        let cancel = handle.as_ref().map(|scan| scan.flag.clone());
+        let (preview_counts, pages) = tauri::async_runtime::spawn_blocking(move || {
+            use std::sync::atomic::Ordering;
+            let mut counts = std::collections::HashMap::new();
+            let mut pages = Vec::with_capacity(total_files);
+            for entry in candidates {
+                if cancel
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(Ordering::Relaxed))
+                {
+                    return Err(FsError::Cancelled);
+                }
+                let (chapter, name) = match entry.rel_path.rsplit_once('/') {
+                    Some((parent, name)) => (parent.replace('/', " / "), name),
+                    None => ("Root pages".to_string(), entry.rel_path.as_str()),
+                };
+                *counts.entry(chapter).or_insert(0) += 1;
+                pages.push(DiscoveredPage {
+                    name: name.to_owned(),
+                    relative_path: entry.rel_path,
+                    absolute_path: entry.abs_path.to_string_lossy().into_owned(),
+                    width: None,
+                    height: None,
+                    size: entry.size,
+                    modified: entry.modified,
+                });
+            }
+            let mut preview_counts: Vec<_> = counts.into_iter().collect();
+            preview_counts.sort_by(|left, right| natural_order(&left.0, &right.0));
+            Ok::<_, FsError>((preview_counts, pages))
+        })
+        .await
+        .map_err(|error| FsError::Io(error.to_string()))??;
+        check_cancelled(handle.as_ref())?;
+        if let Some(state) = app.try_state::<DiscoveryState>() {
+            state.store(root.clone(), pages);
+        }
+        return Ok(DiscoveryOutput {
+            library: LibraryDiscovery {
+                root_path: root.to_string_lossy().into_owned(),
+                titles: Vec::new(),
+                total_files,
+            },
+            preview_counts,
         });
     }
 
@@ -245,49 +306,36 @@ pub async fn discover_library_core(
         Vec::with_capacity(total_files);
     let mut done = 0;
 
-    if on_progress.is_some() {
-        measured_candidates.extend(candidates.into_iter().map(|entry| (entry, None, None)));
-    } else {
-        for chunk in candidates.chunks(SCAN_BATCH_SIZE) {
-            check_cancelled(handle.as_ref())?;
+    for chunk in candidates.chunks(SCAN_BATCH_SIZE) {
+        check_cancelled(handle.as_ref())?;
 
-            let chunk_vec: Vec<CandidateEntry> = chunk.to_vec();
-            let batch: Vec<(CandidateEntry, Option<u32>, Option<u32>)> =
-                tauri::async_runtime::spawn_blocking(move || {
-                    chunk_vec
-                        .into_par_iter()
-                        .map(|entry| {
-                            let (w, h) = parse_image_dimensions(&entry.abs_path);
-                            (entry, w, h)
-                        })
-                        .collect()
-                })
-                .await
-                .map_err(|e| FsError::Io(e.to_string()))?;
+        let chunk_vec: Vec<CandidateEntry> = chunk.to_vec();
+        let batch: Vec<(CandidateEntry, Option<u32>, Option<u32>)> =
+            tauri::async_runtime::spawn_blocking(move || {
+                chunk_vec
+                    .into_par_iter()
+                    .map(|entry| {
+                        let (w, h) = parse_image_dimensions(&entry.abs_path);
+                        (entry, w, h)
+                    })
+                    .collect()
+            })
+            .await
+            .map_err(|e| FsError::Io(e.to_string()))?;
 
-            done += batch.len();
-            measured_candidates.extend(batch);
+        done += batch.len();
+        measured_candidates.extend(batch);
 
-            if let Some(cb) = on_progress {
-                if cb(done, total_files).is_err() {
-                    if let Some(ref h) = handle {
-                        h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    return Err(FsError::Cancelled);
-                }
-            } else {
-                let _ = app.emit(
-                    "scan-progress",
-                    ScanProgressPayload {
-                        scan_id: scan_id.map(|s| s.to_string()),
-                        done,
-                        total: total_files,
-                    },
-                );
-            }
+        let _ = app.emit(
+            "scan-progress",
+            ScanProgressPayload {
+                scan_id: scan_id.map(|s| s.to_string()),
+                done,
+                total: total_files,
+            },
+        );
 
-            tokio::task::yield_now().await;
-        }
+        tokio::task::yield_now().await;
     }
 
     check_cancelled(handle.as_ref())?;
@@ -409,10 +457,13 @@ pub async fn discover_library_core(
         state.store(root.clone(), all_pages);
     }
 
-    Ok(LibraryDiscovery {
-        root_path: root.to_string_lossy().to_string(),
-        titles,
-        total_files,
+    Ok(DiscoveryOutput {
+        library: LibraryDiscovery {
+            root_path: root.to_string_lossy().to_string(),
+            titles,
+            total_files,
+        },
+        preview_counts: Vec::new(),
     })
 }
 

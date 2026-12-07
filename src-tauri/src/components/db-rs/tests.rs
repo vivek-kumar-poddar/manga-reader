@@ -1231,25 +1231,34 @@ fn test_prepare_reader_manga_by_slug_and_page_override() {
     };
     save_manga(&mut conn, &manga).unwrap();
 
-    let (opened, ci) = prepare_reader_manga(
-        &conn,
-        &OpenReaderRequest {
-            manga_id: None,
-            slug: Some("solo-leveling".into()),
-            chapter_segment: Some("ch2".into()),
-            query_chapter: None,
-            query_page: Some(2),
-            query_offset: Some(0.35),
-        },
-    )
-    .unwrap()
-    .unwrap();
+    let request = OpenReaderRequest {
+        manga_id: None,
+        slug: Some("solo-leveling".into()),
+        chapter_segment: Some("ch2".into()),
+        query_chapter: None,
+        query_page: Some(2),
+        query_offset: Some(0.35),
+        chapter_scoped: false,
+    };
+    let (opened, ci) = prepare_reader_manga(&conn, &request).unwrap().unwrap();
     assert_eq!(opened.id, "reader-1");
     assert_eq!(ci, 1);
     let pos = opened.chapters[1].position.as_ref().unwrap();
     assert_eq!(pos.page, 1);
     assert_eq!(pos.path.as_deref(), Some("ch2/02.jpg"));
     assert!((pos.fraction - 0.35).abs() < 1e-6);
+    let (scoped, scoped_index, manifest) =
+        super::reader_session::prepare_reader_session(&conn, &request)
+            .unwrap()
+            .unwrap();
+    assert_eq!(scoped_index, ci);
+    assert!(scoped.chapters[0].pages.is_empty());
+    assert_eq!(manifest[0].page_count, opened.chapters[0].pages.len());
+    assert_eq!(
+        scoped.chapters[ci].pages.len(),
+        opened.chapters[ci].pages.len()
+    );
+    assert_eq!(scoped.chapters[ci].position, opened.chapters[ci].position);
 }
 
 #[test]

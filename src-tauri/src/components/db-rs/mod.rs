@@ -3,6 +3,7 @@ pub mod commands;
 pub mod error;
 pub mod models;
 pub mod queries;
+mod reader_session;
 pub mod schema;
 pub mod state;
 

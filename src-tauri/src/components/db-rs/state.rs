@@ -32,8 +32,8 @@ impl DbState {
         .map_err(|e| DbError::Task(format!("Database read task failed: {e}")))?
     }
 
-    /// Isolate potentially long import queries from the foreground reader connection.
-    pub async fn read_for_import<F, R>(&self, f: F) -> DbResult<R>
+    /// Isolate long-running queries from the foreground reader connection.
+    pub async fn read_isolated<F, R>(&self, f: F) -> DbResult<R>
     where
         F: FnOnce(&Connection) -> DbResult<R> + Send + 'static,
         R: Send + 'static,
@@ -55,7 +55,7 @@ impl DbState {
             f(&conn)
         })
         .await
-        .map_err(|e| DbError::Task(format!("Import read task failed: {e}")))?
+        .map_err(|e| DbError::Task(format!("Isolated read task failed: {e}")))?
     }
 
     pub async fn write<F, R>(&self, f: F) -> DbResult<R>
@@ -108,7 +108,7 @@ impl DbState {
         target_id: Option<String>,
         local_path: String,
     ) -> DbResult<Option<(MangaRecord, Option<f64>)>> {
-        self.read_for_import(move |conn| {
+        self.read_isolated(move |conn| {
             let tx = conn.unchecked_transaction()?;
             let id: Option<String> = if let Some(id) = target_id {
                 Some(id)

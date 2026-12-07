@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -168,8 +168,14 @@ async fn process_background_manga(
     };
 
     let id_str = manga_id.to_string();
-    let (local_path, chapter_count) = match db_state
-        .read(move |conn| crate::db::get_manga_background_info(conn, &id_str))
+    let (local_path, chapter_count, mut pending) = match db_state
+        .read(move |conn| {
+            let Some((path, count)) = crate::db::get_manga_background_info(conn, &id_str)? else {
+                return Ok(None);
+            };
+            let pending = crate::db::list_pending_chapter_indices(conn, &id_str)?;
+            Ok(Some((path, count, pending)))
+        })
         .await
     {
         Ok(Some(info)) => info,
@@ -184,8 +190,6 @@ async fn process_background_manga(
         return;
     }
 
-    let mut completed_chapters: HashSet<usize> = HashSet::with_capacity(chapter_count);
-
     loop {
         if cancel_flag.load(Ordering::Relaxed) {
             break;
@@ -194,7 +198,6 @@ async fn process_background_manga(
         let current_prio = active_prio.lock().ok().and_then(|p| *p);
         let order = compute_chapter_index_order(chapter_count, current_prio);
 
-        let mut processed_any = false;
         let mut prio_changed = false;
 
         for ch_idx in order {
@@ -209,7 +212,7 @@ async fn process_background_manga(
                 }
             }
 
-            if completed_chapters.contains(&ch_idx) {
+            if !pending.contains(&ch_idx) {
                 continue;
             }
 
@@ -218,28 +221,11 @@ async fn process_background_manga(
                 break;
             }
 
-            let id_check = manga_id.to_string();
-            let has_pending = match db_state
-                .read(move |conn| {
-                    crate::db::chapter_has_pending_dimensions(conn, &id_check, ch_idx)
-                })
-                .await
-            {
-                Ok(pending) => pending,
-                _ => return,
-            };
-
-            if !has_pending {
-                completed_chapters.insert(ch_idx);
-                continue;
-            }
-
             let _ =
                 prepare_chapter_core(app, manga_id, ch_idx, None, None, Some(cancel_flag.clone()))
                     .await;
 
-            completed_chapters.insert(ch_idx);
-            processed_any = true;
+            pending.remove(&ch_idx);
         }
 
         if cancel_flag.load(Ordering::Relaxed) {
@@ -250,9 +236,7 @@ async fn process_background_manga(
             continue;
         }
 
-        if !processed_any || completed_chapters.len() >= chapter_count {
-            break;
-        }
+        break;
     }
 }
 

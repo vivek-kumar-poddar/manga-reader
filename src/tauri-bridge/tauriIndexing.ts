@@ -174,6 +174,7 @@ export async function runDesktopImport(
   plans: DesktopImportPlanInput[],
   options?: {
     jobId?: string;
+    compactReport?: boolean;
     signal?: AbortSignal;
     onProgress?: (progress: IndexScanProgress) => void;
   },
@@ -187,6 +188,7 @@ export async function runDesktopImport(
       invokeCommand('run_desktop_import', {
         plans,
         jobId,
+        compactReport: options?.compactReport,
         onProgress: channel,
       }),
   });

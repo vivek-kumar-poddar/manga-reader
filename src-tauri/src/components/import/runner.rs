@@ -217,6 +217,8 @@ pub async fn run_desktop_import_core(
         count: 0,
         reused: 0,
         issues: Vec::new(),
+        issue_count: None,
+        report_rid: None,
         retry_plans: Vec::new(),
         cancelled: false,
     };

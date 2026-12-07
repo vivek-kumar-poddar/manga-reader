@@ -27,6 +27,11 @@ import {
   type SourceFile,
 } from './storage';
 
+import { naturalOrder } from './indexing/ordering';
+import { planInWorker } from './indexing/workerClient';
+
+export { naturalOrder } from './indexing/ordering';
+
 function generateUUID(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -36,34 +41,7 @@ function generateUUID(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const lexical = new Intl.Collator(undefined, { sensitivity: 'base' });
-
-export function naturalOrder(a: string, b: string): number {
-  const tokens = (s: string) =>
-    s
-      .normalize('NFC')
-      .toLowerCase()
-      .replace(/\b(chapter|ch)\.?\s*(?=\d)/g, 'ch ')
-      .replace(/\b(volume|vol)\.?\s*(?=\d)/g, 'vol ')
-      .match(/\d+(?:\.\d+)?|[^\d]+/g) || [];
-  const category = (s: string) =>
-    /^(prologue|opening)\b/i.test(s) ? -1 : /^(extra|bonus|special|epilogue)\b/i.test(s) ? 1 : 0;
-  const categoryDiff = category(a) - category(b);
-  if (categoryDiff) return categoryDiff;
-  const aa = tokens(a),
-    bb = tokens(b);
-  for (let i = 0; i < Math.min(aa.length, bb.length); i++) {
-    const x = aa[i],
-      y = bb[i],
-      nx = Number(x),
-      ny = Number(y);
-    const both = x.trim() !== '' && y.trim() !== '' && Number.isFinite(nx) && Number.isFinite(ny);
-    const result = both ? nx - ny : natural.compare(x, y);
-    if (result) return result;
-  }
-  return aa.length - bb.length || natural.compare(a, b);
-}
 
 export async function naturalSortPaths(paths: string[]): Promise<string[]> {
   if (paths.length <= 1) return paths;
@@ -786,59 +764,38 @@ export async function indexSource(
     }
   }
   let reused = 0;
-  const compare =
-    sort === 'name'
-      ? lexical.compare
-      : sort === 'reverse'
-        ? (a: string, b: string) => naturalOrder(b, a)
-        : naturalOrder;
-  let coverPath: string | undefined;
-  let coverEntry: SourceFile | undefined;
-  for (const [path, entry] of source.files) {
-    if (performance.now() - checkpoint >= 8) {
-      await tick();
-      checkpoint = performance.now();
-    }
-    alive(options.signal);
-    if (!path.includes('/') && /^(thumbnail|cover)\./i.test(path)) {
-      if (coverPath === undefined || natural.compare(path, coverPath) < 0) {
-        coverPath = path;
-        coverEntry = entry;
+  const plan = await planInWorker({ paths: Array.from(source.files.keys()), sort }, options.signal);
+  const coverEntry = plan.coverPath ? source.files.get(plan.coverPath) : undefined;
+  const chapterNames = plan.chapters.map((chapter) => chapter.name);
+  for (const { name, paths } of plan.chapters) {
+    const pages: Page[] = [];
+    for (const path of paths) {
+      if (performance.now() - checkpoint >= 8) {
+        await tick();
+        alive(options.signal);
+        checkpoint = performance.now();
       }
+      const cached = oldPages.get(path);
+      const entry = source.files.get(path);
+      const known = entry instanceof File ? entry : undefined;
+      const unchanged = Boolean(
+        known &&
+        cached &&
+        !cached.dimensionsPending &&
+        cached.size === known.size &&
+        cached.modified === known.lastModified,
+      );
+      pages.push({
+        name: path.slice(path.lastIndexOf('/') + 1),
+        path,
+        width: cached?.width ?? 800,
+        height: cached?.height ?? 1200,
+        size: known?.size ?? cached?.size,
+        modified: known?.lastModified ?? cached?.modified,
+        dimensionsPending: !unchanged,
+      });
     }
-    if (!path.includes('/') && /^(thumbnail|cover)\./i.test(path) && source.files.size > 1)
-      continue;
-    const parts = path.split('/');
-    const name = parts.length === 1 ? 'Root pages' : parts.slice(0, -1).join(' / ');
-    const cached = oldPages.get(path);
-    const known = entry instanceof File ? entry : undefined;
-    const knownModified = entry instanceof File ? entry.lastModified : undefined;
-    const unchanged = Boolean(
-      known &&
-      cached &&
-      !cached.dimensionsPending &&
-      cached.size === known.size &&
-      cached.modified === knownModified,
-    );
-    const pages = grouped.get(name) || [];
-    pages.push({
-      name: parts.at(-1)!,
-      path,
-      width: cached?.width ?? 800,
-      height: cached?.height ?? 1200,
-      size: known?.size ?? cached?.size,
-      modified: knownModified ?? cached?.modified,
-      dimensionsPending: !unchanged,
-    });
     grouped.set(name, pages);
-  }
-  const naturalSort = desktopAPI.isDesktop ? desktopAPI.naturalSortPaths : undefined;
-  let chapterNames = [...grouped.keys()];
-  if (naturalSort && sort !== 'name') {
-    chapterNames = await naturalSort(chapterNames);
-    if (sort === 'reverse') chapterNames.reverse();
-  } else {
-    chapterNames.sort(compare);
   }
   const first = chapterNames.slice(0, limits.warmChapters);
   const initial = first.flatMap((name) => grouped.get(name)!);
@@ -919,15 +876,7 @@ export async function indexSource(
       alive(options.signal);
       checkpoint = performance.now();
     }
-    let pages: Page[];
-    if (naturalSort && sort !== 'name' && candidates.length > 1) {
-      const sorted = await naturalSort(candidates.map((page) => page.name));
-      if (sort === 'reverse') sorted.reverse();
-      const byName = new Map(candidates.map((page) => [page.name, page]));
-      pages = sorted.map((name) => byName.get(name)!).filter(Boolean);
-    } else {
-      pages = candidates.sort((a, b) => compare(a.name, b.name));
-    }
+    const pages = candidates;
     const old = chapterMatch(name, pages, previous);
     const oldNames = new Set(old?.pages.map((p) => p.name));
     chapters.push({

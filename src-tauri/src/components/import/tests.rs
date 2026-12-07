@@ -147,6 +147,8 @@ fn test_batch_import_runner_aggregation_and_retry() {
         count: 0,
         reused: 0,
         issues: Vec::new(),
+        issue_count: None,
+        report_rid: None,
         retry_plans: Vec::new(),
         cancelled: false,
     };

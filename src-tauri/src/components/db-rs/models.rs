@@ -171,6 +171,8 @@ pub struct OpenReaderRequest {
     pub query_page: Option<usize>,
     #[serde(default)]
     pub query_offset: Option<f64>,
+    #[serde(default)]
+    pub chapter_scoped: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -179,6 +181,15 @@ pub struct OpenReaderResponse {
     pub manga: MangaRecord,
     pub chapter_index: usize,
     pub accessible: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chapter_manifest: Option<Vec<ReaderChapterSummary>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderChapterSummary {
+    pub page_count: usize,
+    pub has_pending_dimensions: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -235,6 +246,8 @@ pub struct BookmarkCardDto {
 pub struct BookmarkCardsResult {
     pub cards: Vec<BookmarkCardDto>,
     pub total: usize,
+    pub all_count: usize,
+    pub manga_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

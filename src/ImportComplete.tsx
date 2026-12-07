@@ -75,12 +75,14 @@ function ImportedTitle({ manga, onClose }: { manga: ImportedTitleDisplay; onClos
 export default function ImportComplete({
   titles,
   issues,
+  issueCount = issues.length,
   onClose,
   onExport,
   onRetry,
 }: {
   titles: ImportedTitleDisplay[];
   issues: Issue[];
+  issueCount?: number;
   onClose: () => void;
   onExport: () => void;
   onRetry: () => void;
@@ -113,7 +115,7 @@ export default function ImportComplete({
           {issues.length > 0 && (
             <details className="import-success-issues">
               <summary className="import-report-issues-toggle">
-                {issues.length} {issues.length === 1 ? 'item needs' : 'items need'} attention
+                {issueCount} {issueCount === 1 ? 'item needs' : 'items need'} attention
               </summary>
               <ul className="issue-list">
                 {issues.slice(0, 100).map((issue, i) => (

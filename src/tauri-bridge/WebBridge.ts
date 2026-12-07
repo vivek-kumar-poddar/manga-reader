@@ -1,3 +1,4 @@
+import { computeOffsets, getWindowRange } from '../reader-tsx/geometry';
 import type {
   Manga,
   Summary,
@@ -312,28 +313,7 @@ export class WebDesktopBridge implements DesktopAPI {
     options: GeometryOptions,
     measuredHeights?: Record<number, number>,
   ): Promise<PageOffset[]> {
-    const offsets: PageOffset[] = [];
-    let currentTop = 0;
-    const safeZoom = Math.max(0.1, options.zoom || 1);
-    for (let i = 0; i < pages.length; i++) {
-      let height = measuredHeights?.[i];
-      if (height === undefined || height <= 0 || !Number.isFinite(height)) {
-        const p = pages[i];
-        const nativeWidth = Math.max(1, p.width) * safeZoom;
-        const aspect = Math.max(1, p.width) / Math.max(1, p.height);
-        const readingW =
-          options.maxWidth > 0 ? options.maxWidth * safeZoom : options.containerWidth;
-        const targetW = Math.max(
-          1,
-          Math.round(Math.min(options.containerWidth, readingW, nativeWidth)),
-        );
-        height = Math.max(1, Math.round(targetW / aspect));
-      }
-      const bottom = currentTop + height;
-      offsets.push({ page: i, top: currentTop, height, bottom });
-      currentTop = bottom;
-    }
-    return offsets;
+    return computeOffsets(pages, options, measuredHeights);
   }
 
   async getWindowRange(
@@ -343,46 +323,7 @@ export class WebDesktopBridge implements DesktopAPI {
     bufferScreenCount?: number,
     threshold?: number,
   ): Promise<WindowRange> {
-    const count = offsets.length;
-    const thresh = threshold ?? 8;
-    if (count <= thresh) {
-      return {
-        startIndex: 0,
-        endIndex: Math.max(0, count - 1),
-        topSpacer: 0,
-        bottomSpacer: 0,
-      };
-    }
-
-    const safeViewportHeight =
-      viewportHeight <= 0 || !Number.isFinite(viewportHeight) ? 800 : Math.max(1, viewportHeight);
-    const bufScreens = Math.max(1, bufferScreenCount ?? 3);
-    const buffer = safeViewportHeight * bufScreens;
-    const minY = Math.max(0, scrollY - buffer);
-    const maxY = scrollY + safeViewportHeight + buffer;
-
-    let lo = 0;
-    let hi = count - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (offsets[mid].bottom >= minY) hi = mid;
-      else lo = mid + 1;
-    }
-    const startIndex = lo;
-    hi = count - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (offsets[mid].top <= maxY) lo = mid;
-      else hi = mid - 1;
-    }
-    const endIndex = Math.min(count - 1, Math.max(startIndex, lo));
-
-    return {
-      startIndex,
-      endIndex,
-      topSpacer: Math.max(0, offsets[startIndex].top),
-      bottomSpacer: Math.max(0, offsets[count - 1].bottom - offsets[endIndex].bottom),
-    };
+    return getWindowRange(offsets, scrollY, viewportHeight, bufferScreenCount, threshold);
   }
 
   async sortLibraryEntries(

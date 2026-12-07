@@ -102,7 +102,12 @@ pub async fn discover_desktop_source_core(
     };
 
     let discovery = discover_library_core(app, folder_path, scan_id, Some(&progress_cb)).await?;
-    let dto = build_desktop_source_discovery(folder_path, &discovery);
+    let mut dto = build_desktop_source_discovery(folder_path, &discovery.library);
+    dto.chapters = discovery
+        .preview_counts
+        .into_iter()
+        .map(|(name, page_count)| ChapterPreviewDto { name, page_count })
+        .collect();
     let app_for_history = app.clone();
     let selected_folder = folder_path.to_owned();
     let _ = tauri::async_runtime::spawn_blocking(move || {

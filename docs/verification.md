@@ -927,3 +927,15 @@ Open checks
 - Step 73 still needs exhaustive manual ownership review of dependencies and sustained heap and working-set profiling. The inventory reads every tracked file. It does not constitute runtime coverage for every path.
 - The browser-specific code uses cooperative scheduling and browser asynchronous APIs. Dedicated-worker indexing and live browser concurrency, cancellation and responsiveness checks remain pending. Automatic approval review blocked launching an isolated Chromium session for that standalone browser test.
 - The Windows measurements cover local synthetic JPEGs in a development WebView2 build. Release heap snapshots, slow or removable disks, UNC shares, and the physical Windows drag-and-drop gesture remain unmeasured. Windows resource-priority behavior follows the platform API. [Microsoft SetThreadPriority documentation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadpriority)
+
+## Follow-up Rust migration
+
+- Step 79 moved reader range lookup and offset calculation into a shared WebView helper. Both TypeScript targets passed. A Node smoke check covered the four layouts, a measured height, and range spacers. The existing Rust geometry commands remain available.
+
+- Step 80 added an opt-in chapter-scoped reader result and a bounded next-chapter prefetch. Both TypeScript targets and the Rust test for slug, page override, and scoped page loading passed. A Windows navigation smoke check remains.
+
+- Step 81 uses native tab filtering and chronological pagination, with exact shelf counts and the existing locale-aware title sort. Both TypeScript targets and the Rust bookmark tab, sort, and pagination test passed.
+
+- Step 82 moved web import grouping and sorting into a cancellable worker that receives paths only. The web production build passed and emitted a separate 1.35 kB worker. Live browser execution remains to be checked.
+
+- Step 83 removed duplicate sorting and page clones from metadata-only previews, reused canonical path comparisons per plan, limited mismatch materialization to the sample, and queried pending chapters once per job. Cargo check and seven import tests passed. No protocol priority change was made without a contention measurement.

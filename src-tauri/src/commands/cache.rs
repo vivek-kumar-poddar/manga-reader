@@ -375,9 +375,19 @@ pub async fn get_storage_stats(app: AppHandle) -> Result<StorageStats, String> {
 #[tauri::command]
 pub async fn save_file_dialog(
     app: AppHandle,
+    webview: tauri::Webview,
     default_name: String,
-    content: String,
+    content: Option<String>,
+    report_rid: Option<tauri::ResourceId>,
 ) -> Result<bool, String> {
+    let report = report_rid
+        .map(|rid| {
+            webview
+                .resources_table()
+                .get::<crate::import::ImportReport>(rid)
+        })
+        .transpose()
+        .map_err(|error| error.to_string())?;
     let safe_default = Path::new(&default_name)
         .file_name()
         .and_then(|n| n.to_str())
@@ -407,11 +417,16 @@ pub async fn save_file_dialog(
         if ext != "json" && ext != "txt" {
             return Err("Only .json and .txt exports are permitted".to_string());
         }
-        let bytes = content.into_bytes();
-        tokio::task::spawn_blocking(move || crate::commands::fs::write_atomic(&pb, &bytes))
-            .await
-            .map_err(|e| format!("Write task join error: {e}"))?
-            .map_err(|e| format!("Failed to write file: {e}"))?;
+        tokio::task::spawn_blocking(move || {
+            if let Some(report) = report {
+                crate::commands::fs::write_atomic_with(&pb, |file| report.write_to(file))
+            } else {
+                crate::commands::fs::write_atomic(&pb, content.unwrap_or_default().as_bytes())
+            }
+        })
+        .await
+        .map_err(|e| format!("Write task join error: {e}"))?
+        .map_err(|e| format!("Failed to write file: {e}"))?;
         Ok(true)
     } else {
         Ok(false)
@@ -447,7 +462,12 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
         if ext != "json" {
             return Err("Only .json backup exports are permitted".to_string());
         }
-        db.read(move |conn| {
+        static EXPORT_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let _permit = EXPORT_SLOT
+            .acquire()
+            .await
+            .map_err(|error| error.to_string())?;
+        db.read_isolated(move |conn| {
             use std::io::Write;
             crate::commands::fs::write_atomic_with(&pb, |file| {
                 let mut writer = std::io::BufWriter::new(file);

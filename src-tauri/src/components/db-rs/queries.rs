@@ -50,6 +50,14 @@ pub fn list_library(conn: &Connection) -> DbResult<Vec<SummaryRecord>> {
 }
 
 pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
+    get_manga_scoped(conn, id, None)
+}
+
+pub(super) fn get_manga_scoped(
+    conn: &Connection,
+    id: &str,
+    active_chapter: Option<usize>,
+) -> DbResult<Option<MangaRecord>> {
     let manga_row = conn
         .query_row(
             "SELECT id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort FROM manga WHERE id = ?1",
@@ -76,11 +84,22 @@ pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
             None => return Ok(None),
         };
 
+    let selected_chapter = if let Some(index) = active_chapter {
+        conn.query_row(
+            "SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND chapter_idx = ?2",
+            params![id, index],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+
     // Load progress indexed by chapter_id and chapter_name
     let mut prog_map = std::collections::HashMap::new();
     {
-        let mut p_stmt = conn.prepare("SELECT chapter_id, chapter_name, read, page, path, fraction FROM progress WHERE manga_id = ?1")?;
-        let p_rows = p_stmt.query_map(params![id], |row| {
+        let mut p_stmt = conn.prepare("SELECT chapter_id, chapter_name, read, page, path, fraction FROM progress WHERE manga_id = ?1 AND (?2 IS NULL OR chapter_id = ?2 OR chapter_name = (SELECT name FROM chapters WHERE manga_id = ?1 AND chapter_id = ?2))")?;
+        let p_rows = p_stmt.query_map(params![id, selected_chapter], |row| {
             let ch_id: String = row.get(0)?;
             let chapter_name: String = row.get(1)?;
             let read_int: i64 = row.get(2)?;
@@ -101,9 +120,9 @@ pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
         std::collections::HashMap::new();
     {
         let mut bm_stmt = conn.prepare(
-            "SELECT chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 ORDER BY id ASC",
+            "SELECT chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 AND (?2 IS NULL OR chapter_id = ?2 OR chapter_name = (SELECT name FROM chapters WHERE manga_id = ?1 AND chapter_id = ?2)) ORDER BY id ASC",
         )?;
-        let bm_rows = bm_stmt.query_map(params![id], |row| {
+        let bm_rows = bm_stmt.query_map(params![id, selected_chapter], |row| {
             let ch_id: String = row.get(0)?;
             let chapter_name: String = row.get(1)?;
             let page: i64 = row.get(2)?;
@@ -143,32 +162,34 @@ pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
     })?;
 
     for cr in c_rows {
-        let (ch_id, _c_idx, c_name) = cr?;
+        let (ch_id, c_idx, c_name) = cr?;
 
         // Load pages for this chapter
         let mut pages = Vec::new();
-        let mut p_stmt = conn.prepare(
+        if active_chapter.is_none_or(|index| index == c_idx as usize) {
+            let mut p_stmt = conn.prepare(
             "SELECT name, path, width, height, size, modified, dimensions_pending FROM pages WHERE manga_id = ?1 AND chapter_id = ?2 ORDER BY idx ASC",
         )?;
-        let p_rows = p_stmt.query_map(params![id, ch_id], |row| {
-            let dim_pending_int: i64 = row.get::<_, Option<i64>>(6)?.unwrap_or(0);
-            let dimensions_pending = if dim_pending_int == 1 {
-                Some(true)
-            } else {
-                None
-            };
-            Ok(PageRecord {
-                dimensions_pending,
-                name: row.get(0)?,
-                path: row.get(1)?,
-                width: row.get::<_, i64>(2)? as u32,
-                height: row.get::<_, i64>(3)? as u32,
-                size: Some(row.get::<_, i64>(4)? as u64),
-                modified: Some(row.get(5)?),
-            })
-        })?;
-        for pr in p_rows {
-            pages.push(pr?);
+            let p_rows = p_stmt.query_map(params![id, ch_id], |row| {
+                let dim_pending_int: i64 = row.get::<_, Option<i64>>(6)?.unwrap_or(0);
+                let dimensions_pending = if dim_pending_int == 1 {
+                    Some(true)
+                } else {
+                    None
+                };
+                Ok(PageRecord {
+                    dimensions_pending,
+                    name: row.get(0)?,
+                    path: row.get(1)?,
+                    width: row.get::<_, i64>(2)? as u32,
+                    height: row.get::<_, i64>(3)? as u32,
+                    size: Some(row.get::<_, i64>(4)? as u64),
+                    modified: Some(row.get(5)?),
+                })
+            })?;
+            for pr in p_rows {
+                pages.push(pr?);
+            }
         }
 
         let (read, position) = match prog_map.get(&ch_id).or_else(|| prog_map.get(&c_name)) {
@@ -323,7 +344,11 @@ pub fn get_manga_details(conn: &Connection, id: &str) -> DbResult<Option<MangaDe
 
 pub type MangaMismatchInfo = (String, Option<String>, Vec<(String, u64, f64)>);
 
-pub fn get_manga_mismatch_info(conn: &Connection, id: &str) -> DbResult<Option<MangaMismatchInfo>> {
+pub fn get_manga_mismatch_info(
+    conn: &Connection,
+    id: &str,
+    sample_limit: usize,
+) -> DbResult<Option<MangaMismatchInfo>> {
     let row = conn
         .query_row(
             "SELECT title, sort FROM manga WHERE id = ?1",
@@ -346,17 +371,21 @@ pub fn get_manga_mismatch_info(conn: &Connection, id: &str) -> DbResult<Option<M
         ORDER BY c.chapter_idx ASC, p.idx ASC
         "#,
     )?;
-    let rows = stmt.query_map(params![id], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, i64>(1)? as u64,
-            r.get::<_, f64>(2)?,
-        ))
-    })?;
-
-    let mut pages = Vec::new();
-    for r in rows {
-        pages.push(r?);
+    let count: usize = conn.query_row(
+        "SELECT COUNT(*) FROM pages WHERE manga_id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    let step = (count / sample_limit.max(1)).max(1);
+    let mut rows = stmt.query([id])?;
+    let mut pages = Vec::with_capacity(sample_limit.min(count));
+    let mut index = 0;
+    while pages.len() < sample_limit {
+        let Some(row) = rows.next()? else { break };
+        if index % step == 0 {
+            pages.push((row.get(0)?, row.get::<_, i64>(1)? as u64, row.get(2)?));
+        }
+        index += 1;
     }
 
     Ok(Some((title, sort, pages)))
@@ -788,17 +817,25 @@ pub fn query_bookmark_cards(
         _ => "",
     };
 
-    let count_sql = format!(
-        "SELECT COUNT(*) FROM bookmarks b JOIN manga m ON b.manga_id = m.id{}",
-        where_clause
-    );
-    let total: usize = conn
-        .query_row(&count_sql, [], |row| row.get::<_, i64>(0))
-        .map(|c| c as usize)?;
+    let (all_count, manga_count): (usize, usize) = conn.query_row(
+        "SELECT COUNT(*), COUNT(CASE WHEN b.manga_bookmark = 1 THEN 1 END)
+         FROM bookmarks b JOIN manga m ON b.manga_id = m.id",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let total = match query.tab.as_deref() {
+        Some("manga") => manga_count,
+        Some("individual") => all_count - manga_count,
+        _ => all_count,
+    };
 
     let sort_clause = match query.sort.as_deref() {
-        Some("newest") => "ORDER BY b.timestamp DESC, b.id DESC",
-        Some("oldest") => "ORDER BY b.timestamp ASC, b.id ASC",
+        Some("newest") => {
+            "ORDER BY COALESCE(NULLIF(b.timestamp, 0), NULLIF(m.updated_at, 0), 0) DESC, b.id DESC"
+        }
+        Some("oldest") => {
+            "ORDER BY COALESCE(NULLIF(b.timestamp, 0), NULLIF(m.updated_at, 0), 0) ASC, b.id ASC"
+        }
         Some("title-asc") => {
             "ORDER BY m.title COLLATE NOCASE ASC, c.chapter_idx ASC, b.page ASC, b.id ASC"
         }
@@ -808,7 +845,9 @@ pub fn query_bookmark_cards(
         Some("chapter") => {
             "ORDER BY m.title COLLATE NOCASE ASC, c.chapter_idx ASC, b.page ASC, b.id ASC"
         }
-        _ => "ORDER BY b.timestamp DESC, b.id DESC",
+        _ => {
+            "ORDER BY COALESCE(NULLIF(b.timestamp, 0), NULLIF(m.updated_at, 0), 0) DESC, b.id DESC"
+        }
     };
 
     let mut select_sql = format!(
@@ -863,7 +902,12 @@ pub fn query_bookmark_cards(
         cards.push(r?);
     }
 
-    Ok(BookmarkCardsResult { cards, total })
+    Ok(BookmarkCardsResult {
+        cards,
+        total,
+        all_count,
+        manga_count,
+    })
 }
 
 pub fn delete_manga(conn: &mut Connection, id: &str) -> DbResult<()> {
@@ -1092,10 +1136,10 @@ pub fn resolve_chapter_index(segment: Option<&str>, count: usize, fallback: usiz
     idx.min(count - 1)
 }
 
-pub fn prepare_reader_manga(
+pub(super) fn resolve_reader_id(
     conn: &Connection,
     req: &OpenReaderRequest,
-) -> DbResult<Option<(MangaRecord, usize)>> {
+) -> DbResult<Option<String>> {
     let target_id = if let Some(ref id) = req.manga_id {
         let trimmed = id.trim();
         if trimmed.is_empty() {
@@ -1114,7 +1158,14 @@ pub fn prepare_reader_manga(
         None
     };
 
-    let Some(id) = target_id else {
+    Ok(target_id)
+}
+
+pub fn prepare_reader_manga(
+    conn: &Connection,
+    req: &OpenReaderRequest,
+) -> DbResult<Option<(MangaRecord, usize)>> {
+    let Some(id) = resolve_reader_id(conn, req)? else {
         return Ok(None);
     };
     let Some(mut manga) = get_manga(conn, &id)? else {
@@ -1132,29 +1183,32 @@ pub fn prepare_reader_manga(
         fallback,
     );
 
-    if let Some(page_num) = req.query_page {
-        if page_num > 0 {
-            if let Some(ch) = manga.chapters.get_mut(ci) {
-                if !ch.pages.is_empty() {
-                    let page_idx = (page_num - 1).min(ch.pages.len() - 1);
-                    let fraction = req
-                        .query_offset
-                        .filter(|v| v.is_finite())
-                        .unwrap_or(0.0)
-                        .clamp(0.0, 1.0);
-                    ch.position = Some(PositionRecord {
-                        page: page_idx as u32,
-                        path: Some(ch.pages[page_idx].path.clone()),
-                        fraction,
-                        manga_bookmark: None,
-                        timestamp: None,
-                    });
-                }
-            }
-        }
-    }
-
+    apply_reader_position(&mut manga, ci, req);
     Ok(Some((manga, ci)))
+}
+
+pub(super) fn apply_reader_position(manga: &mut MangaRecord, ci: usize, req: &OpenReaderRequest) {
+    let Some(page_num) = req.query_page.filter(|page| *page > 0) else {
+        return;
+    };
+    let Some(chapter) = manga.chapters.get_mut(ci) else {
+        return;
+    };
+    if chapter.pages.is_empty() {
+        return;
+    }
+    let page = (page_num - 1).min(chapter.pages.len() - 1);
+    chapter.position = Some(PositionRecord {
+        page: page as u32,
+        path: Some(chapter.pages[page].path.clone()),
+        fraction: req
+            .query_offset
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0),
+        manga_bookmark: None,
+        timestamp: None,
+    });
 }
 
 pub type LibraryViewRaw = (Vec<String>, Vec<String>, Vec<(String, Option<String>)>);
@@ -1252,24 +1306,18 @@ pub fn get_manga_background_info(
     .map_err(Into::into)
 }
 
-pub fn chapter_has_pending_dimensions(
+pub fn list_pending_chapter_indices(
     conn: &Connection,
     manga_id: &str,
-    chapter_index: usize,
-) -> DbResult<bool> {
-    let has_pending: i64 = conn.query_row(
-        r#"
-        SELECT EXISTS (
-            SELECT 1 FROM pages
-            WHERE manga_id = ?1 AND chapter_id = (
-                SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND chapter_idx = ?2
-            ) AND (dimensions_pending = 1 OR width = 0 OR height = 0)
-        )
-        "#,
-        params![manga_id, chapter_index as i64],
-        |row| row.get(0),
+) -> DbResult<std::collections::HashSet<usize>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT c.chapter_idx FROM chapters c WHERE c.manga_id = ?1 AND EXISTS (
+            SELECT 1 FROM pages p WHERE p.manga_id = c.manga_id AND p.chapter_id = c.chapter_id
+                AND (p.dimensions_pending = 1 OR p.width = 0 OR p.height = 0)
+        )",
     )?;
-    Ok(has_pending != 0)
+    let rows = stmt.query_map([manga_id], |row| row.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(Into::into)
 }
 
 pub fn get_chapter_for_prep(

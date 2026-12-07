@@ -210,6 +210,9 @@ export function BookmarkShelf({
 }) {
   const { library, notify, settings } = useApp();
   const [marks, setMarks] = useState<Mark[]>([]);
+  const [nativeCounts, setNativeCounts] = useState<{ all: number; manga: number }>();
+  const [hasMore, setHasMore] = useState(false);
+  const loadMore = useRef<() => void>(() => {});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState('');
@@ -227,41 +230,78 @@ export function BookmarkShelf({
   });
 
   useEffect(() => {
-    if (!desktopAPI.isDesktop || !desktopAPI.getBookmarkCards) return;
+    const query = desktopAPI.getBookmarkCards;
+    if (!desktopAPI.isDesktop || !query) return;
+    const sort = carousel ? 'newest' : sortBy;
+    const paginate = sort === 'newest' || sort === 'oldest';
     let live = true;
-    let loadGen = 0;
-    function loadBookmarks() {
-      const currentGen = ++loadGen;
-      setLoading(true);
-      void desktopAPI.getBookmarkCards!({ tab: 'all', sort: carousel ? 'newest' : sortBy })
-        .then((res) => {
-          if (!live || currentGen !== loadGen) return;
-          const result = res.cards.map(cardToMark);
-          setMarks(result);
-          onCountChangeRef.current?.(result.length);
+    let generation = 0;
+    let offset = 0;
+    let total = 0;
+    let pending = false;
+    let scrollAfterAppend = false;
+
+    const loadBookmarks = (append = false) => {
+      const current = ++generation;
+      pending = true;
+      if (!append) {
+        offset = 0;
+        scrollAfterAppend = false;
+        setLoading(true);
+        setHasMore(false);
+      }
+      const queryTab = carousel ? 'all' : tab;
+      void query({ tab: queryTab, sort, limit: paginate ? 48 : undefined, offset })
+        .then((result) => {
+          if (!live || current !== generation) return;
+          const cards = result.cards.map(cardToMark);
+          total = result.total;
+          offset += cards.length;
+          setHasMore(paginate && cards.length > 0 && offset < total);
+          if (result.allCount !== undefined && result.mangaCount !== undefined) {
+            setNativeCounts({ all: result.allCount, manga: result.mangaCount });
+          }
+          setMarks((previous) => (append ? [...previous, ...cards] : cards));
+          onCountChangeRef.current?.(result.allCount ?? result.total);
           setError('');
-        })
-        .catch((e: unknown) => {
-          if (live && currentGen === loadGen) {
-            setError(errorMessage(e));
-            onCountChangeRef.current?.(0);
+          if (append && scrollAfterAppend) {
+            scrollAfterAppend = false;
+            requestAnimationFrame(() => {
+              if (!live || current !== generation) return;
+              const el = track.current;
+              el?.scrollBy({ left: el.clientWidth * 0.8 });
+            });
           }
         })
+        .catch((error: unknown) => {
+          if (!live || current !== generation) return;
+          setError(errorMessage(error));
+          onCountChangeRef.current?.(0);
+        })
         .finally(() => {
-          if (live && currentGen === loadGen) setLoading(false);
+          if (!live || current !== generation) return;
+          pending = false;
+          setLoading(false);
         });
-    }
+    };
+
+    loadMore.current = () => {
+      if (!paginate || pending || offset >= total) return;
+      scrollAfterAppend = carousel;
+      loadBookmarks(true);
+    };
     loadBookmarks();
-    const onSync = (e: MessageEvent) => {
-      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
-      if (e.data?.type === 'progress' || e.data?.type === 'library') loadBookmarks();
+    const onSync = (event: MessageEvent) => {
+      if (event.data?.sameWindow && event.data?.origin === 'progress-save') return;
+      if (event.data?.type === 'progress' || event.data?.type === 'library') loadBookmarks();
     };
     syncChannel?.addEventListener('message', onSync);
     return () => {
       live = false;
+      loadMore.current = () => {};
       syncChannel?.removeEventListener('message', onSync);
     };
-  }, [carousel, sortBy, library]);
+  }, [carousel, sortBy, tab]);
 
   useEffect(() => {
     if (desktopAPI.isDesktop) return;
@@ -373,10 +413,13 @@ export function BookmarkShelf({
     }
   }
 
-  const activeMarks = tab === 'all' ? marks : tab === 'manga' ? mangaMarks : individualMarks;
-  const displayMarks = carousel
-    ? getSortedMarks(marks, 'newest')
-    : getSortedMarks(activeMarks, sortBy);
+  const native = desktopAPI.isDesktop && !!desktopAPI.getBookmarkCards;
+  const activeMarks =
+    native || tab === 'all' ? marks : tab === 'manga' ? mangaMarks : individualMarks;
+  const displayMarks =
+    native && (carousel || sortBy === 'newest' || sortBy === 'oldest')
+      ? activeMarks
+      : getSortedMarks(activeMarks, carousel ? 'newest' : sortBy);
 
   useEffect(() => {
     const el = track.current;
@@ -416,7 +459,7 @@ export function BookmarkShelf({
       await removeBookmark(mark.manga.id, getChapterName(mark), mark.position);
       setMarks((items) => {
         const next = items.filter((b) => key(b) !== id);
-        onCountChangeRef.current?.(next.length);
+        if (!native) onCountChangeRef.current?.(next.length);
         return next;
       });
       notify('Bookmark removed.');
@@ -428,6 +471,10 @@ export function BookmarkShelf({
   }
 
   const move = (direction: number) => {
+    if (direction > 0 && edges.end && hasMore) {
+      loadMore.current();
+      return;
+    }
     const el = track.current;
     if (el)
       el.scrollBy({
@@ -446,7 +493,7 @@ export function BookmarkShelf({
       </div>
     );
   if (error) return <p role="alert">{error}</p>;
-  if (!marks.length)
+  if (!marks.length && (carousel || (nativeCounts?.all ?? 0) === 0))
     return carousel ? null : (
       <div className="empty-shelf">
         <BookMarked size={28} />
@@ -573,7 +620,7 @@ export function BookmarkShelf({
               <button
                 className="btn icon previous-next-bookmark-btn"
                 aria-label="Next bookmarks"
-                disabled={edges.end}
+                disabled={edges.end && !hasMore}
                 onClick={() => move(1)}
               >
                 <ChevronRight size={18} />
@@ -661,7 +708,7 @@ export function BookmarkShelf({
               onClick={() => setTab('all')}
             >
               <span>All</span>
-              <span className="bookmark-tab-count">{marks.length}</span>
+              <span className="bookmark-tab-count">{nativeCounts?.all ?? marks.length}</span>
             </button>
             <button
               type="button"
@@ -671,7 +718,7 @@ export function BookmarkShelf({
               onClick={() => setTab('manga')}
             >
               <span>Manga</span>
-              <span className="bookmark-tab-count">{mangaMarks.length}</span>
+              <span className="bookmark-tab-count">{nativeCounts?.manga ?? mangaMarks.length}</span>
             </button>
             <button
               type="button"
@@ -681,7 +728,9 @@ export function BookmarkShelf({
               onClick={() => setTab('individual')}
             >
               <span>Manga Chapters</span>
-              <span className="bookmark-tab-count">{individualMarks.length}</span>
+              <span className="bookmark-tab-count">
+                {nativeCounts ? nativeCounts.all - nativeCounts.manga : individualMarks.length}
+              </span>
             </button>
           </div>
           {activeMarks.length > 0 && (
@@ -724,7 +773,14 @@ export function BookmarkShelf({
             </Link>
           </div>
         ) : (
-          <div className="bookmark-grid">{cards}</div>
+          <>
+            <div className="bookmark-grid">{cards}</div>
+            {hasMore && (
+              <button className="btn secondary" onClick={() => loadMore.current()}>
+                Load more bookmarks
+              </button>
+            )}
+          </>
         )}
       </section>
       {modal}

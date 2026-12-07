@@ -3,7 +3,7 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use crate::commands::fs::{DiscoveredPage, FsError, MAX_SCAN_FILES, is_same_path, natural_order};
+use crate::commands::fs::{DiscoveredPage, FsError, MAX_SCAN_FILES, PathIdentity, natural_order};
 use crate::db::{get_manga_mismatch_info, list_library};
 
 use super::types::{ChapterPreviewDto, DesktopImportPlanResponse, PlannedDesktopTitleDto};
@@ -125,6 +125,7 @@ pub fn build_import_plans<'a>(
 
     let library = list_library(conn).map_err(|e| FsError::Io(e.to_string()))?;
     let mut plans = Vec::with_capacity(grouped.len());
+    let mut identities = HashMap::new();
 
     for (idx, (title_name, child_local_path, group_pages)) in grouped.into_iter().enumerate() {
         if group_pages.len() > MAX_SCAN_FILES {
@@ -152,13 +153,16 @@ pub fn build_import_plans<'a>(
                     Some(tid.to_string())
                 }
             } else {
+                let candidate = PathIdentity::new(&child_local_path);
                 library
                     .iter()
                     .find(|s| {
-                        s.local_path
-                            .as_deref()
-                            .map(|lp| is_same_path(child_local_path.clone(), lp.to_string()))
-                            .unwrap_or(false)
+                        s.local_path.as_deref().is_some_and(|path| {
+                            identities
+                                .entry(path)
+                                .or_insert_with(|| PathIdentity::new(path))
+                                .matches(&candidate)
+                        })
                     })
                     .map(|s| s.id.clone())
             };
@@ -170,7 +174,7 @@ pub fn build_import_plans<'a>(
 
         if let Some(ref tid) = resolved_target_id {
             if let Some((existing_title, existing_sort, old_pages)) =
-                get_manga_mismatch_info(conn, tid).map_err(|e| FsError::Io(e.to_string()))?
+                get_manga_mismatch_info(conn, tid, 24).map_err(|e| FsError::Io(e.to_string()))?
             {
                 target_title = Some(existing_title.clone());
                 sort = existing_sort.unwrap_or_else(|| "natural".to_string());
@@ -184,10 +188,9 @@ pub fn build_import_plans<'a>(
                         .map(|(rel, p)| (rel.as_str(), (p.size, p.modified)))
                         .collect();
 
-                    let step = (old_pages.len() / 24).max(1);
                     let mut sample_len = 0usize;
                     let mut matched = 0usize;
-                    for (old_path, old_size, old_mod) in old_pages.iter().step_by(step).take(24) {
+                    for (old_path, old_size, old_mod) in &old_pages {
                         sample_len += 1;
                         if let Some(&(cand_size, cand_mod)) = group_lookup.get(old_path.as_str()) {
                             if cand_size == *old_size && (cand_mod - *old_mod).abs() < 1000.0 {

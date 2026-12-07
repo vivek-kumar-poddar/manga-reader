@@ -88,8 +88,17 @@ pub async fn sqlite_open_reader(
     state: State<'_, DbState>,
     request: OpenReaderRequest,
 ) -> DbResult<Option<OpenReaderResponse>> {
-    let Some((manga, chapter_index)) = state
-        .read(move |conn| prepare_reader_manga(conn, &request))
+    let Some((manga, chapter_index, chapter_manifest)) = state
+        .read(move |conn| {
+            if request.chapter_scoped {
+                super::reader_session::prepare_reader_session(conn, &request).map(|result| {
+                    result.map(|(manga, index, manifest)| (manga, index, Some(manifest)))
+                })
+            } else {
+                prepare_reader_manga(conn, &request)
+                    .map(|result| result.map(|(manga, index)| (manga, index, None)))
+            }
+        })
         .await?
     else {
         return Ok(None);
@@ -111,6 +120,7 @@ pub async fn sqlite_open_reader(
         manga,
         chapter_index,
         accessible,
+        chapter_manifest,
     }))
 }
 

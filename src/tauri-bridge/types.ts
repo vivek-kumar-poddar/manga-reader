@@ -166,6 +166,8 @@ export interface BatchImportReportDto {
   count: number;
   reused: number;
   issues: Array<{ path: string; reason: string }>;
+  issueCount?: number;
+  reportRid?: number;
   retryPlans: BatchImportRetryPlanDto[];
   cancelled: boolean;
 }
@@ -216,12 +218,19 @@ export interface OpenReaderRequest {
   queryChapter?: number;
   queryPage?: number;
   queryOffset?: number;
+  chapterScoped?: boolean;
 }
 
 export interface OpenReaderResponse {
   manga: Manga;
   chapterIndex: number;
   accessible: boolean;
+  chapterManifest?: ReaderChapterSummary[];
+}
+
+export interface ReaderChapterSummary {
+  pageCount: number;
+  hasPendingDimensions: boolean;
 }
 
 export interface PageDimensionUpdate {
@@ -261,6 +270,8 @@ export interface BookmarkCardDto {
 export interface BookmarkCardsResult {
   cards: BookmarkCardDto[];
   total: number;
+  allCount?: number;
+  mangaCount?: number;
 }
 
 export interface CachedImageResult {
@@ -477,6 +488,7 @@ export interface TauriCommands {
     args: {
       plans: DesktopImportPlanInput[];
       jobId?: string;
+      compactReport?: boolean;
       onProgress?: unknown;
     };
     return: BatchImportReportDto;
@@ -497,7 +509,10 @@ export interface TauriCommands {
   resume_background: { args: Record<string, never>; return: number };
 
   get_storage_stats: { args: Record<string, never>; return: StorageStats };
-  save_file_dialog: { args: { defaultName: string; content: string }; return: boolean };
+  save_file_dialog: {
+    args: { defaultName: string; content: string; reportRid?: number };
+    return: boolean;
+  };
   export_backup_to_file: { args: Record<string, never>; return: boolean };
   import_backup_from_file: { args: Record<string, never>; return: Settings | null };
   record_diagnostic: {
@@ -646,6 +661,7 @@ export interface DesktopAPI {
     plans: DesktopImportPlanInput[],
     options?: {
       jobId?: string;
+      compactReport?: boolean;
       signal?: AbortSignal;
       onProgress?: (progress: IndexScanProgress) => void;
     },
@@ -672,7 +688,7 @@ export interface DesktopAPI {
   checkForUpdate?(): Promise<DesktopUpdateInfo | null>;
   installUpdate?(): Promise<void>;
   getStorageStats?(): Promise<StorageStats>;
-  saveFileDialog?(defaultName: string, content: string): Promise<boolean>;
+  saveFileDialog?(defaultName: string, content: string, reportRid?: number): Promise<boolean>;
   exportBackupToFile?(): Promise<boolean>;
   importBackupFromFile?(): Promise<Settings | null>;
   recordDiagnostic?(entry: DiagnosticInputPayload): Promise<DiagnosticRecordPayload | null>;

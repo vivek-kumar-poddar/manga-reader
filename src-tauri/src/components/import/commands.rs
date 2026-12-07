@@ -133,7 +133,7 @@ pub async fn plan_desktop_import(
     let root_for_db = root.clone();
 
     db_state
-        .read_for_import(move |conn| {
+        .read_isolated(move |conn| {
             build_import_plans(
                 &root_for_db,
                 candidates
@@ -153,12 +153,26 @@ pub async fn plan_desktop_import(
 #[tauri::command]
 pub async fn run_desktop_import(
     app: AppHandle,
+    webview: tauri::Webview,
     plans: Vec<DesktopImportPlanInput>,
     job_id: Option<String>,
+    compact_report: Option<bool>,
     on_progress: tauri::ipc::Channel<ScanProgress>,
 ) -> Result<BatchImportReportDto, String> {
-    run_desktop_import_core(&app, plans, job_id, &|prog| {
+    let mut report = run_desktop_import_core(&app, plans, job_id, &|prog| {
         on_progress.send(prog).map_err(|_| ())
     })
-    .await
+    .await?;
+    const PREVIEW_LIMIT: usize = 100;
+    if compact_report == Some(true) && !report.cancelled && report.issues.len() > PREVIEW_LIMIT {
+        let preview = report.issues[..PREVIEW_LIMIT].to_vec();
+        let full_report = std::mem::replace(&mut report.issues, preview);
+        report.issue_count = Some(full_report.len());
+        report.report_rid = Some(
+            webview
+                .resources_table()
+                .add(super::ImportReport(full_report)),
+        );
+    }
+    Ok(report)
 }

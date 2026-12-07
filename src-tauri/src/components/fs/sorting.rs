@@ -162,21 +162,31 @@ pub fn natural_sort_paths(mut paths: Vec<String>) -> Vec<String> {
     paths
 }
 
-pub fn is_same_path(path_a: String, path_b: String) -> bool {
-    let pa = Path::new(path_a.trim());
-    let pb = Path::new(path_b.trim());
-    if let (Ok(ca), Ok(cb)) = (dunce::canonicalize(pa), dunce::canonicalize(pb)) {
-        return ca == cb;
+pub(crate) struct PathIdentity {
+    canonical: Option<std::path::PathBuf>,
+    fallback: String,
+}
+
+impl PathIdentity {
+    pub(crate) fn new(path: &str) -> Self {
+        let trimmed = path.trim();
+        Self {
+            canonical: dunce::canonicalize(Path::new(trimmed)).ok(),
+            fallback: trimmed
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_lowercase(),
+        }
     }
-    let norm_a = path_a
-        .trim()
-        .replace('\\', "/")
-        .trim_end_matches('/')
-        .to_lowercase();
-    let norm_b = path_b
-        .trim()
-        .replace('\\', "/")
-        .trim_end_matches('/')
-        .to_lowercase();
-    norm_a == norm_b
+
+    pub(crate) fn matches(&self, other: &Self) -> bool {
+        match (&self.canonical, &other.canonical) {
+            (Some(left), Some(right)) => left == right,
+            _ => self.fallback == other.fallback,
+        }
+    }
+}
+
+pub fn is_same_path(path_a: String, path_b: String) -> bool {
+    PathIdentity::new(&path_a).matches(&PathIdentity::new(&path_b))
 }
