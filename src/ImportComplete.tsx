@@ -112,7 +112,7 @@ export default function ImportComplete({
           </div>
           {issues.length > 0 && (
             <details className="import-success-issues">
-              <summary>
+              <summary className="import-report-issues-toggle">
                 {issues.length} {issues.length === 1 ? 'item needs' : 'items need'} attention
               </summary>
               <ul className="issue-list">
@@ -124,10 +124,10 @@ export default function ImportComplete({
                 ))}
               </ul>
               <div className="button-row">
-                <button className="btn secondary" onClick={onExport}>
+                <button className="btn secondary download-import-report-btn" onClick={onExport}>
                   <Download size={16} /> Download report
                 </button>
-                <button className="btn secondary" onClick={onRetry}>
+                <button className="btn secondary retry-import-titles-btn" onClick={onRetry}>
                   Retry affected titles
                 </button>
               </div>

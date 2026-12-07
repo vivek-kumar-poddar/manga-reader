@@ -1,0 +1,173 @@
+/* Manga details */
+
+.manga-details {
+  max-width: 1110px;
+  margin: 0 auto;
+  padding: 40px 20px 40px;
+  width: 100%;
+}
+
+.manga-details-nav,
+.chapter-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.manga-overview {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 48px;
+}
+
+.continue-reading {
+  margin-top: 24px;
+}
+
+.relink-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  margin-top: 20px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.relink-banner-icon {
+  flex-shrink: 0;
+  color: var(--link-color);
+}
+
+.relink-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.relink-banner-text strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.relink-banner-text p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.relink-banner .relink-btn {
+  flex-shrink: 0;
+}
+
+.text-semibold {
+  font-weight: 500;
+}
+
+.manga-overview .cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.manga-overview h1 {
+  font-size: clamp(28px, 4vw, 48px);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  margin: 0 0 24px;
+}
+.manga-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding-block: 20px;
+  border-block: 1px solid var(--line);
+}
+
+.manga-totals dt,
+.chapter-card span,
+.chapter-card small {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.manga-totals dd {
+  margin: 8px 0 0;
+  font-size: 24px;
+}
+
+.chapter-list-heading label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.chapter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  background: var(--surface);
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: var(--transition);
+}
+
+.chapter-card:hover,
+.chapter-card[aria-current] {
+  border-color: var(--text);
+}
+
+.chapter-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 340px);
+  min-width: 0;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--button-surface);
+  color: var(--muted);
+  box-shadow: var(--card-shadow);
+  transition: var(--transition);
+}
+
+.chapter-search:hover,
+.chapter-search:focus-within {
+  background: var(--button-hover);
+}
+
+.chapter-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-white);
+  outline: none;
+  box-shadow: none;
+  transition: var(--transition);
+}
+
+.chapter-search svg {
+  color: var(--color-white);
+  flex-shrink: 0;
+}

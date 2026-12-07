@@ -1,0 +1,18 @@
+/* Reduced motion and touch */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}
+
+@media (hover: none) {
+  .bookmark-card .bookmark-remove {
+    opacity: 0.94;
+    pointer-events: auto;
+  }
+}

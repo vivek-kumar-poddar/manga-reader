@@ -1,0 +1,610 @@
+/* Responsive layouts */
+
+@media (max-width: 1180px) {
+  .library-main {
+    margin: 0 36px;
+  }
+
+  .library-header {
+    padding: 8px 36px;
+  }
+
+  .reader-title {
+    max-width: 180px;
+  }
+
+  .reader-top > select {
+    max-width: 150px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .reader-top.organized-bar {
+    grid-template-columns: minmax(80px, 1fr) minmax(0, auto) 118px;
+    gap: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .header-selectors .chapter-select {
+    width: 120px;
+  }
+
+  .header-selectors .fit-select {
+    width: 105px;
+  }
+
+  .header-selectors .size-select {
+    width: 86px;
+  }
+
+  .header-selectors .mode-select {
+    width: 93px;
+  }
+
+  .reader-bottom.organized-bar {
+    grid-template-columns: 210px minmax(100px, 1fr) 204px;
+    gap: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .organized-bar .chapter-navigation .chapter-select {
+    width: auto;
+    min-width: 68px;
+    max-width: 120px;
+  }
+
+  .organized-bar .header-identity {
+    gap: 4px;
+  }
+
+  .page-progress-control {
+    gap: 7px;
+  }
+
+  .control-divider {
+    margin: 0 2px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .chapter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 850px) {
+  .reader-controls {
+    display: none;
+  }
+
+  .reader-title {
+    max-width: none;
+  }
+
+  .reader-bottom {
+    justify-content: space-around;
+    gap: 4px;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+
+@media (max-width: 800px) {
+  :root {
+    --control-size: 40px;
+  }
+
+  .reader-top.organized-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'identity actions' 'selectors selectors';
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  }
+
+  .organized-bar .header-identity {
+    grid-area: identity;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .organized-bar .header-actions {
+    grid-area: actions;
+    gap: 8px;
+  }
+
+  .organized-bar .header-selectors {
+    grid-area: selectors;
+    width: 100%;
+    justify-self: stretch;
+    justify-content: center;
+    gap: 8px;
+    padding: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    overscroll-behavior-x: contain;
+  }
+
+  .reader-bottom.organized-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'progress progress' 'chapters actions';
+    gap: 8px;
+    padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  }
+
+  .next-chapter-toast {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .next-chapter-toast.bar-hidden {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .organized-bar .page-progress-control {
+    grid-area: progress;
+    width: 100%;
+    justify-self: stretch;
+    gap: 8px;
+  }
+
+  .organized-bar .chapter-navigation {
+    grid-area: chapters;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .organized-bar .reading-actions {
+    grid-area: actions;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+
+  .control-divider {
+    display: none;
+  }
+
+  .organized-bar .chapter-navigation .chapter-select {
+    width: auto;
+    min-width: 60px;
+    max-width: 120px;
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: var(--font-size-button);
+  }
+
+  .organized-bar .reading-actions .zoom-trigger {
+    height: auto;
+    min-height: var(--control-size);
+    min-width: 52px;
+    padding: 4px 6px;
+    font-size: var(--font-size-button);
+  }
+
+  .current-page-input {
+    width: 40px;
+    min-height: 32px;
+    font-size: var(--font-size-button);
+  }
+
+  .total-page-count {
+    font-size: var(--font-size-button);
+    min-width: 24px;
+  }
+
+  .update-banner {
+    bottom: 120px;
+  }
+
+  .reader-bottom .bar-popover {
+    position: static;
+  }
+
+  .reader-bottom .bar-popover-panel {
+    bottom: calc(100% + 10px);
+    right: 10px;
+    width: min(300px, calc(100vw - 20px));
+    max-height: calc(100dvh - 150px);
+    overflow: auto;
+  }
+
+  .settings-panel .setting-control > .dropdown-trigger {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 650px) {
+  .library-header {
+    height: 68px;
+    padding: 8px 20px;
+  }
+
+  .brand {
+    font-size: 29px;
+  }
+
+  .library-main {
+    margin: 0;
+    padding: 38px 20px 0;
+  }
+
+  h1 {
+    font-size: 41px;
+  }
+
+  .page-heading {
+    margin-bottom: 25px;
+  }
+
+  .upload-zone {
+    padding: 24px;
+  }
+
+  .upload-zone h2 {
+    font-size: 26px;
+  }
+
+  .upload-zone p {
+    font-size: 16px;
+  }
+
+  .upload-buttons {
+    gap: 8px;
+  }
+
+  .upload-buttons > .btn,
+  .upload-buttons > button {
+    font-size: var(--font-size-button);
+  }
+
+  .manga-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .collection-heading {
+    margin-top: 34px;
+  }
+
+  .collection-heading h2 {
+    font-size: 26px;
+  }
+
+  .collection-heading > span {
+    font-size: 16px;
+  }
+
+  .library-footer {
+    margin-top: auto;
+  }
+
+  .settings-panel:not(.tabbed-modal) {
+    padding: 23px 20px;
+  }
+
+  .settings-panel .setting-row,
+  .settings-panel .setting-row.setting-row-actions {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .settings-panel .setting-control,
+  .settings-panel .setting-control .button-row {
+    justify-content: flex-start;
+  }
+
+  .dialog-heading h2 {
+    font-size: 26px;
+  }
+
+  .modal-heading .dialog-heading h2 {
+    font-size: var(--font-size-title);
+  }
+
+  .modal-heading {
+    padding: 17px 19px 12px;
+  }
+
+  .modal-heading > p {
+    font-size: 16px;
+  }
+
+  .settings-tabs {
+    padding: 0 12px;
+    gap: 0;
+  }
+
+  .settings-tab-btn {
+    flex: 1;
+    padding: 10px 6px;
+    font-size: var(--font-size-ui);
+  }
+
+  .settings-tab-body {
+    padding: 0 20px 16px;
+  }
+
+  .tabbed-modal.settings-panel {
+    height: calc(100dvh - 32px);
+    max-height: calc(100dvh - 32px);
+  }
+
+  .shortcuts-modal,
+  .import-modal {
+    padding: 20px;
+  }
+
+  .shortcuts-table {
+    font-size: 16px;
+  }
+
+  .import-choice {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .import-choice select {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .reader-top {
+    gap: 4px;
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+
+  .reader-top > .btn.icon {
+    width: 33px;
+  }
+
+  .reader-top > select {
+    max-width: 110px;
+    width: 27vw;
+    font-size: var(--font-size-button);
+  }
+
+  .reader-title {
+    min-width: 0;
+  }
+
+  .btn.icon {
+    min-height: 42px;
+    width: 38px;
+  }
+
+  .reader-bottom {
+    gap: 3px 9px;
+    justify-content: center;
+  }
+
+  .reader-bottom .chapter-nav {
+    margin: 0;
+  }
+
+  .reader-bottom .btn.icon {
+    width: 31px;
+  }
+
+  .reader-page,
+  .layout-auto .reader-page {
+    width: min(calc(100vw * var(--zoom, 1)), calc(var(--native-width) * var(--zoom, 1)));
+  }
+
+  .layout-height .reader-page {
+    width: min(
+      calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
+      calc(var(--native-width) * var(--zoom, 1))
+    );
+  }
+
+  .reader-error {
+    top: 60px;
+    width: 90vw;
+  }
+
+  .reader-gate h1 {
+    font-size: 32px;
+  }
+
+  .empty-shelf {
+    min-height: 150px;
+  }
+}
+
+@media (max-width: 600px) {
+  .shelf-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .shelf-sort {
+    align-self: flex-end;
+  }
+
+  .manga-details {
+    padding: 16px 18px 40px;
+  }
+
+  .manga-overview {
+    grid-template-columns: minmax(100px, 1fr) minmax(0, 1.5fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .manga-overview h1 {
+    font-size: 26px;
+  }
+
+  .manga-totals {
+    gap: 12px;
+    padding-block: 12px;
+  }
+
+  .manga-totals dd {
+    font-size: 20px;
+  }
+
+  .chapter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chapter-list-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 540px) {
+  .import-success-modal {
+    padding: 20px;
+  }
+
+  .import-success-title {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .import-success-cover {
+    aspect-ratio: 16/10;
+  }
+
+  .import-success-info {
+    padding: 0 0 44px;
+  }
+
+  .import-success-info h2 {
+    font-size: 27px;
+  }
+
+  .import-success-info dl {
+    margin-top: 20px;
+  }
+
+  .import-success-ok {
+    right: 20px;
+    bottom: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .import-choice > .dropdown-trigger {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .dropdown-item {
+    min-height: 42px;
+  }
+
+  .collection-heading h2 {
+    font-size: 24px;
+  }
+
+  .page-heading p {
+    min-height: 24px;
+    font-size: 16px;
+  }
+
+  .bookmark-section {
+    margin: 32px 0;
+  }
+
+  .bookmark-section-heading {
+    gap: 8px;
+  }
+
+  .bookmark-section-heading h2 {
+    font-size: 24px;
+  }
+
+  .bookmark-navigation {
+    gap: 4px;
+  }
+
+  .view-all-bookmarks-btn {
+    margin-right: 4px;
+  }
+
+  .bookmark-track {
+    gap: 14px;
+  }
+
+  .bookmark-track .bookmark-card {
+    flex-basis: 144px;
+  }
+
+  .bookmark-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 14px;
+  }
+
+  .bookmark-card .bookmark-remove {
+    --control-size: 36px;
+  }
+
+  .bookmarks-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .bookmark-tabs {
+    width: 100%;
+    display: flex;
+  }
+
+  .bookmark-tab-button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .shelf-sort.bookmark-sort {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 390px) {
+  .upload-zone .upload-buttons {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 359px) {
+  .reader-top.organized-bar,
+  .reader-bottom.organized-bar {
+    padding-left: 6px;
+    padding-right: 6px;
+    column-gap: 4px;
+  }
+
+  .organized-bar .reading-actions,
+  .organized-bar .chapter-navigation {
+    gap: 2px;
+  }
+
+  .organized-bar .reading-actions .zoom-trigger {
+    min-width: 42px;
+  }
+
+  .organized-bar .chapter-navigation .chapter-select {
+    width: auto;
+    min-width: 60px;
+    max-width: 96px;
+  }
+
+  .organized-bar .header-selectors {
+    justify-content: flex-start;
+  }
+}
+@media (pointer: coarse) and (min-width: 400px) {
+  :root {
+    --control-size: 44px;
+  }
+}

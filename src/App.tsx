@@ -316,6 +316,7 @@ export default function App() {
       }}
     >
       <input
+        className="manga-folder-input"
         hidden
         ref={fileInput}
         type="file"
@@ -328,6 +329,7 @@ export default function App() {
         }}
       />
       <input
+        className="manga-files-input"
         hidden
         ref={imageInput}
         type="file"
@@ -418,7 +420,7 @@ export default function App() {
         <div className="update-banner" role="status">
           A new Reader version is ready.{' '}
           <button
-            className="btn"
+            className="btn apply-update-btn"
             disabled={updating || busy}
             onClick={async () => {
               setUpdating(true);
@@ -436,7 +438,7 @@ export default function App() {
           </button>
           {updateError && <span role="alert">{updateError}</span>}
           <details className="update-help">
-            <summary>Need to refresh manually?</summary>
+            <summary className="manual-update-help-toggle">Need to refresh manually?</summary>
             <p>
               Return to your library first to save your reading position. Then press{' '}
               <strong>Ctrl + Shift + R</strong> on Windows/Linux, or <strong>⌘ + Shift + R</strong>{' '}
@@ -457,7 +459,7 @@ export default function App() {
         <div className="toast" role="status">
           {notice}
           <button
-            className="btn icon close-btn"
+            className="btn icon close-btn dismiss-notification-btn"
             onClick={() => notify('')}
             aria-label="Dismiss notification"
           >

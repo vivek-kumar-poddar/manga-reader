@@ -125,17 +125,33 @@ export function CardMenu({
       }}
     >
       {needsRelink && (
-        <button type="button" className="btn" onClick={onRelink}>
+        <button
+          type="button"
+          className="btn manga-menu-action-btn manga-menu-relink-btn"
+          onClick={onRelink}
+        >
           <FolderSync size={16} /> Re-link / re-index
         </button>
       )}
-      <button type="button" className="btn" onClick={onMarkRead}>
+      <button
+        type="button"
+        className="btn manga-menu-action-btn manga-menu-mark-read-btn"
+        onClick={onMarkRead}
+      >
         <Check size={16} /> Mark all read
       </button>
-      <button type="button" className="btn" onClick={onMarkUnread}>
+      <button
+        type="button"
+        className="btn manga-menu-action-btn manga-menu-mark-unread-btn"
+        onClick={onMarkUnread}
+      >
         <BookOpen size={16} /> Mark all unread
       </button>
-      <button type="button" className="btn delete" onClick={onRemove}>
+      <button
+        type="button"
+        className="btn delete manga-menu-action-btn manga-menu-remove-btn"
+        onClick={onRemove}
+      >
         <Trash2 size={16} /> Remove
       </button>
     </div>
@@ -154,6 +170,7 @@ export function CardMenu({
       }}
     >
       <summary
+        className="manga-menu-toggle-btn"
         ref={summaryRef}
         aria-label={'Options for ' + title}
         aria-expanded={open}

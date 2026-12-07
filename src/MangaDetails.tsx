@@ -191,14 +191,23 @@ export default function MangaDetails() {
             </span>
           </Link>
           <div className="header-actions">
-            <Link className="btn icon" to="/" aria-label="Home" title="Home">
+            <Link className="btn icon manga-details-home-btn" to="/" aria-label="Home" title="Home">
               <Home size={19} />
             </Link>
-            <Link className="btn icon" to="/bookmarks" aria-label="Bookmarks" title="Bookmarks">
+            <Link
+              className="btn icon manga-details-bookmarks-btn"
+              to="/bookmarks"
+              aria-label="Bookmarks"
+              title="Bookmarks"
+            >
               <BookMarked size={19} />
             </Link>
             <ThemeButton />
-            <IconButton label="Settings" onClick={openSettings}>
+            <IconButton
+              className="manga-details-settings-btn"
+              label="Settings"
+              onClick={openSettings}
+            >
               <Settings size={19} />
             </IconButton>
           </div>
@@ -206,7 +215,7 @@ export default function MangaDetails() {
       </div>
       <main className="manga-details">
         <nav className="manga-details-nav" aria-label="Manga navigation">
-          <Link to="/" className="btn secondary">
+          <Link to="/" className="btn secondary manga-not-found-library-btn">
             ← Library
           </Link>
         </nav>
@@ -215,7 +224,10 @@ export default function MangaDetails() {
         ) : failure ? (
           <div role="alert">
             {failure}{' '}
-            <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>
+            <button
+              className="btn secondary manga-details-retry-btn"
+              onClick={() => setRetry((n) => n + 1)}
+            >
               Retry
             </button>
           </div>
@@ -289,6 +301,7 @@ export default function MangaDetails() {
                 >
                   <Search size={18} aria-hidden="true" />
                   <input
+                    className="chapter-number-search-input"
                     type="search"
                     inputMode="numeric"
                     aria-label="Search by chapter number"
@@ -300,6 +313,7 @@ export default function MangaDetails() {
                 <label>
                   Sort chapters
                   <Dropdown
+                    className="chapter-sort-select"
                     aria-label="Sort chapters"
                     value={sort}
                     onChange={(event) => setSort(event.target.value as ChapterSort)}

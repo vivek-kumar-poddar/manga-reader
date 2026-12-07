@@ -232,11 +232,16 @@ export function Library({
             </span>
           </Link>
           <div className="header-actions">
-            <Link className="btn icon" to="/bookmarks" aria-label="Bookmarks" title="Bookmarks">
+            <Link
+              className="btn icon library-bookmarks-btn"
+              to="/bookmarks"
+              aria-label="Bookmarks"
+              title="Bookmarks"
+            >
               <BookMarked size={19} />
             </Link>
             <ThemeButton />
-            <IconButton label="Settings" onClick={openSettings}>
+            <IconButton className="library-settings-btn" label="Settings" onClick={openSettings}>
               <Gear size={19} />
             </IconButton>
           </div>
@@ -251,7 +256,7 @@ export function Library({
           {library.length > 0 && (
             <button
               type="button"
-              className={'btn blue' + (uploadOpen ? ' is-open' : '')}
+              className={'btn blue upload-menu-btn' + (uploadOpen ? ' is-open' : '')}
               aria-expanded={showUploadZone}
               aria-controls={showUploadZone ? 'library-upload-zone' : undefined}
               disabled={busy}
@@ -288,22 +293,19 @@ export function Library({
               setDrag(false);
               if (!busy && !desktopAPI.isDesktop) drop(Array.from(e.dataTransfer.items));
             }}
-            className={
-              'upload-zone group bg-white dark:bg-zinc-900 min-h-[350px] p-8 rounded w-full flex flex-col items-center justify-center relative cursor-pointer shadow ' +
-              (drag ? 'dragging' : '')
-            }
+            className={drag ? 'upload-zone dragging' : 'upload-zone'}
           >
             {busy ? (
               <>
                 <LoaderCircle className="spin" size={26} />
                 <strong className="index-count" aria-live="polite">
-                  {scan.phase === 'index' ? 'Saving…' : `${scan.done} found`}
+                  {scan.phase === 'index' ? 'Savingâ€¦' : `${scan.done} found`}
                 </strong>
                 <span>
-                  {scan.phase === 'index' ? 'Adding to your library…' : 'Preparing your manga…'}
+                  {scan.phase === 'index' ? 'Adding to your libraryâ€¦' : 'Preparing your mangaâ€¦'}
                 </span>
                 <span className="subtle">{scan.title}</span>
-                <button className="btn secondary" onClick={cancel}>
+                <button className="btn secondary cancel-import-btn" onClick={cancel}>
                   Cancel import
                 </button>
               </>
@@ -314,14 +316,17 @@ export function Library({
                 </h2>
                 <p>Drop manga folders here, or choose your files.</p>
                 <div className="upload-buttons">
-                  <button className="btn blue" onClick={() => void pick()}>
+                  <button className="btn blue choose-manga-folder-btn" onClick={() => void pick()}>
                     <span className="btn-label">Choose a folder</span>
                     <span className="btn-icon-divider" aria-hidden="true">
                       <UploadIcon size={16} />
                     </span>
                   </button>
-                  <button className="btn secondary" onClick={() => setSupported(true)}>
-                    <span className="btn-label">What’s supported</span>
+                  <button
+                    className="btn secondary supported-imports-btn"
+                    onClick={() => setSupported(true)}
+                  >
+                    <span className="btn-label">Whatâ€™s supported</span>
                     <span className="btn-icon-divider" aria-hidden="true">
                       <Info size={16} />
                     </span>
@@ -347,6 +352,7 @@ export function Library({
               {library.length > 1 && (
                 <label className="shelf-sort">
                   <Dropdown
+                    className="manga-shelf-sort-select"
                     aria-label="Sort manga shelf"
                     value={shelfSort}
                     onChange={(e) =>
@@ -357,7 +363,7 @@ export function Library({
                     }
                   >
                     <option value="recent">Recent activity</option>
-                    <option value="title">Title A–Z</option>
+                    <option value="title">Title Aâ€“Z</option>
                     <option value="added">Newest added</option>
                     <option value="progress">Most completed</option>
                   </Dropdown>
@@ -426,7 +432,7 @@ export function Library({
                             type="button"
                             className={
                               'btn icon manga-bookmark-btn' +
-                              (bookmarkedIds.has(m.id) ? ' bookmarked' : '')
+                              (bookmarkedIds.has(m.id) ? ' bookmarked delete' : '')
                             }
                             onClick={(e) => void toggleMangaBookmark(m, e)}
                             title={
@@ -524,7 +530,7 @@ export function Library({
         )}
 
         <footer className="library-footer">
-          <span>By Vivek Kr. Poddar · v{APP_VERSION}</span>
+          <span>By Vivek Kr. Poddar Â· v{APP_VERSION}</span>
           <span>A quieter way to read.</span>
         </footer>
       </main>
@@ -533,17 +539,20 @@ export function Library({
         open={!!removeId}
         onClose={() => setRemoveId(undefined)}
         title="Remove this title?"
-        className="confirm-modal"
-        description="Only this title’s saved metadata, cover, bookmarks, and reading progress will be removed. Your original files stay untouched."
+        className="confirm-modal destructive-confirm"
+        description="Only this titleâ€™s saved metadata, cover, bookmarks, and reading progress will be removed. Your original files stay untouched."
       >
         <div className="button-row">
           <button
-            className="btn delete"
+            className="btn delete confirm-remove-manga-btn"
             onClick={() => void remove().catch((e) => notify(errorMessage(e)))}
           >
             Remove title
           </button>
-          <button className="btn secondary" onClick={() => setRemoveId(undefined)}>
+          <button
+            className="btn secondary cancel-remove-manga-btn"
+            onClick={() => setRemoveId(undefined)}
+          >
             Cancel
           </button>
         </div>

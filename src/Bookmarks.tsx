@@ -522,7 +522,7 @@ export function BookmarkShelf({
       open={!!confirmMark}
       onClose={() => setConfirmMark(null)}
       title="Remove this bookmark?"
-      className="confirm-modal"
+      className="confirm-modal destructive-confirm"
       description={
         confirmMark?.position.mangaBookmark
           ? `Remove manga bookmark for “${confirmMark.manga.title}”?`
@@ -531,7 +531,7 @@ export function BookmarkShelf({
     >
       <div className="button-row">
         <button
-          className="btn delete"
+          className="btn delete confirm-remove-bookmark-btn"
           onClick={() => {
             if (confirmMark) {
               const target = confirmMark;
@@ -542,7 +542,10 @@ export function BookmarkShelf({
         >
           Remove bookmark
         </button>
-        <button className="btn secondary" onClick={() => setConfirmMark(null)}>
+        <button
+          className="btn secondary cancel-remove-bookmark-btn"
+          onClick={() => setConfirmMark(null)}
+        >
           Cancel
         </button>
       </div>
@@ -556,11 +559,11 @@ export function BookmarkShelf({
           <div className="bookmark-section-heading">
             <h2>Your bookmarks</h2>
             <div className="bookmark-navigation">
-              <Link to="/bookmarks" className="btn">
+              <Link to="/bookmarks" className="btn view-all-bookmarks-btn">
                 View all
               </Link>
               <button
-                className="btn icon"
+                className="btn icon previous-next-bookmark-btn"
                 aria-label="Previous bookmarks"
                 disabled={edges.start}
                 onClick={() => move(-1)}
@@ -568,7 +571,7 @@ export function BookmarkShelf({
                 <ChevronLeft size={18} />
               </button>
               <button
-                className="btn icon"
+                className="btn icon previous-next-bookmark-btn"
                 aria-label="Next bookmarks"
                 disabled={edges.end}
                 onClick={() => move(1)}
@@ -684,6 +687,7 @@ export function BookmarkShelf({
           {activeMarks.length > 0 && (
             <label className="shelf-sort bookmark-sort">
               <Dropdown
+                className="bookmark-sort-select"
                 aria-label="Sort bookmarks"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as BookmarkSort)}
@@ -745,11 +749,11 @@ export default function BookmarksPage() {
             </span>
           </Link>
           <div className="header-actions">
-            <Link className="btn icon" to="/" aria-label="Home" title="Home">
+            <Link className="btn icon bookmarks-home-btn" to="/" aria-label="Home" title="Home">
               <Home size={19} />
             </Link>
             <ThemeButton />
-            <IconButton label="Settings" onClick={openSettings}>
+            <IconButton className="bookmarks-settings-btn" label="Settings" onClick={openSettings}>
               <Settings size={19} />
             </IconButton>
           </div>
@@ -767,7 +771,9 @@ export default function BookmarksPage() {
         <BookmarkShelf onCountChange={setBookmarkCount} />
         <footer className="library-footer">
           <span>By Vivek Kr. Poddar · v{APP_VERSION}</span>
-          <Link to="/">Back to your library</Link>
+          <Link className="bookmark-not-found-library-link" to="/">
+            Back to your library
+          </Link>
         </footer>
       </main>
     </>

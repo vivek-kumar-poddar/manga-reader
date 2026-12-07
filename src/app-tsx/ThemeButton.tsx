@@ -6,6 +6,7 @@ export function ThemeButton() {
   const { settings, setSettings } = useApp();
   return (
     <IconButton
+      className="theme-toggle-btn"
       label="Toggle light / dark theme"
       onClick={() =>
         setSettings({

@@ -1025,16 +1025,16 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
       {failure && (
         <div className="reader-error" role="alert">
           {failure}{' '}
-          <button className="btn" onClick={() => void relink(manga)}>
+          <button className="btn reader-error-relink-btn" onClick={() => void relink(manga)}>
             Re-link
           </button>
           {chapter.pages.some((p) => p.dimensionsPending) && (
-            <button className="btn" onClick={retryPreparation}>
+            <button className="btn retry-preparation-btn" onClick={retryPreparation}>
               Retry preparation
             </button>
           )}
           <button
-            className="btn icon close-btn"
+            className="btn icon close-btn dismiss-reader-error-btn"
             aria-label="Dismiss reader error"
             onClick={() => setFailure('')}
           >
@@ -1071,7 +1071,7 @@ export function ReaderView({ manga, initialAllowed }: { manga: Manga; initialAll
         >
           <button
             type="button"
-            className="next-chapter-btn"
+            className="next-chapter-btn next-chapter-toast-btn"
             onClick={() => void goChapter(ci + 1, true)}
             tabIndex={showNextChapterNotification ? 0 : -1}
             aria-label={`Read Next Chapter ${nextChapterNumber}`}

@@ -37,7 +37,7 @@ export function ReaderHeader({
     >
       <div className="bar-left header-identity">
         <Link
-          className="btn icon"
+          className="btn icon reader-home-btn"
           to="/"
           aria-label="Home"
           title="Home"
@@ -48,7 +48,7 @@ export function ReaderHeader({
           <Home size={19} />
         </Link>
         <Link
-          className="reader-title truncate"
+          className="reader-title"
           title={manga.title}
           to={mangaDetailsPath(manga)}
           onClick={async (event) => {
@@ -111,11 +111,15 @@ export function ReaderHeader({
         </Dropdown>
       </div>
       <div className="bar-right header-actions">
-        <IconButton label="Keyboard shortcuts" onClick={onOpenShortcuts}>
+        <IconButton
+          className="reader-shortcuts-btn"
+          label="Keyboard shortcuts"
+          onClick={onOpenShortcuts}
+        >
           <Keyboard size={19} />
         </IconButton>
         <ThemeButton />
-        <IconButton label="Settings" onClick={onOpenSettings}>
+        <IconButton className="reader-settings-btn" label="Settings" onClick={onOpenSettings}>
           <Settings size={19} />
         </IconButton>
       </div>

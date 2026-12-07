@@ -40,7 +40,7 @@ export function Modal({
           <div className="dialog-heading">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close asChild>
-              <button className="btn icon close-btn" aria-label="Close popup">
+              <button className="btn icon close-btn close-dialog-btn" aria-label="Close popup">
                 <X size={16} />
               </button>
             </Dialog.Close>
@@ -70,7 +70,7 @@ function Tabs({
         <button
           key={n}
           type="button"
-          className="btn"
+          className="btn import-tab-btn"
           role="tab"
           id={id + '-' + i}
           aria-selected={value === i}
@@ -487,6 +487,7 @@ export function ImportDialog({
           <label className="import-choice" key={i}>
             <span>{source.title}</span>
             <Dropdown
+              className="import-folder-grouping-select"
               aria-label={'Folder grouping for ' + source.title}
               value={modes[i] ? 'collection' : 'single'}
               onChange={(e) => {
@@ -516,6 +517,7 @@ export function ImportDialog({
               <label>
                 Title
                 <input
+                  className="import-title-input"
                   value={plan.source.title}
                   onChange={(e) => {
                     const nextTitle = e.target.value;
@@ -534,6 +536,7 @@ export function ImportDialog({
                 <label>
                   Save as
                   <Dropdown
+                    className="import-target-select"
                     aria-label="Save as"
                     value={plan.targetId || 'new'}
                     onChange={(e) => {
@@ -568,6 +571,7 @@ export function ImportDialog({
                 <label>
                   Sort
                   <Dropdown
+                    className="import-sort-select"
                     aria-label="Sort"
                     value={plan.sort}
                     onChange={(e) =>
@@ -585,7 +589,7 @@ export function ImportDialog({
                 </label>
               </div>
               <details>
-                <summary>
+                <summary className="import-chapter-preview-toggle">
                   {groups.length} chapters · {candidateCount} candidate images — view grouping
                 </summary>
                 <ul>
@@ -599,7 +603,9 @@ export function ImportDialog({
               </details>
               {plan.source.issues.length > 0 && (
                 <details>
-                  <summary>{plan.source.issues.length} discovery issues</summary>
+                  <summary className="import-discovery-issues-toggle">
+                    {plan.source.issues.length} discovery issues
+                  </summary>
                   <ul>
                     {plan.source.issues.slice(0, 30).map((issue, n) => (
                       <li key={n}>
@@ -616,6 +622,7 @@ export function ImportDialog({
       {mismatch && (
         <label className="match-warning">
           <input
+            className="confirm-import-mismatch-toggle"
             type="checkbox"
             checked={confirmed}
             onChange={(e) => setConfirmed(e.target.checked)}
@@ -631,7 +638,7 @@ export function ImportDialog({
       )}
       <div className="button-row">
         <button
-          className="btn blue"
+          className="btn blue confirm-import-btn"
           disabled={
             loading ||
             checking ||
@@ -649,7 +656,7 @@ export function ImportDialog({
         >
           Import {plans.length} {plans.length === 1 ? 'title' : 'titles'}
         </button>
-        <button className="btn secondary" onClick={onClose}>
+        <button className="btn secondary cancel-import-preview-btn" onClick={onClose}>
           Cancel
         </button>
       </div>

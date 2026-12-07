@@ -46,6 +46,7 @@ export default function AppearanceTab({
           </div>
           <div className="setting-control">
             <Dropdown
+              className="theme-select"
               id="setting-theme"
               aria-label="Theme"
               value={s.theme}
@@ -68,6 +69,7 @@ export default function AppearanceTab({
           </div>
           <div className="setting-control">
             <Dropdown
+              className="font-scale-select"
               id="setting-font-scale"
               aria-label="Text and UI font scaling"
               value={currentScale}
@@ -98,6 +100,7 @@ export default function AppearanceTab({
           </div>
           <div className="setting-control">
             <input
+              className="auto-hide-bars-toggle"
               id="setting-auto-hide"
               type="checkbox"
               checked={s.autoHideBars}
@@ -116,6 +119,7 @@ export default function AppearanceTab({
           </div>
           <div className="setting-control">
             <input
+              className="reduced-motion-toggle"
               id="setting-reduced-motion"
               type="checkbox"
               checked={s.reduced}
@@ -138,6 +142,7 @@ export default function AppearanceTab({
           </div>
           <div className="setting-control">
             <input
+              className="low-quality-image-toggle"
               id="setting-low-quality"
               type="checkbox"
               checked={s.lowQuality}
@@ -158,7 +163,7 @@ export default function AppearanceTab({
           <div className="setting-control">
             <div className="button-row">
               <button
-                className="btn secondary"
+                className="btn secondary restore-default-settings-btn"
                 onClick={() => {
                   setSettings(defaults);
                   notify('Default preferences restored. Your library and progress are unchanged.');

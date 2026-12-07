@@ -90,7 +90,7 @@ export function ReaderFooter({
     >
       <div className="bar-left chapter-navigation" role="group" aria-label="Chapter navigation">
         <button
-          className="btn icon prev-chapter-btn"
+          className="btn icon prev-chapter-btn previous-next-chapter-btn"
           disabled={ci === 0}
           aria-label="Previous chapter"
           title="Previous chapter"
@@ -112,7 +112,7 @@ export function ReaderFooter({
           ))}
         </Dropdown>
         <button
-          className="btn icon next-chapter-btn"
+          className="btn icon next-chapter-btn previous-next-chapter-btn"
           disabled={ci === manga.chapters.length - 1}
           aria-label="Next chapter"
           title="Complete this chapter and open the next"
@@ -178,7 +178,7 @@ export function ReaderFooter({
         </button>
         <details className="bar-popover playback-menu" name="reader-controls">
           <summary
-            className="btn icon"
+            className="btn icon reader-playback-menu-btn"
             aria-label="Autoplay and bookmark options"
             title="Autoplay and bookmarks"
           >
@@ -188,6 +188,7 @@ export function ReaderFooter({
             <label>
               {s.mode === 'continuous' ? 'Sec / screen' : 'Sec / page'}
               <Dropdown
+                className="reader-playback-seconds-select"
                 aria-label={
                   s.mode === 'continuous'
                     ? 'Seconds per screen presets'
@@ -214,6 +215,7 @@ export function ReaderFooter({
               <label>
                 Custom
                 <input
+                  className="reader-custom-playback-seconds-input"
                   aria-label={
                     s.mode === 'continuous'
                       ? 'Custom seconds per screen'
@@ -236,6 +238,7 @@ export function ReaderFooter({
             <label>
               Chapter end
               <Dropdown
+                className="reader-end-action-select"
                 aria-label="Chapter end"
                 value={s.endAction}
                 onChange={(e) =>
@@ -252,12 +255,19 @@ export function ReaderFooter({
               </Dropdown>
             </label>
             <div className="popover-menu-actions">
-              <button className="btn secondary" onClick={onToggleBookmark}>
+              <button
+                className={
+                  bookmarked
+                    ? 'btn delete reader-bookmark-btn'
+                    : 'btn secondary reader-bookmark-btn'
+                }
+                onClick={onToggleBookmark}
+              >
                 <Bookmark size={16} />
                 {bookmarked ? 'Remove bookmark' : 'Bookmark page'}
               </button>
               <button
-                className="btn secondary"
+                className="btn secondary reader-bookmarks-btn"
                 onClick={async () => {
                   await onBeforeNavigate();
                   navigate('/bookmarks');
@@ -268,14 +278,14 @@ export function ReaderFooter({
               {s.mode === 'single' && (
                 <div className="popover-page-buttons">
                   <button
-                    className="btn secondary"
+                    className="btn secondary previous-next-page-btn"
                     disabled={groupIndex === 0}
                     onClick={() => onStep(-1)}
                   >
                     <ChevronLeft size={16} /> Prev
                   </button>
                   <button
-                    className="btn secondary"
+                    className="btn secondary previous-next-page-btn"
                     disabled={groupIndex === totalGroups - 1}
                     onClick={() => onStep(1)}
                   >

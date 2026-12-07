@@ -132,7 +132,10 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
             <div className="dialog-heading">
               <Dialog.Title>Settings</Dialog.Title>
               <Dialog.Close asChild>
-                <button className="btn icon close-btn" aria-label="Close settings">
+                <button
+                  className="btn icon close-btn close-settings-btn"
+                  aria-label="Close settings"
+                >
                   <X size={20} />
                 </button>
               </Dialog.Close>
@@ -145,7 +148,7 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                 key={name}
                 type="button"
                 role="tab"
-                className="btn"
+                className="btn settings-tab-btn"
                 id={'settings-tab-' + name}
                 aria-controls={'settings-panel-' + name}
                 aria-selected={tab === name}

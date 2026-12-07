@@ -17,7 +17,7 @@ export function IndexingGate({
         {progress[0]} / {progress[1] || '…'}
       </h1>
       <p>Updating your folder index. Saved reading progress is preserved.</p>
-      <button className="btn secondary" onClick={onCancel}>
+      <button className="btn secondary cancel-import-btn" onClick={onCancel}>
         Cancel import
       </button>
     </main>
@@ -38,7 +38,7 @@ export function NotFoundGate() {
     <main className="reader-gate">
       <BookOpen size={32} />
       <h1>This title isn’t in your library.</h1>
-      <Link className="btn primary" to="/">
+      <Link className="btn primary reader-gate-library-btn" to="/">
         Back to library
       </Link>
     </main>
@@ -52,10 +52,10 @@ export function NoPagesGate({ manga }: { manga: Manga }) {
       <h1>No readable pages in this title</h1>
       <p>"{manga.title || 'Untitled'}" does not contain any readable chapter or page data.</p>
       <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
-        <Link className="btn primary" to="/">
+        <Link className="btn primary reader-gate-library-btn" to="/">
           Back to library
         </Link>
-        <Link className="btn secondary" to={mangaDetailsPath(manga)}>
+        <Link className="btn secondary reader-gate-details-btn" to={mangaDetailsPath(manga)}>
           Title details
         </Link>
       </div>
@@ -74,10 +74,10 @@ export function RelinkGate({ manga, onRelink }: { manga: Manga; onRelink: () => 
           ? 'Your browser needs permission to read this folder again. Choose “Allow on every visit” in the browser prompt, if offered, to remember access.'
           : 'This folder was added with temporary access. Choose the same folder again; your saved progress is kept. For remembered access, use Choose a folder in a browser that supports it.'}
       </p>
-      <button className="btn primary" onClick={onRelink}>
+      <button className="btn primary reader-gate-relink-btn" onClick={onRelink}>
         Re-link folder
       </button>
-      <Link className="text-button" to="/">
+      <Link className="text-button reader-gate-library-btn" to="/">
         Back to library
       </Link>
     </main>

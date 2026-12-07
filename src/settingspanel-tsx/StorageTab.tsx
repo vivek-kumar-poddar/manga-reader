@@ -87,7 +87,10 @@ export default function StorageTab({
           </div>
           <div className="setting-control">
             <div className="button-row">
-              <button className="btn secondary" onClick={() => void updateStorage()}>
+              <button
+                className="btn secondary refresh-storage-btn"
+                onClick={() => void updateStorage()}
+              >
                 <RefreshCw size={16} /> Refresh details
               </button>
             </div>
@@ -123,13 +126,13 @@ export default function StorageTab({
           <div className="setting-control">
             <div className="button-row">
               <button
-                className="btn secondary"
+                className="btn secondary export-backup-btn"
                 onClick={() => void exportData().catch(() => notify('Could not export backup.'))}
               >
                 <Download size={16} /> Export metadata
               </button>
               <button
-                className="btn blue"
+                className="btn blue import-backup-btn"
                 onClick={() => {
                   if (desktopAPI.isDesktop && desktopAPI.importBackupFromFile) {
                     void importFromDialog();
@@ -141,6 +144,7 @@ export default function StorageTab({
                 <Upload size={16} /> Import backup
               </button>
               <input
+                className="backup-file-input"
                 hidden
                 ref={inputRef}
                 type="file"
@@ -155,10 +159,10 @@ export default function StorageTab({
         </div>
       </section>
       <section>
-        <h3>Clear saved data</h3>
+        <h3 className="destructive-text">Clear saved data</h3>
         {confirmAction ? (
           <div
-            className="inline-confirm setting-row setting-row-actions"
+            className="inline-confirm setting-row setting-row-actions destructive-text"
             role="group"
             aria-label="Confirm data removal"
           >
@@ -174,11 +178,15 @@ export default function StorageTab({
             </div>
             <div className="setting-control">
               <div className="button-row">
-                <button className="btn delete" disabled={clearing} onClick={() => void clear()}>
+                <button
+                  className="btn delete confirm-clear-data-btn"
+                  disabled={clearing}
+                  onClick={() => void clear()}
+                >
                   {clearing ? 'Clearing…' : 'Confirm clear'}
                 </button>
                 <button
-                  className="btn secondary"
+                  className="btn secondary cancel-clear-data-btn"
                   disabled={clearing}
                   onClick={() => setConfirmAction(null)}
                 >
@@ -196,11 +204,14 @@ export default function StorageTab({
             </div>
             <div className="setting-control">
               <div className="button-row">
-                <button className="btn delete" onClick={() => setConfirmAction('progress')}>
+                <button
+                  className="btn delete clear-progress-btn"
+                  onClick={() => setConfirmAction('progress')}
+                >
                   Clear reading progress
                 </button>
                 <button
-                  className="btn delete"
+                  className="btn delete clear-thumbnail-cache-btn"
                   onClick={async () => {
                     if (desktopAPI.isDesktop && desktopAPI.clearThumbnails) {
                       await desktopAPI.clearThumbnails();
@@ -213,7 +224,10 @@ export default function StorageTab({
                 >
                   Clear thumbnail cache
                 </button>
-                <button className="btn delete" onClick={() => setConfirmAction('all')}>
+                <button
+                  className="btn delete clear-library-btn"
+                  onClick={() => setConfirmAction('all')}
+                >
                   Clear all manga data
                 </button>
               </div>
@@ -232,7 +246,7 @@ export default function StorageTab({
           <div className="setting-control">
             <div className="button-row">
               <button
-                className="btn secondary"
+                className="btn secondary export-diagnostics-btn"
                 onClick={async () => {
                   const logs = (await desktopAPI.getDiagnostics?.()) ?? [];
                   if (!logs.length) {

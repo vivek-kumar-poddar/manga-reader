@@ -20,6 +20,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="reading-mode-select"
               id="setting-reading-mode"
               aria-label="Reading mode"
               value={s.mode}
@@ -38,6 +39,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="page-fitting-select"
               id="setting-page-fitting"
               aria-label="Page fitting"
               value={s.layout}
@@ -59,6 +61,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="max-page-width-select"
               id="setting-max-width"
               aria-label="Maximum width"
               value={s.maxWidth}
@@ -80,6 +83,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="page-direction-select"
               id="setting-direction"
               aria-label="Page-turn direction"
               value={s.direction}
@@ -101,6 +105,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <input
+              className="two-page-spread-toggle"
               id="setting-spread"
               type="checkbox"
               checked={s.spread}
@@ -116,6 +121,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <input
+              className="single-cover-toggle"
               id="setting-single-cover"
               type="checkbox"
               checked={s.singleCover}
@@ -139,6 +145,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="playback-seconds-select"
               id="setting-seconds"
               aria-label={s.mode === 'continuous' ? 'Seconds per screen' : 'Seconds per page'}
               value={s.customSeconds ? 'custom' : s.seconds}
@@ -168,6 +175,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
             </div>
             <div className="setting-control">
               <input
+                className="custom-playback-seconds-input"
                 id="setting-custom-seconds"
                 aria-label={
                   s.mode === 'continuous' ? 'Custom seconds per screen' : 'Custom seconds per page'
@@ -192,6 +200,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="playback-end-action-select"
               id="setting-end-action"
               aria-label="At the end of playback"
               value={s.endAction}
@@ -218,6 +227,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <Dropdown
+              className="playback-resume-delay-select"
               id="setting-resume-delay"
               aria-label="Resume after interaction"
               value={s.resumeDelay}
@@ -245,6 +255,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
           </div>
           <div className="setting-control">
             <input
+              className="confirm-delete-toggle"
               id="setting-confirm-delete"
               type="checkbox"
               checked={Boolean(s.confirmDelete)}

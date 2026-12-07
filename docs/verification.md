@@ -865,3 +865,20 @@ Migration step 74 addresses the 11 findings in the [memory audit](memory-audit.t
 - Chrome checks passed for cross-tab delete and clear, object-URL replacement and reactivation, single-revision import, backup contents, PNG/JPEG/WebP thumbnails, and oversized thumbnail rejection.
 - A two-tab Web Lock check observed one immediate attempt and one delayed retry, then verified cancellation stopped retries.
 - Mocked Tauri IPC verified that repeated update checks, install success, and install failure released their resource handles. A live signed update and production memory profiling were outside these checks.
+
+## Stylesheet rewrite
+
+Step 75 organized the stylesheet into feature files under `src/styles` and centralized the theme palettes in `theme.css`. Light and dark modes define the same 47 theme-specific properties. Components and portalled controls inherit them from the document root.
+
+- `npm run build` and `npm run build:desktop` passed, including both TypeScript targets.
+- A CSS parser check found no important declarations in the authored or built stylesheets and confirmed that the two palettes contain identical property names.
+- Chromium computed-style comparisons at 1,280 px and 420 px matched the sampled resting palette, radius, and shadow values from the previous stylesheet. The red bookmark-removal hover treatment intentionally changed.
+- Live Chromium checks covered both themes, loaded fonts, stable library width through a modal, portalled selects, red storage and title-removal actions, and mobile reader interactions. The mobile reader menus now anchor above the footer so their actions stay in view.
+
+## Control class names
+
+Step 76 added descriptive CSS classes to controls in bookmarks, the library, reader, settings, and import flows. Bookmark arrows share `.previous-next-bookmark-btn`, and the carousel link uses `.view-all-bookmarks-btn`. Existing button variants and accessibility attributes still apply.
+
+- A TypeScript JSX scan checked 137 interactive elements and found no missing specific classes.
+- `npm run typecheck` and `npm run format:check` passed.
+- Chromium confirmed that both bookmark arrows match the shared class, the View all link retains its destination, and the reader, settings, and destructive controls still work.
