@@ -1,13 +1,19 @@
 use super::atomic::write_atomic;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 use tauri::{AppHandle, Manager};
 
 #[derive(Default)]
 pub struct AllowedRoots {
-    pub active: RwLock<HashSet<PathBuf>>,
-    pub unavailable: RwLock<HashSet<PathBuf>>,
+    roots: RwLock<RootSets>,
+    persistence: Mutex<()>,
+}
+
+#[derive(Default)]
+struct RootSets {
+    active: HashSet<PathBuf>,
+    unavailable: HashSet<PathBuf>,
 }
 
 pub fn resolve_canonical_path(path: &Path) -> Option<PathBuf> {
@@ -36,8 +42,11 @@ pub fn resolve_canonical_path(path: &Path) -> Option<PathBuf> {
 impl AllowedRoots {
     pub fn new(active: HashSet<PathBuf>, unavailable: HashSet<PathBuf>) -> Self {
         Self {
-            active: RwLock::new(active),
-            unavailable: RwLock::new(unavailable),
+            roots: RwLock::new(RootSets {
+                active,
+                unavailable,
+            }),
+            persistence: Mutex::new(()),
         }
     }
 
@@ -54,86 +63,59 @@ impl AllowedRoots {
             return false;
         }
 
-        // 1. Check currently active canonical roots
-        {
-            let active = self.active.read().unwrap();
-            if !active.is_empty() && active.iter().any(|root| canonical.starts_with(root)) {
+        let to_check = {
+            let roots = self.roots.read().unwrap();
+            if roots.active.iter().any(|root| canonical.starts_with(root)) {
                 return true;
             }
-        }
-
-        // 2. Check if an unavailable root (e.g. re-attached drive) has become reachable
-        let mut promoted = false;
-        {
-            let mut unavail = self.unavailable.write().unwrap();
-            let mut to_promote = Vec::new();
-            for unavail_root in unavail.iter() {
-                if let Ok(c_root) = dunce::canonicalize(unavail_root) {
-                    if canonical.starts_with(&c_root) {
-                        to_promote.push((unavail_root.clone(), c_root));
-                    }
+            roots.unavailable.clone()
+        };
+        // Disconnected drives can block canonicalization. Leave the registry unlocked.
+        for unavailable in to_check {
+            if let Ok(resolved) = dunce::canonicalize(&unavailable) {
+                if !canonical.starts_with(&resolved) {
+                    continue;
+                }
+                let mut roots = self.roots.write().unwrap();
+                if roots.unavailable.remove(&unavailable) {
+                    roots.active.insert(resolved);
+                    return true;
+                }
+                if roots.active.contains(&resolved) {
+                    return true;
                 }
             }
-            for (u, c) in to_promote {
-                unavail.remove(&u);
-                self.active.write().unwrap().insert(c);
-                promoted = true;
-            }
         }
-        promoted
+        false
     }
 
     pub fn add_root(&self, path: PathBuf) {
         if let Ok(canonical) = dunce::canonicalize(&path) {
-            self.active.write().unwrap().insert(canonical);
+            self.roots.write().unwrap().active.insert(canonical);
         } else {
             // Fail closed for active authorization; preserve separately for relinking
-            self.unavailable.write().unwrap().insert(path);
+            self.roots.write().unwrap().unavailable.insert(path);
         }
     }
 
     pub fn revoke_root(&self, path: &Path) -> bool {
         let canonical = dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let mut active = self.active.write().unwrap();
-        let mut unavail = self.unavailable.write().unwrap();
-
-        let removed_active = active.remove(&canonical);
-        let removed_unavail = unavail.remove(path) || unavail.remove(&canonical);
-
-        let to_remove_active: Vec<PathBuf> = active
-            .iter()
-            .filter(|r| **r == canonical || r.starts_with(&canonical))
-            .cloned()
-            .collect();
-        for r in to_remove_active {
-            active.remove(&r);
-        }
-
-        let to_remove_unavail: Vec<PathBuf> = unavail
-            .iter()
-            .filter(|r| **r == canonical || r.starts_with(&canonical))
-            .cloned()
-            .collect();
-        for r in to_remove_unavail {
-            unavail.remove(&r);
-        }
-
-        removed_active || removed_unavail
+        let mut roots = self.roots.write().unwrap();
+        let before = roots.active.len() + roots.unavailable.len();
+        roots.active.retain(|root| !root.starts_with(&canonical));
+        roots
+            .unavailable
+            .retain(|root| !root.starts_with(path) && !root.starts_with(&canonical));
+        before != roots.active.len() + roots.unavailable.len()
     }
 
     pub fn clear(&self) {
-        self.active.write().unwrap().clear();
-        self.unavailable.write().unwrap().clear();
+        *self.roots.write().unwrap() = RootSets::default();
     }
 
     pub fn get_roots(&self) -> Vec<PathBuf> {
-        let mut all: Vec<PathBuf> = self.active.read().unwrap().iter().cloned().collect();
-        for unavail in self.unavailable.read().unwrap().iter() {
-            if !all.contains(unavail) {
-                all.push(unavail.clone());
-            }
-        }
-        all
+        let roots = self.roots.read().unwrap();
+        roots.active.union(&roots.unavailable).cloned().collect()
     }
 }
 
@@ -171,6 +153,9 @@ pub fn load_persisted_roots(app: &AppHandle) -> (HashSet<PathBuf>, HashSet<PathB
 }
 
 pub fn save_persisted_roots(app: &AppHandle, allowed: &AllowedRoots) {
+    let Ok(_save) = allowed.persistence.lock() else {
+        return;
+    };
     if let Ok(app_dir) = app.path().app_data_dir() {
         let _ = std::fs::create_dir_all(&app_dir);
         let file_path = app_dir.join("allowed_roots.json");

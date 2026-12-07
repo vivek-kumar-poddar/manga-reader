@@ -1135,6 +1135,39 @@ fn test_update_page_dimensions() {
     assert_eq!(page.dimensions_pending, None);
     // Revision stays untouched to avoid saveProgress stale conflicts
     assert_eq!(loaded.revision, Some(1));
+
+    // A late background result leaves already resolved dimensions and the reader revision alone.
+    let revision = super::queries::save_prepared_chapter_pages(
+        &mut conn,
+        "dim-1",
+        0,
+        &[(0, 100, 100, 12, 2.0)],
+        200.0,
+    )
+    .unwrap();
+    let loaded = get_manga(&conn, "dim-1").unwrap().unwrap();
+    assert_eq!(revision, 1);
+    assert_eq!(loaded.updated_at, 100.0);
+    assert_eq!(loaded.chapters[0].pages[0].width, 1400);
+    let result = save_progress(
+        &mut conn,
+        "dim-1",
+        0,
+        &PositionRecord {
+            page: 0,
+            path: Some("ch1/01.jpg".into()),
+            fraction: 0.25,
+            manga_bookmark: None,
+            timestamp: None,
+        },
+        false,
+        None,
+        true,
+        Some(1),
+        None,
+    )
+    .unwrap();
+    assert_eq!(result, "saved");
 }
 
 #[test]

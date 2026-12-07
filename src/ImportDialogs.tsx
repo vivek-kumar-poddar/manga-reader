@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Folder, FileImage } from 'lucide-react';
 import {
-  warmSources,
   chapterGroups,
   chapterPreviews,
   splitSource,
@@ -389,15 +388,28 @@ export function ImportDialog({
       const titlesMap = new Map<string, string>();
       let hasPageMismatch = false;
       for (const plan of plans) {
-        await warmSources([plan.source], { signal: controller.signal }, plan.sort);
+        controller.signal.throwIfAborted();
         if (!plan.targetId) continue;
         const previous = target?.id === plan.targetId ? target : await getManga(plan.targetId);
         if (!previous) continue;
         titlesMap.set(plan.targetId, previous.title);
-        const oldPages = previous.chapters.flatMap((c) => c.pages);
-        const sample = oldPages
-          .filter((_, i) => i % Math.max(1, Math.floor(oldPages.length / 24)) === 0)
-          .slice(0, 24);
+        const pageCount = previous.chapters.reduce(
+          (count, chapter) => count + chapter.pages.length,
+          0,
+        );
+        const step = Math.max(1, Math.floor(pageCount / 24));
+        const sample: Manga['chapters'][number]['pages'] = [];
+        let offset = 0;
+        let next = 0;
+        for (const chapter of previous.chapters) {
+          const end = offset + chapter.pages.length;
+          while (next < end && sample.length < 24) {
+            sample.push(chapter.pages[next - offset]);
+            next += step;
+          }
+          if (sample.length === 24) break;
+          offset = end;
+        }
         let matched = 0;
         for (const page of sample) {
           const candidate = plan.source.files.get(page.path);

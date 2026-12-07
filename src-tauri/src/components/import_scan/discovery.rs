@@ -1,11 +1,11 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::commands::config::record_opened_root_sync;
 use crate::commands::fs::{FsError, LibraryDiscovery, discover_library_core};
-use crate::commands::window::apply_progress_bar;
+use crate::commands::window::ImportProgress;
 use crate::import::ChapterPreviewDto;
 use crate::indexing::ScanProgress;
 
@@ -58,29 +58,14 @@ pub fn build_desktop_source_discovery(
     }
 }
 
-fn set_main_progress(app: &AppHandle, progress: f64) {
-    if let Some(window) = app.get_webview_window("main") {
-        apply_progress_bar(&window, progress);
-    }
-}
-
 pub async fn discover_desktop_source_core(
     app: &AppHandle,
     folder_path: &str,
     scan_id: Option<&str>,
     on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
 ) -> Result<DesktopSourceDiscoveryDto, FsError> {
-    struct ProgressResetGuard<'a>(&'a AppHandle);
-    impl<'a> Drop for ProgressResetGuard<'a> {
-        fn drop(&mut self) {
-            set_main_progress(self.0, -1.0);
-        }
-    }
-    let _guard = ProgressResetGuard(app);
-
-    let _ = record_opened_root_sync(app, folder_path);
+    let taskbar_progress = ImportProgress::start(app);
     let folder_title = extract_folder_title(folder_path);
-    set_main_progress(app, 2.0);
 
     let last_emit = Mutex::new(None::<Instant>);
     let progress_cb = |done: usize, total: usize| -> Result<(), ()> {
@@ -105,7 +90,7 @@ pub async fn discover_desktop_source_core(
             } else {
                 2.0
             };
-            set_main_progress(app, taskbar);
+            taskbar_progress.update(taskbar);
             on_progress(ScanProgress {
                 phase: "discover".to_string(),
                 done,
@@ -118,6 +103,12 @@ pub async fn discover_desktop_source_core(
 
     let discovery = discover_library_core(app, folder_path, scan_id, Some(&progress_cb)).await?;
     let dto = build_desktop_source_discovery(folder_path, &discovery);
+    let app_for_history = app.clone();
+    let selected_folder = folder_path.to_owned();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        record_opened_root_sync(&app_for_history, &selected_folder)
+    })
+    .await;
 
     let _ = on_progress(ScanProgress {
         phase: "discover".to_string(),

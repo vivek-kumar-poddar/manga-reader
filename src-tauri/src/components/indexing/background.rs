@@ -1,144 +1,100 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Manager};
 
-use crate::commands::fs::AllowedRoots;
-
 use super::chapter_prep::prepare_chapter_core;
-use super::types::{
-    ActiveJobPriority, ActiveMangaEntry, BackgroundJob, MAX_QUEUED_JOBS, PoppedBackgroundJob,
-};
+use super::types::{ActiveJobPriority, BackgroundJob, MAX_QUEUED_JOBS, PoppedBackgroundJob};
+
+const MAX_ACTIVE_JOBS: usize = 2;
 
 #[derive(Default)]
-pub struct BackgroundQueueState {
-    queue: Mutex<VecDeque<BackgroundJob>>,
-    cancelled: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    running: AtomicBool,
-    active_manga: Mutex<Option<ActiveMangaEntry>>,
+pub struct BackgroundQueueState(Mutex<BackgroundQueue>);
+
+#[derive(Default)]
+struct BackgroundQueue {
+    pending: VecDeque<BackgroundJob>,
+    active: HashMap<String, (Arc<AtomicBool>, ActiveJobPriority)>,
 }
 
 impl BackgroundQueueState {
     pub fn stop(&self, id: &str) {
-        if let Ok(mut q) = self.queue.lock() {
-            q.retain(|item| item.manga_id != id);
-        }
-        if let Ok(mut active) = self.active_manga.lock() {
-            if let Some((ref cur_id, _)) = *active {
-                if cur_id == id {
-                    *active = None;
-                }
-            }
-        }
-        if let Ok(mut c) = self.cancelled.lock() {
-            if let Some(flag) = c.remove(id) {
+        if let Ok(mut state) = self.0.lock() {
+            state.pending.retain(|job| job.manga_id != id);
+            if let Some((flag, _)) = state.active.get(id) {
                 flag.store(true, Ordering::Relaxed);
             }
         }
     }
 
     pub fn stop_all(&self) {
-        if let Ok(mut q) = self.queue.lock() {
-            q.clear();
-        }
-        if let Ok(mut active) = self.active_manga.lock() {
-            *active = None;
-        }
-        if let Ok(mut c) = self.cancelled.lock() {
-            for (_, flag) in c.drain() {
+        if let Ok(mut state) = self.0.lock() {
+            state.pending.clear();
+            for (flag, _) in state.active.values() {
                 flag.store(true, Ordering::Relaxed);
             }
         }
     }
 
     pub fn enqueue(&self, id: String, priority_chapter: Option<usize>) -> bool {
-        // If this manga is currently running, update its active priority chapter directly!
-        if let Ok(active) = self.active_manga.lock() {
-            if let Some((ref cur_id, ref prio_arc)) = *active {
-                if cur_id == &id {
-                    if let Some(prio) = priority_chapter {
-                        if let Ok(mut p) = prio_arc.lock() {
-                            *p = Some(prio);
-                        }
+        let Ok(mut state) = self.0.lock() else {
+            return false;
+        };
+        if let Some((flag, priority)) = state.active.get(&id) {
+            if !flag.load(Ordering::Relaxed) {
+                if let Some(chapter) = priority_chapter {
+                    if let Ok(mut current) = priority.lock() {
+                        *current = Some(chapter);
                     }
-                    return true;
                 }
+                return true;
             }
         }
 
-        let mut q = match self.queue.lock() {
-            Ok(g) => g,
-            Err(_) => return false,
-        };
-        let mut c = match self.cancelled.lock() {
-            Ok(g) => g,
-            Err(_) => return false,
-        };
-
-        let already_in_q = q.iter().position(|j| j.manga_id == id);
-        if let Some(pos) = already_in_q {
-            if let Some(prio) = priority_chapter {
-                q.remove(pos);
-                q.push_front(BackgroundJob {
-                    manga_id: id,
-                    priority_chapter: Some(prio),
-                });
+        if let Some(index) = state.pending.iter().position(|job| job.manga_id == id) {
+            if priority_chapter.is_none() {
+                return true;
             }
-            return true;
-        }
-
-        if c.len() >= MAX_QUEUED_JOBS {
+            state.pending.remove(index);
+        } else if state.pending.len() + state.active.len() >= MAX_QUEUED_JOBS {
             return false;
         }
-
-        c.entry(id.clone())
-            .or_insert_with(|| Arc::new(AtomicBool::new(false)));
 
         let job = BackgroundJob {
             manga_id: id,
             priority_chapter,
         };
         if priority_chapter.is_some() {
-            q.push_front(job);
+            state.pending.push_front(job);
         } else {
-            q.push_back(job);
+            state.pending.push_back(job);
         }
         true
     }
 
     fn pop_next(&self) -> Option<PoppedBackgroundJob> {
-        let mut q = self.queue.lock().ok()?;
-        let job = q.pop_front()?;
-        let c = self.cancelled.lock().ok()?;
-        let flag = c.get(&job.manga_id)?.clone();
-        let prio_arc = Arc::new(Mutex::new(job.priority_chapter));
-        if let Ok(mut active) = self.active_manga.lock() {
-            *active = Some((job.manga_id.clone(), prio_arc.clone()));
+        let mut state = self.0.lock().ok()?;
+        if state.active.len() >= MAX_ACTIVE_JOBS {
+            return None;
         }
-        Some((job.manga_id, flag, prio_arc))
+        let next = state
+            .pending
+            .iter()
+            .position(|job| !state.active.contains_key(&job.manga_id))?;
+        let job = state.pending.remove(next)?;
+        let flag = Arc::new(AtomicBool::new(false));
+        let priority = Arc::new(Mutex::new(job.priority_chapter));
+        state
+            .active
+            .insert(job.manga_id.clone(), (flag.clone(), priority.clone()));
+        Some((job.manga_id, flag, priority))
     }
 
-    fn finish_job(&self, id: &str, flag: &Arc<AtomicBool>) {
-        if let Ok(mut active) = self.active_manga.lock() {
-            if let Some((ref cur_id, _)) = *active {
-                if cur_id == id {
-                    *active = None;
-                }
-            }
+    fn finish_job(&self, id: &str) {
+        if let Ok(mut state) = self.0.lock() {
+            state.active.remove(id);
         }
-        if let Ok(mut c) = self.cancelled.lock() {
-            if let Some(existing) = c.get(id) {
-                if Arc::ptr_eq(existing, flag) {
-                    c.remove(id);
-                }
-            }
-        }
-    }
-
-    fn has_pending(&self) -> bool {
-        self.queue.lock().map(|q| !q.is_empty()).unwrap_or(false)
     }
 }
 
@@ -178,51 +134,26 @@ pub fn compute_chapter_index_order(chapter_count: usize, priority: Option<usize>
 }
 
 pub(crate) fn spawn_background_drain(app: AppHandle) {
-    let bg_state = match app.try_state::<BackgroundQueueState>() {
-        Some(s) => s,
-        None => return,
-    };
-
-    if bg_state
-        .running
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
+    let Some(state) = app.try_state::<BackgroundQueueState>() else {
         return;
-    }
-
-    let app_clone = app.clone();
-    tauri::async_runtime::spawn(async move {
-        loop {
-            let next_job = {
-                let state = app_clone.state::<BackgroundQueueState>();
-                state.pop_next()
-            };
-
-            let (manga_id, cancel_flag, prio_arc) = match next_job {
-                Some(job) => job,
-                None => break,
-            };
-
-            process_background_manga(&app_clone, &manga_id, &cancel_flag, prio_arc).await;
-
-            {
-                let state = app_clone.state::<BackgroundQueueState>();
-                state.finish_job(&manga_id, &cancel_flag);
+    };
+    while let Some((manga_id, cancel_flag, priority)) = state.pop_next() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Observe task failure as well as normal completion so both free the slot.
+            let worker_app = app.clone();
+            let worker_id = manga_id.clone();
+            let result = tauri::async_runtime::spawn(async move {
+                process_background_manga(&worker_app, &worker_id, &cancel_flag, priority).await;
+            })
+            .await;
+            if let Err(error) = result {
+                log::warn!("Background indexing task failed: {error}");
             }
-        }
-
-        let has_more = {
-            let state = app_clone.state::<BackgroundQueueState>();
-            state.running.store(false, Ordering::SeqCst);
-            state.has_pending()
-        };
-
-        if has_more {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            spawn_background_drain(app_clone);
-        }
-    });
+            app.state::<BackgroundQueueState>().finish_job(&manga_id);
+            spawn_background_drain(app);
+        });
+    }
 }
 
 async fn process_background_manga(
@@ -237,7 +168,7 @@ async fn process_background_manga(
     };
 
     let id_str = manga_id.to_string();
-    let (initial_local_path, chapter_count) = match db_state
+    let (local_path, chapter_count) = match db_state
         .read(move |conn| crate::db::get_manga_background_info(conn, &id_str))
         .await
     {
@@ -245,20 +176,11 @@ async fn process_background_manga(
         _ => return,
     };
 
-    if chapter_count == 0 {
-        return;
-    }
-
-    let initial_root = initial_local_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|lp| !lp.is_empty())
-        .and_then(|lp| dunce::canonicalize(Path::new(lp)).ok())
-        .filter(|p| p.is_dir());
-    let Some(root_path) = initial_root else {
-        return;
-    };
-    if !app.state::<AllowedRoots>().is_allowed(&root_path) {
+    if chapter_count == 0
+        || local_path
+            .as_deref()
+            .is_none_or(|path| path.trim().is_empty())
+    {
         return;
     }
 
@@ -349,4 +271,45 @@ pub fn enqueue_and_spawn_background(
         spawn_background_drain(app.clone());
     }
     enqueued
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_titles_run_independently_and_a_cancelled_title_restarts_after_cleanup() {
+        let queue = BackgroundQueueState::default();
+        assert!(queue.enqueue("a".into(), None));
+        let (a, cancel_a, priority_a) = queue.pop_next().unwrap();
+        assert!(queue.enqueue("b".into(), None));
+        let (b, cancel_b, priority_b) = queue.pop_next().unwrap();
+        assert_eq!((&*a, &*b), ("a", "b"));
+        assert!(queue.enqueue("b".into(), Some(12)));
+        assert_eq!(*priority_b.lock().unwrap(), Some(12));
+        assert_eq!(*priority_a.lock().unwrap(), None);
+
+        queue.stop(&a);
+        assert!(cancel_a.load(Ordering::Relaxed));
+        assert!(!cancel_b.load(Ordering::Relaxed));
+        assert!(queue.enqueue("a".into(), Some(6)));
+        assert!(queue.enqueue("c".into(), None));
+        assert!(queue.pop_next().is_none());
+
+        queue.finish_job(&b);
+        let (c, cancel_c, _) = queue.pop_next().unwrap();
+        assert_eq!(c, "c");
+        queue.finish_job(&a);
+        let (restarted, new_flag, priority) = queue.pop_next().unwrap();
+        assert_eq!(restarted, a);
+        assert!(!new_flag.load(Ordering::Relaxed));
+        assert_eq!(*priority.lock().unwrap(), Some(6));
+
+        queue.stop_all();
+        assert!(new_flag.load(Ordering::Relaxed));
+        assert!(cancel_c.load(Ordering::Relaxed));
+        queue.finish_job(&restarted);
+        queue.finish_job(&c);
+        assert!(queue.pop_next().is_none());
+    }
 }

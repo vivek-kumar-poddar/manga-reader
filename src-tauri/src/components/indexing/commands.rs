@@ -86,21 +86,27 @@ pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    let mut scheduled = 0;
-    let allowed = app.state::<AllowedRoots>();
-    let bg_state = app.state::<BackgroundQueueState>();
-    for (id, local_path) in candidates {
-        if let Some(ref lp) = local_path {
-            if let Ok(canonical) = dunce::canonicalize(Path::new(lp.trim())) {
-                if canonical.is_dir()
-                    && allowed.is_allowed(&canonical)
-                    && bg_state.enqueue(id, None)
-                {
-                    scheduled += 1;
+    let app_for_paths = app.clone();
+    let scheduled = tauri::async_runtime::spawn_blocking(move || {
+        let mut scheduled = 0;
+        let allowed = app_for_paths.state::<AllowedRoots>();
+        let bg_state = app_for_paths.state::<BackgroundQueueState>();
+        for (id, local_path) in candidates {
+            if let Some(ref lp) = local_path {
+                if let Ok(canonical) = dunce::canonicalize(Path::new(lp.trim())) {
+                    if canonical.is_dir()
+                        && allowed.is_allowed(&canonical)
+                        && bg_state.enqueue(id, None)
+                    {
+                        scheduled += 1;
+                    }
                 }
             }
         }
-    }
+        scheduled
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     if scheduled > 0 {
         spawn_background_drain(app);

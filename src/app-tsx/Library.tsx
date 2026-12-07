@@ -119,6 +119,7 @@ export function Library({
   const nav = useNavigate();
 
   const showUploadZone = library.length === 0 || uploadOpen || busy;
+  const canPickWhileIndexing = scan.phase === 'index';
 
   useEffect(() => {
     if (library.length === 0) {
@@ -259,7 +260,7 @@ export function Library({
               className={'btn blue upload-menu-btn' + (uploadOpen ? ' is-open' : '')}
               aria-expanded={showUploadZone}
               aria-controls={showUploadZone ? 'library-upload-zone' : undefined}
-              disabled={busy}
+              disabled={busy && !canPickWhileIndexing}
               onClick={() => setUploadOpen((prev) => !prev)}
             >
               {uploadOpen ? (
@@ -281,17 +282,23 @@ export function Library({
             id="library-upload-zone"
             aria-busy={busy}
             onClick={(e) => {
-              if (!busy && !(e.target as HTMLElement).closest('button,a')) void pick();
+              if (
+                (!busy || canPickWhileIndexing) &&
+                !(e.target as HTMLElement).closest('button,a')
+              ) {
+                void pick();
+              }
             }}
             onDragOver={(e) => {
               e.preventDefault();
-              if (!busy) setDrag(true);
+              if (!busy || canPickWhileIndexing) setDrag(true);
             }}
             onDragLeave={() => setDrag(false)}
             onDrop={(e) => {
               e.preventDefault();
               setDrag(false);
-              if (!busy && !desktopAPI.isDesktop) drop(Array.from(e.dataTransfer.items));
+              if ((!busy || canPickWhileIndexing) && !desktopAPI.isDesktop)
+                drop(Array.from(e.dataTransfer.items));
             }}
             className={drag ? 'upload-zone dragging' : 'upload-zone'}
           >
@@ -305,6 +312,11 @@ export function Library({
                   {scan.phase === 'index' ? 'Adding to your libraryâ€¦' : 'Preparing your mangaâ€¦'}
                 </span>
                 <span className="subtle">{scan.title}</span>
+                {canPickWhileIndexing && (
+                  <button className="btn blue choose-manga-folder-btn" onClick={() => void pick()}>
+                    Choose a folder
+                  </button>
+                )}
                 <button className="btn secondary cancel-import-btn" onClick={cancel}>
                   Cancel import
                 </button>

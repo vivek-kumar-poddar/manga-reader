@@ -32,6 +32,32 @@ impl DbState {
         .map_err(|e| DbError::Task(format!("Database read task failed: {e}")))?
     }
 
+    /// Isolate potentially long import queries from the foreground reader connection.
+    pub async fn read_for_import<F, R>(&self, f: F) -> DbResult<R>
+    where
+        F: FnOnce(&Connection) -> DbResult<R> + Send + 'static,
+        R: Send + 'static,
+    {
+        let reader = Arc::clone(&self.reader);
+        tauri::async_runtime::spawn_blocking(move || {
+            let reader = reader.lock().map_err(|e| DbError::Lock(e.to_string()))?;
+            let path = reader
+                .path()
+                .filter(|path| !path.is_empty())
+                .map(str::to_owned);
+            let Some(path) = path else {
+                return f(&reader);
+            };
+            drop(reader);
+            let conn =
+                Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            conn.busy_timeout(std::time::Duration::from_secs(5))?;
+            f(&conn)
+        })
+        .await
+        .map_err(|e| DbError::Task(format!("Import read task failed: {e}")))?
+    }
+
     pub async fn write<F, R>(&self, f: F) -> DbResult<R>
     where
         F: FnOnce(&mut Connection) -> DbResult<R> + Send + 'static,
@@ -75,6 +101,40 @@ impl DbState {
             .ok()
             .flatten();
         res
+    }
+
+    pub async fn get_previous_manga_for_indexing(
+        &self,
+        target_id: Option<String>,
+        local_path: String,
+    ) -> DbResult<Option<(MangaRecord, Option<f64>)>> {
+        self.read_for_import(move |conn| {
+            let tx = conn.unchecked_transaction()?;
+            let id: Option<String> = if let Some(id) = target_id {
+                Some(id)
+            } else {
+                tx.query_row(
+                    "SELECT id FROM manga WHERE local_path = ?1",
+                    [&local_path],
+                    |row| row.get(0),
+                )
+                .optional()?
+            };
+            let result = if let Some(id) = id {
+                let manga = get_manga(&tx, &id)?;
+                let updated_at = tx.query_row(
+                    "SELECT MAX(updated_at) FROM progress WHERE manga_id = ?1",
+                    [&id],
+                    |row| row.get(0),
+                )?;
+                manga.map(|manga| (manga, updated_at))
+            } else {
+                None
+            };
+            tx.commit()?;
+            Ok(result)
+        })
+        .await
     }
 
     pub fn get_previous_manga_for_indexing_sync(

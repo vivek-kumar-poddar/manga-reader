@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 use tauri::{AppHandle, Manager};
 
 use super::fs::write_atomic;
@@ -23,27 +23,42 @@ pub struct AppConfig {
     pub custom_preferences: HashMap<String, serde_json::Value>,
 }
 
-pub struct AppConfigState(pub RwLock<AppConfig>);
+pub struct AppConfigState {
+    current: RwLock<AppConfig>,
+    updates: Mutex<()>,
+}
 
 impl AppConfigState {
     pub fn new(app: &AppHandle) -> Self {
         let config = load_persisted_config(app);
-        Self(RwLock::new(config))
+        Self {
+            current: RwLock::new(config),
+            updates: Mutex::new(()),
+        }
     }
 
     pub fn get(&self) -> AppConfig {
-        self.0.read().unwrap().clone()
+        self.current.read().unwrap().clone()
+    }
+
+    pub fn should_hide_to_tray(&self, closing: bool) -> bool {
+        let config = self.current.read().unwrap();
+        if closing {
+            config.window_preferences.close_to_tray
+        } else {
+            config.window_preferences.minimize_to_tray
+        }
     }
 
     pub fn update<F, R>(&self, app: &AppHandle, f: F) -> Result<R, String>
     where
         F: FnOnce(&mut AppConfig) -> R,
     {
-        let mut lock = self.0.write().unwrap();
-        let mut cloned = lock.clone();
+        let _update = self.updates.lock().map_err(|e| e.to_string())?;
+        let mut cloned = self.get();
         let res = f(&mut cloned);
         save_persisted_config(app, &cloned)?;
-        *lock = cloned;
+        *self.current.write().unwrap() = cloned;
         Ok(res)
     }
 }

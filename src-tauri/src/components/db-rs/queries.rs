@@ -1055,7 +1055,10 @@ pub fn update_page_dimensions(
     let mut updated = 0usize;
     {
         let mut stmt = tx.prepare(
-            "UPDATE pages SET width = ?1, height = ?2, dimensions_pending = 0 WHERE manga_id = ?3 AND chapter_idx = ?4 AND idx = ?5",
+            "UPDATE pages SET width = ?1, height = ?2, dimensions_pending = 0
+             WHERE manga_id = ?3 AND chapter_id = (
+                 SELECT chapter_id FROM chapters WHERE manga_id = ?3 AND chapter_idx = ?4
+             ) AND idx = ?5",
         )?;
         for u in updates {
             if u.width == 0 || u.height == 0 {
@@ -1258,8 +1261,9 @@ pub fn chapter_has_pending_dimensions(
         r#"
         SELECT EXISTS (
             SELECT 1 FROM pages
-            WHERE manga_id = ?1 AND chapter_idx = ?2
-              AND (dimensions_pending = 1 OR width = 0 OR height = 0)
+            WHERE manga_id = ?1 AND chapter_id = (
+                SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND chapter_idx = ?2
+            ) AND (dimensions_pending = 1 OR width = 0 OR height = 0)
         )
         "#,
         params![manga_id, chapter_index as i64],
@@ -1314,7 +1318,9 @@ pub fn get_chapter_for_prep(
         r#"
         SELECT name, path, width, height, size, modified, dimensions_pending
         FROM pages
-        WHERE manga_id = ?1 AND chapter_idx = ?2
+        WHERE manga_id = ?1 AND chapter_id = (
+            SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND chapter_idx = ?2
+        )
         ORDER BY idx ASC
         "#,
     )?;
@@ -1349,7 +1355,7 @@ pub fn save_prepared_chapter_pages(
     manga_id: &str,
     chapter_index: usize,
     updates: &[(usize, u32, u32, u64, f64)],
-    updated_at: f64,
+    _updated_at: f64,
 ) -> DbResult<u64> {
     let tx = conn.transaction()?;
     if !updates.is_empty() {
@@ -1357,7 +1363,9 @@ pub fn save_prepared_chapter_pages(
             r#"
             UPDATE pages
             SET width = ?1, height = ?2, size = ?3, modified = ?4, dimensions_pending = 0
-            WHERE manga_id = ?5 AND chapter_idx = ?6 AND idx = ?7
+            WHERE manga_id = ?5 AND chapter_id = (
+                SELECT chapter_id FROM chapters WHERE manga_id = ?5 AND chapter_idx = ?6
+            ) AND idx = ?7 AND (dimensions_pending = 1 OR width = 0 OR height = 0)
             "#,
         )?;
         for &(idx, w, h, size, modified) in updates {
@@ -1373,18 +1381,11 @@ pub fn save_prepared_chapter_pages(
         }
     }
 
-    tx.execute(
-        "UPDATE manga SET updated_at = ?1, revision = COALESCE(revision, 1) + 1 WHERE id = ?2",
-        params![updated_at, manga_id],
+    let new_revision: u64 = tx.query_row(
+        "SELECT revision FROM manga WHERE id = ?1",
+        params![manga_id],
+        |row| Ok(row.get::<_, i64>(0)? as u64),
     )?;
-
-    let new_revision: u64 = tx
-        .query_row(
-            "SELECT revision FROM manga WHERE id = ?1",
-            params![manga_id],
-            |row| Ok(row.get::<_, i64>(0)? as u64),
-        )
-        .unwrap_or(1);
 
     tx.commit()?;
     Ok(new_revision)

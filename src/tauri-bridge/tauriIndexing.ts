@@ -38,23 +38,30 @@ async function invokeWithProgressChannel<T>(options: {
     explicitJobId ?? (signal ? `${jobPrefix}-${Math.random().toString(36).slice(2)}` : undefined);
 
   const channel = new Channel<IndexScanProgress>();
-  let abortHandler: (() => void) | undefined;
-  if (signal && resolvedJobId) {
-    abortHandler = () => {
-      void cancelScan(resolvedJobId);
-    };
-    signal.addEventListener('abort', abortHandler, { once: true });
-  }
-
-  if (onProgress) {
-    channel.onmessage = (progress) => {
-      if (signal?.aborted) {
-        if (resolvedJobId) void cancelScan(resolvedJobId);
-        return;
+  let cancelRetry: ReturnType<typeof setTimeout> | undefined;
+  let cancelPending = false;
+  let cancelAcknowledged = false;
+  let finished = false;
+  let attempts = 0;
+  const requestCancel = () => {
+    if (!resolvedJobId || cancelPending || cancelAcknowledged || finished) return;
+    clearTimeout(cancelRetry);
+    cancelPending = true;
+    attempts++;
+    void cancelScan(resolvedJobId).then((acknowledged) => {
+      cancelPending = false;
+      cancelAcknowledged = acknowledged;
+      // An abort may arrive before the native command has registered its scan ID.
+      if (!acknowledged && !finished && attempts < 3) {
+        cancelRetry = setTimeout(requestCancel, 30);
       }
-      onProgress(progress);
-    };
-  }
+    });
+  };
+  signal?.addEventListener('abort', requestCancel, { once: true });
+  channel.onmessage = (progress) => {
+    if (signal?.aborted) requestCancel();
+    else onProgress?.(progress);
+  };
 
   try {
     return await invokeFn(channel, resolvedJobId);
@@ -62,6 +69,7 @@ async function invokeWithProgressChannel<T>(options: {
     const fsErr = parseFsError(err);
     if (
       fsErr?.code === 'Cancelled' ||
+      fsErr?.message?.includes(cancelledSnippet) ||
       (typeof err === 'string' && err.includes(cancelledSnippet)) ||
       (err instanceof Error && err.message.includes(cancelledSnippet))
     ) {
@@ -69,9 +77,9 @@ async function invokeWithProgressChannel<T>(options: {
     }
     throw err;
   } finally {
-    if (abortHandler && signal) {
-      signal.removeEventListener('abort', abortHandler);
-    }
+    finished = true;
+    clearTimeout(cancelRetry);
+    signal?.removeEventListener('abort', requestCancel);
     channel.onmessage = () => {};
   }
 }

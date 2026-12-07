@@ -35,7 +35,7 @@ pub fn cancel_scan(app: AppHandle, scan_id: String) -> Result<bool, FsError> {
     Ok(scan_mgr.cancel(&scan_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_image_dimensions(
     app: AppHandle,
     absolute_path: String,
@@ -59,6 +59,7 @@ pub fn get_image_dimensions(
     }
 }
 
+// A supplied callback is the desktop preview path, which needs counts and paths only.
 pub type DiscoveryProgressCb<'a> = &'a (dyn Fn(usize, usize) -> Result<(), ()> + Send + Sync);
 
 #[tauri::command]
@@ -244,45 +245,49 @@ pub async fn discover_library_core(
         Vec::with_capacity(total_files);
     let mut done = 0;
 
-    for chunk in candidates.chunks(SCAN_BATCH_SIZE) {
-        check_cancelled(handle.as_ref())?;
+    if on_progress.is_some() {
+        measured_candidates.extend(candidates.into_iter().map(|entry| (entry, None, None)));
+    } else {
+        for chunk in candidates.chunks(SCAN_BATCH_SIZE) {
+            check_cancelled(handle.as_ref())?;
 
-        let chunk_vec: Vec<CandidateEntry> = chunk.to_vec();
-        let batch: Vec<(CandidateEntry, Option<u32>, Option<u32>)> =
-            tauri::async_runtime::spawn_blocking(move || {
-                chunk_vec
-                    .into_par_iter()
-                    .map(|entry| {
-                        let (w, h) = parse_image_dimensions(&entry.abs_path);
-                        (entry, w, h)
-                    })
-                    .collect()
-            })
-            .await
-            .map_err(|e| FsError::Io(e.to_string()))?;
+            let chunk_vec: Vec<CandidateEntry> = chunk.to_vec();
+            let batch: Vec<(CandidateEntry, Option<u32>, Option<u32>)> =
+                tauri::async_runtime::spawn_blocking(move || {
+                    chunk_vec
+                        .into_par_iter()
+                        .map(|entry| {
+                            let (w, h) = parse_image_dimensions(&entry.abs_path);
+                            (entry, w, h)
+                        })
+                        .collect()
+                })
+                .await
+                .map_err(|e| FsError::Io(e.to_string()))?;
 
-        done += batch.len();
-        measured_candidates.extend(batch);
+            done += batch.len();
+            measured_candidates.extend(batch);
 
-        if let Some(cb) = on_progress {
-            if cb(done, total_files).is_err() {
-                if let Some(ref h) = handle {
-                    h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(cb) = on_progress {
+                if cb(done, total_files).is_err() {
+                    if let Some(ref h) = handle {
+                        h.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    return Err(FsError::Cancelled);
                 }
-                return Err(FsError::Cancelled);
+            } else {
+                let _ = app.emit(
+                    "scan-progress",
+                    ScanProgressPayload {
+                        scan_id: scan_id.map(|s| s.to_string()),
+                        done,
+                        total: total_files,
+                    },
+                );
             }
-        } else {
-            let _ = app.emit(
-                "scan-progress",
-                ScanProgressPayload {
-                    scan_id: scan_id.map(|s| s.to_string()),
-                    done,
-                    total: total_files,
-                },
-            );
-        }
 
-        tokio::task::yield_now().await;
+            tokio::task::yield_now().await;
+        }
     }
 
     check_cancelled(handle.as_ref())?;

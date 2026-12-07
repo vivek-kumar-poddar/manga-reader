@@ -1,12 +1,15 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use rayon::prelude::*;
+use rusqlite::OptionalExtension;
 use tauri::{AppHandle, Manager};
 
-use crate::commands::fs::{AllowedRoots, SCAN_BATCH_SIZE, parse_image_dimensions};
+use crate::commands::fs::{
+    AllowedRoots, SCAN_BATCH_SIZE, parse_image_dimensions, with_background_io,
+};
 
 use super::types::{PageDto, PrepareChapterDto, ScanIssue, ScanProgress};
 
@@ -71,16 +74,21 @@ pub async fn prepare_chapter_core(
         .clone()
         .ok_or_else(|| "Desktop manga is missing localPath".to_string())?;
 
-    let root_path = dunce::canonicalize(Path::new(local_path_str.trim()))
-        .map_err(|e| format!("Failed to resolve manga root path: {e}"))?;
-
-    let allowed = app.state::<AllowedRoots>();
-    if !allowed.is_allowed(&root_path) {
-        return Err(format!(
-            "Path '{}' is not under an allowed library root",
-            root_path.display()
-        ));
-    }
+    let app_for_root = app.clone();
+    let root_for_check = local_path_str.clone();
+    let root_path = tauri::async_runtime::spawn_blocking(move || {
+        let root = dunce::canonicalize(Path::new(root_for_check.trim()))
+            .map_err(|e| format!("Failed to resolve manga root path: {e}"))?;
+        if !app_for_root.state::<AllowedRoots>().is_allowed(&root) {
+            return Err(format!(
+                "Path '{}' is not under an allowed library root",
+                root.display()
+            ));
+        }
+        Ok(root)
+    })
+    .await
+    .map_err(|e| format!("Root check task join error: {e}"))??;
 
     if chapter_index >= chapter_data.chapter_count {
         return Ok(PrepareChapterDto {
@@ -101,6 +109,7 @@ pub async fn prepare_chapter_core(
         .map(|(idx, p)| (idx, p.path.clone()))
         .collect();
 
+    let background = external_cancel.is_some();
     let total_pending = pending_items.len();
     let mut issues = Vec::new();
     let mut resolved_updates: Vec<(usize, u32, u32, u64, f64)> = Vec::new();
@@ -113,40 +122,50 @@ pub async fn prepare_chapter_core(
 
             let chunk_vec = chunk.to_vec();
             let base = root_path.clone();
+            let cancel = external_cancel
+                .clone()
+                .or_else(|| handle.as_ref().map(|h| h.flag.clone()));
             let batch_results: Vec<PendingBatchResult> =
                 tauri::async_runtime::spawn_blocking(move || {
-                    chunk_vec
-                        .into_par_iter()
-                        .map(|(idx, rel_path)| {
-                            let resolved = match crate::commands::fs::resolve_relative_path(
-                                &base, &rel_path,
-                            ) {
+                    let read_header = |(idx, rel_path): (usize, String)| {
+                        if cancel
+                            .as_ref()
+                            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+                        {
+                            return (idx, rel_path, Err("Indexing cancelled".to_string()));
+                        }
+                        let resolved =
+                            match crate::commands::fs::resolve_relative_path(&base, &rel_path) {
                                 Ok(p) => p,
                                 Err(e) => return (idx, rel_path, Err(e.to_string())),
                             };
-                            let meta = match std::fs::metadata(&resolved) {
-                                Ok(m) if m.is_file() && m.len() > 0 => m,
-                                Ok(_) => return (idx, rel_path, Err("Empty file.".to_string())),
-                                Err(e) => return (idx, rel_path, Err(e.to_string())),
-                            };
-                            let modified = meta
-                                .modified()
-                                .ok()
-                                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                                .map(|d| d.as_millis() as f64)
-                                .unwrap_or(0.0);
-                            match parse_image_dimensions(&resolved) {
-                                (Some(w), Some(h)) if w > 0 && h > 0 => {
-                                    (idx, rel_path, Ok((w, h, meta.len(), modified)))
-                                }
-                                _ => (
-                                    idx,
-                                    rel_path,
-                                    Err("Corrupt image or unreadable header.".to_string()),
-                                ),
+                        let meta = match std::fs::metadata(&resolved) {
+                            Ok(m) if m.is_file() && m.len() > 0 => m,
+                            Ok(_) => return (idx, rel_path, Err("Empty file.".to_string())),
+                            Err(e) => return (idx, rel_path, Err(e.to_string())),
+                        };
+                        let modified = meta
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis() as f64)
+                            .unwrap_or(0.0);
+                        match parse_image_dimensions(&resolved) {
+                            (Some(w), Some(h)) if w > 0 && h > 0 => {
+                                (idx, rel_path, Ok((w, h, meta.len(), modified)))
                             }
-                        })
-                        .collect()
+                            _ => (
+                                idx,
+                                rel_path,
+                                Err("Corrupt image or unreadable header.".to_string()),
+                            ),
+                        }
+                    };
+                    if background {
+                        with_background_io(|| chunk_vec.into_iter().map(read_header).collect())
+                    } else {
+                        chunk_vec.into_par_iter().map(read_header).collect()
+                    }
                 })
                 .await
                 .map_err(|e| format!("Prepare task join error: {e}"))?;
@@ -190,41 +209,59 @@ pub async fn prepare_chapter_core(
 
     let updated = !resolved_updates.is_empty();
     if updated {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as f64;
         let id_save = manga_id.to_string();
-        let new_rev = db_state
+        let revision = chapter_data.revision;
+        let updated_at = chapter_data.updated_at;
+        let cancel = external_cancel.or_else(|| handle.as_ref().map(|h| h.flag.clone()));
+        db_state
             .write(move |conn| {
+                if cancel
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(Ordering::Relaxed))
+                {
+                    return Err(crate::db::DbError::Task("Indexing cancelled".into()));
+                }
+                let current = conn
+                    .query_row(
+                        "SELECT local_path, revision FROM manga WHERE id = ?1",
+                        [&id_save],
+                        |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, u64>(1)?)),
+                    )
+                    .optional()?;
+                if current != Some((Some(local_path_str), revision)) {
+                    return Err(crate::db::DbError::Task(
+                        "Title changed during chapter indexing".into(),
+                    ));
+                }
                 crate::db::save_prepared_chapter_pages(
                     conn,
                     &id_save,
                     chapter_index,
                     &resolved_updates,
-                    now,
+                    updated_at,
                 )
             })
             .await
             .map_err(|e| format!("Failed to save prepared chapter: {e}"))?;
-        chapter_data.updated_at = now;
-        chapter_data.revision = new_rev;
-        crate::storage::invalidate_storage_cache(app);
     }
 
-    let pages = chapter_data
-        .pages
-        .into_iter()
-        .map(|p| PageDto {
-            name: p.name,
-            path: p.path,
-            width: p.width,
-            height: p.height,
-            size: p.size,
-            modified: p.modified,
-            dimensions_pending: p.dimensions_pending.unwrap_or(false),
-        })
-        .collect();
+    let pages = if background {
+        Vec::new()
+    } else {
+        chapter_data
+            .pages
+            .into_iter()
+            .map(|p| PageDto {
+                name: p.name,
+                path: p.path,
+                width: p.width,
+                height: p.height,
+                size: p.size,
+                modified: p.modified,
+                dimensions_pending: p.dimensions_pending.unwrap_or(false),
+            })
+            .collect()
+    };
 
     Ok(PrepareChapterDto {
         pages,

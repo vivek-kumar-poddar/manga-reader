@@ -22,16 +22,16 @@ export default function Reader({
     entrySearch.current = location.search;
   }
   const { library, notify } = useApp();
-  const id = mangaId || library.find((m) => m.slug === slug)?.id;
-  const resolvedId = useRef(id);
-  if (id) resolvedId.current = id;
-  const stableId = resolvedId.current;
+  const lookupId =
+    mangaId || (desktopAPI.isDesktop ? undefined : library.find((m) => m.slug === slug)?.id);
+  const resolvedId = useRef(lookupId);
   const [manga, setManga] = useState<Manga | null>();
   const [initialAllowed, setInitialAllowed] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
-    if (indexing) return;
     let live = true;
+    let syncGeneration = 0;
+    resolvedId.current = lookupId;
     setManga(undefined);
     setInitialAllowed(undefined);
 
@@ -47,8 +47,8 @@ export default function Reader({
       desktopAPI.isDesktop && desktopAPI.sqliteOpenReader
         ? desktopAPI
             .sqliteOpenReader({
-              mangaId: stableId || mangaId,
-              slug: !stableId && !mangaId ? slug : undefined,
+              mangaId: lookupId,
+              slug: lookupId ? undefined : slug,
               chapterSegment,
               queryChapter:
                 parsedChapter !== undefined && Number.isInteger(parsedChapter) && parsedChapter >= 0
@@ -65,10 +65,9 @@ export default function Reader({
             })
             .then((res) => {
               if (!res) return { m: null as Manga | null, allowed: undefined };
-              resolvedId.current = res.manga.id;
               return { m: res.manga, allowed: res.accessible };
             })
-        : getManga(stableId || '').then((m) => {
+        : getManga(lookupId || '').then((m) => {
             if (m && m.chapters && m.chapters.length > 0) {
               const page = Number(rawPage);
               if (Number.isInteger(page) && page > 0) {
@@ -93,34 +92,40 @@ export default function Reader({
 
     void loadTask
       .then(({ m, allowed }) => {
-        if (live) {
+        if (live && syncGeneration === 0) {
+          resolvedId.current = m?.id ?? lookupId;
           setInitialAllowed(allowed);
           setManga(m);
         }
       })
       .catch((e) => {
-        notify(errorMessage(e));
-        if (live) setManga(null);
+        if (live && syncGeneration === 0) {
+          notify(errorMessage(e));
+          setManga(null);
+        }
       });
 
     const onSync = (e: MessageEvent) => {
       if (e.data?.sameWindow && e.data?.type === 'progress') return;
-      const targetId = resolvedId.current || stableId || '';
-      if (!e.data?.id || e.data.id === targetId) {
-        if (!targetId) return;
-        void getManga(targetId).then((m) => {
-          if (live && m) setManga(m);
+      const targetId = resolvedId.current;
+      if (!targetId || (e.data?.id && e.data.id !== targetId)) return;
+      const generation = ++syncGeneration;
+      void getManga(targetId)
+        .then((m) => {
+          if (live && generation === syncGeneration && m) setManga(m);
+        })
+        .catch((error) => {
+          if (live && generation === syncGeneration) notify(errorMessage(error));
         });
-      }
     };
     syncChannel?.addEventListener('message', onSync);
     return () => {
       live = false;
       syncChannel?.removeEventListener('message', onSync);
     };
-  }, [stableId, mangaId, slug, indexing]);
+  }, [lookupId, mangaId, slug]);
 
-  if (indexing) {
+  if (indexing && manga === null) {
     return <IndexingGate progress={indexingProgress} onCancel={cancelImport} />;
   }
 

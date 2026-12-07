@@ -147,6 +147,20 @@ fn test_parse_image_dimensions() {
     assert_eq!(w, Some(1));
     assert_eq!(h, Some(1));
 
+    let mut original = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(8, 4)
+        .write_to(&mut original, image::ImageFormat::Jpeg)
+        .unwrap();
+    let original = original.into_inner();
+    let mut long_header = original[..2].to_vec();
+    long_header.extend_from_slice(&[0xff, 0xe1]);
+    long_header.extend_from_slice(&5002u16.to_be_bytes());
+    long_header.resize(long_header.len() + 5000, 0);
+    long_header.extend_from_slice(&original[2..]);
+    let long_jpeg = temp_dir.join("with-metadata.jpg");
+    std::fs::write(&long_jpeg, long_header).unwrap();
+    assert_eq!(parse_image_dimensions(&long_jpeg), (Some(8), Some(4)));
+
     let invalid_path = temp_dir.join("invalid.txt");
     std::fs::write(&invalid_path, b"not an image").unwrap();
     let (inv_w, inv_h) = parse_image_dimensions(&invalid_path);

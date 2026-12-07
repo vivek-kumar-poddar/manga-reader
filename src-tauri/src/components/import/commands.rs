@@ -84,21 +84,25 @@ pub async fn plan_desktop_import(
     target_id: Option<String>,
     target_overrides: Option<HashMap<String, Option<String>>>,
 ) -> Result<DesktopImportPlanResponse, FsError> {
-    let raw_path = Path::new(root_path.trim());
-    if !raw_path.exists() || !raw_path.is_dir() {
-        return Err(FsError::NotFound(format!(
-            "Folder does not exist: {root_path}"
-        )));
-    }
-
-    let root = dunce::canonicalize(raw_path).unwrap_or_else(|_| raw_path.to_path_buf());
-    let allowed = app.state::<AllowedRoots>();
-    if !allowed.is_allowed(&root) {
-        return Err(FsError::PathNotAllowed(format!(
-            "Path '{}' is not under an allowed library root",
-            root.display()
-        )));
-    }
+    let app_for_root = app.clone();
+    let root = tauri::async_runtime::spawn_blocking(move || {
+        let raw_path = Path::new(root_path.trim());
+        if !raw_path.is_dir() {
+            return Err(FsError::NotFound(format!(
+                "Folder does not exist: {root_path}"
+            )));
+        }
+        let root = dunce::canonicalize(raw_path).unwrap_or_else(|_| raw_path.to_path_buf());
+        if !app_for_root.state::<AllowedRoots>().is_allowed(&root) {
+            return Err(FsError::PathNotAllowed(format!(
+                "Path '{}' is not under an allowed library root",
+                root.display()
+            )));
+        }
+        Ok(root)
+    })
+    .await
+    .map_err(|e| FsError::Io(e.to_string()))??;
 
     let discovery_state = app.try_state::<DiscoveryState>();
     let snapshot = discovery_state
@@ -129,7 +133,7 @@ pub async fn plan_desktop_import(
     let root_for_db = root.clone();
 
     db_state
-        .read(move |conn| {
+        .read_for_import(move |conn| {
             build_import_plans(
                 &root_for_db,
                 candidates

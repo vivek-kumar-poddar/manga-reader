@@ -1,4 +1,3 @@
-import { uniqueSlug } from '../paths';
 import { type Directory, type Page, type Manga } from '../model';
 import { matchingPosition } from './validation';
 import {
@@ -301,30 +300,8 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
   const source: Source = { title: handle.name, handle, files: new Map(), issues: [] };
   let count = 0;
   const chapterNames = new Set<string>();
-  const warmChapterSet = new Set<string>();
-  let warmLastChapter: string | undefined;
-  const queue: SourceFile[] = [];
-  const tasks = new Set<Promise<void>>();
   let discovered = 0;
-  let active = 0;
-  const pump = () => {
-    while (active < getDecodeConcurrency() && queue.length && !options.signal?.aborted) {
-      const entry = queue.shift()!;
-      active++;
-      const task = scanImage(entry, options.signal)
-        .then(
-          () => {},
-          () => {},
-        )
-        .finally(() => {
-          active--;
-          tasks.delete(task);
-          pump();
-        });
-      tasks.add(task);
-    }
-  };
-  const add = async (path: string, entry: SourceFile) => {
+  const add = (path: string, entry: SourceFile) => {
     assertPathLimits(path);
     assertAtMost(
       source.files.size + (source.files.has(path) ? 0 : 1),
@@ -338,24 +315,6 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
     if (!isCover && !chapterNames.has(chapter)) {
       chapterNames.add(chapter);
       assertAtMost(chapterNames.size, limits.chaptersPerTitle, 'Chapters per title');
-      if (
-        warmChapterSet.size < limits.warmChapters ||
-        (warmLastChapter !== undefined && naturalOrder(chapter, warmLastChapter) < 0)
-      ) {
-        const top = [...chapterNames].sort(naturalOrder).slice(0, limits.warmChapters);
-        warmChapterSet.clear();
-        for (const name of top) warmChapterSet.add(name);
-        warmLastChapter = top.at(-1);
-      }
-    }
-    if (warmChapterSet.has(chapter)) {
-      while (queue.length >= limits.queuedJobs) {
-        alive(options.signal);
-        await Promise.race(tasks);
-      }
-      alive(options.signal);
-      queue.push(entry);
-      pump();
     }
   };
 
@@ -405,11 +364,10 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
           alive(options.signal);
           const path = prefix + entry.name;
           try {
-            if (imageFile({ name: entry.name, type: '' }))
-              await add(path, entry as FileSystemFileHandle);
+            if (imageFile({ name: entry.name, type: '' })) add(path, entry as FileSystemFileHandle);
             else {
               const file = await readFile(entry as FileSystemFileHandle);
-              if (imageFile(file)) await add(path, entry as FileSystemFileHandle);
+              if (imageFile(file)) add(path, entry as FileSystemFileHandle);
             }
           } catch (e) {
             alive(options.signal);
@@ -431,17 +389,10 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
       }
     }
 
-    while (active || queue.length) {
-      alive(options.signal);
-      await Promise.all(tasks);
-    }
-    await warmSources([source], options);
     alive(options.signal);
     options.update?.({ phase: 'discover', done: count, total: count, title: handle.name });
     return source;
   } catch (e) {
-    queue.length = 0;
-    await Promise.all(tasks);
     discardScan([source]);
     throw e;
   }
@@ -638,7 +589,6 @@ export function droppedSources(
         }
         await walk(item.entry, '', 0);
         const dirSource = { title: item.entry.name, files, issues };
-        await warmSources([dirSource], options);
         sources.push(dirSource);
         assertSourcesLimits(sources);
       } else if (item.file) loose.push(item.file);
@@ -825,9 +775,16 @@ export async function indexSource(
 
   const issues = [...source.issues];
   const grouped = new Map<string, Page[]>();
-  const oldPages = new Map(
-    previous?.chapters.flatMap((c) => c.pages.map((p) => [p.path, p] as const)) || [],
-  );
+  const oldPages = new Map<string, Page>();
+  let checkpoint = performance.now();
+  for (const chapter of previous?.chapters ?? []) {
+    for (const page of chapter.pages) oldPages.set(page.path, page);
+    if (performance.now() - checkpoint >= 8) {
+      await tick();
+      alive(options.signal);
+      checkpoint = performance.now();
+    }
+  }
   let reused = 0;
   const compare =
     sort === 'name'
@@ -835,8 +792,20 @@ export async function indexSource(
       : sort === 'reverse'
         ? (a: string, b: string) => naturalOrder(b, a)
         : naturalOrder;
+  let coverPath: string | undefined;
+  let coverEntry: SourceFile | undefined;
   for (const [path, entry] of source.files) {
+    if (performance.now() - checkpoint >= 8) {
+      await tick();
+      checkpoint = performance.now();
+    }
     alive(options.signal);
+    if (!path.includes('/') && /^(thumbnail|cover)\./i.test(path)) {
+      if (coverPath === undefined || natural.compare(path, coverPath) < 0) {
+        coverPath = path;
+        coverEntry = entry;
+      }
+    }
     if (!path.includes('/') && /^(thumbnail|cover)\./i.test(path) && source.files.size > 1)
       continue;
     const parts = path.split('/');
@@ -879,7 +848,7 @@ export async function indexSource(
     phase: 'index',
     done,
     total: initial.length,
-    title: source.title + ' · first 5 chapters',
+    title: source.title + ' · first ' + limits.warmChapters + ' chapters',
   });
   const failed = new Set<string>();
   await pooled(
@@ -925,61 +894,58 @@ export async function indexSource(
           phase: 'index',
           done,
           total: initial.length,
-          title: source.title + ' · first 5 chapters',
+          title: source.title + ' · first ' + limits.warmChapters + ' chapters',
         });
         await tick();
       }
     },
     options.signal,
   );
-  for (const [name, pages] of grouped) {
-    const kept = pages.filter((p) => !failed.has(p.path));
-    if (kept.length) grouped.set(name, kept);
-    else grouped.delete(name);
+  if (failed.size) {
+    for (const [name, pages] of grouped) {
+      const kept = pages.filter((p) => !failed.has(p.path));
+      if (kept.length) grouped.set(name, kept);
+      else grouped.delete(name);
+    }
   }
-  const sortedNames =
-    naturalSort && sort !== 'name'
-      ? await (async () => {
-          const names = await naturalSort([...grouped.keys()]);
-          return sort === 'reverse' ? names.reverse() : names;
-        })()
-      : [...grouped.keys()].sort(compare);
 
-  const chapters = await Promise.all(
-    sortedNames.map(async (name) => {
-      const p = grouped.get(name)!;
-      let pages: Page[];
-      if (naturalSort && sort !== 'name' && p.length > 1) {
-        const pageNames = p.map((pg) => pg.name);
-        const sortedPageNames = await naturalSort(pageNames);
-        if (sort === 'reverse') sortedPageNames.reverse();
-        const pMap = new Map(p.map((pg) => [pg.name, pg]));
-        pages = sortedPageNames.map((n) => pMap.get(n)!).filter(Boolean);
-      } else {
-        pages = p.sort((a, b) => compare(a.name, b.name));
-      }
-      const old = chapterMatch(name, pages, previous);
-      const oldNames = new Set(old?.pages.map((p) => p.name));
-      return {
-        name,
-        pages,
-        read: Boolean(old?.read && pages.every((p) => oldNames.has(p.name))),
-        position: matchingPosition(old?.position, pages, old?.pages),
-        bookmarks: (old?.bookmarks || [])
-          .map((p) => matchingPosition(p, pages, old?.pages)!)
-          .filter(Boolean),
-      };
-    }),
-  );
+  const chapters: Manga['chapters'] = [];
+  checkpoint = performance.now();
+  for (const name of chapterNames) {
+    const candidates = grouped.get(name);
+    if (!candidates) continue;
+    if (performance.now() - checkpoint >= 8) {
+      await tick();
+      alive(options.signal);
+      checkpoint = performance.now();
+    }
+    let pages: Page[];
+    if (naturalSort && sort !== 'name' && candidates.length > 1) {
+      const sorted = await naturalSort(candidates.map((page) => page.name));
+      if (sort === 'reverse') sorted.reverse();
+      const byName = new Map(candidates.map((page) => [page.name, page]));
+      pages = sorted.map((name) => byName.get(name)!).filter(Boolean);
+    } else {
+      pages = candidates.sort((a, b) => compare(a.name, b.name));
+    }
+    const old = chapterMatch(name, pages, previous);
+    const oldNames = new Set(old?.pages.map((p) => p.name));
+    chapters.push({
+      name,
+      pages,
+      read: Boolean(old?.read && pages.every((p) => oldNames.has(p.name))),
+      position: matchingPosition(old?.position, pages, old?.pages),
+      bookmarks: (old?.bookmarks || [])
+        .map((p) => matchingPosition(p, pages, old?.pages)!)
+        .filter(Boolean),
+    });
+  }
   if (!chapters.length)
     throw new Error(
       issues.length
         ? `No readable pages. ${issues[0].path}: ${issues[0].reason}`
         : 'No image pages found in this selection.',
     );
-  const coverEntry = [...source.files]
-    .sort(([a], [b]) => natural.compare(a, b))
-    .find(([p]) => !p.includes('/') && /^(thumbnail|cover)\./i.test(p))?.[1];
   let cover = previous?.cover;
   const mangaId = previous?.id || generateUUID();
 
@@ -1018,10 +984,6 @@ export async function indexSource(
     updatedAt: Date.now(),
     sort,
   };
-  const used = new Set(
-    (await listLibrary()).map((x) => x.slug).filter((s): s is string => Boolean(s)),
-  );
-  m.slug = uniqueSlug(m.title, used);
   alive(options.signal);
   await saveManga(m);
   if (!source.handle && !source.localPath) sessionFiles.set(m.id, source.files);
@@ -1264,31 +1226,44 @@ export function scheduleBackground(manga: Manga, priorityChapter?: number) {
 }
 
 async function runDrainPass() {
-  let remaining = backgroundJobs.size;
-  while (backgroundJobs.size && remaining-- > 0) {
-    const [id, job] = backgroundJobs.entries().next().value!;
-    try {
-      const initial = await getManga(id);
-      if (!initial) {
-        continue;
+  const active = new Set<string>();
+  const run = async () => {
+    while (backgroundJobs.size) {
+      let entry;
+      for (const pair of backgroundJobs) {
+        if (!active.has(pair[0])) {
+          entry = pair;
+          break;
+        }
       }
-      const order = computeChapterIndexOrder(initial.chapters.length, job.priorityChapter);
-      for (const i of order) {
-        alive(job.controller.signal);
-        if (!initial.chapters[i]?.pages.some((p) => p.dimensionsPending)) continue;
-        await new Promise<void>((r) => setTimeout(r, 50));
-        alive(job.controller.signal);
-        if (!(await access(initial))) break;
-        await prepareChapter(initial, i, { signal: job.controller.signal });
-        job.updatedAt = initial.updatedAt;
-        job.revision = initial.revision;
+      if (!entry) return;
+      const [id, job] = entry;
+      active.add(id);
+      try {
+        const initial = await getManga(id);
+        if (!initial) {
+          continue;
+        }
+        const order = computeChapterIndexOrder(initial.chapters.length, job.priorityChapter);
+        for (const i of order) {
+          alive(job.controller.signal);
+          if (!initial.chapters[i]?.pages.some((p) => p.dimensionsPending)) continue;
+          await new Promise<void>((r) => setTimeout(r, 50));
+          alive(job.controller.signal);
+          if (!(await access(initial))) break;
+          await prepareChapter(initial, i, { signal: job.controller.signal });
+          job.updatedAt = initial.updatedAt;
+          job.revision = initial.revision;
+        }
+      } catch {
+        /* Interrupted jobs remain pending in saved metadata and can resume later. */
+      } finally {
+        active.delete(id);
+        if (backgroundJobs.get(id) === job) backgroundJobs.delete(id);
       }
-    } catch {
-      /* Interrupted jobs remain pending in saved metadata and can resume later. */
-    } finally {
-      if (backgroundJobs.get(id) === job) backgroundJobs.delete(id);
     }
-  }
+  };
+  await Promise.all([run(), run()]);
 }
 
 async function drainBackground() {
@@ -1307,6 +1282,8 @@ async function drainBackground() {
     } else {
       await runDrainPass();
     }
+  } catch {
+    lockBusy = true;
   } finally {
     backgroundRunning = false;
     if (backgroundJobs.size) {

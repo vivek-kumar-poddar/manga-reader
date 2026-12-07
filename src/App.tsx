@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
@@ -51,7 +51,13 @@ export default function App() {
   const imageInput = useRef<HTMLInputElement>(null);
   const pending = useRef<Summary | Manga | undefined>(undefined);
   const standardOnly = useRef(false);
-  const refresh = async () => setLibrary(await listLibrary());
+  const [pendingDesktopDrops, setPendingDesktopDrops] = useState<string[][]>([]);
+  const refreshGeneration = useRef(0);
+  const refresh = useCallback(async () => {
+    const generation = ++refreshGeneration.current;
+    const next = await listLibrary();
+    if (generation === refreshGeneration.current) setLibrary(next);
+  }, []);
 
   const {
     state: importState,
@@ -72,9 +78,14 @@ export default function App() {
         'Close other Reader tabs to finish upgrading local storage. Your data will be preserved.',
       );
     window.addEventListener('reader-storage-blocked', blocked);
+    let scheduled = false;
     const onSync = (e: MessageEvent) => {
-      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
-      void refresh();
+      if (scheduled || (e.data?.sameWindow && e.data?.origin === 'progress-save')) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        void refresh().catch((error) => notify(errorMessage(error)));
+      });
     };
     syncChannel?.addEventListener('message', onSync);
 
@@ -104,7 +115,7 @@ export default function App() {
       window.removeEventListener('reader-storage-blocked', blocked);
       syncChannel?.removeEventListener('message', onSync);
     };
-  }, []);
+  }, [refresh]);
 
   useEffect(() => {
     const update = () => setUpdateReady(hasUpdate());
@@ -149,8 +160,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  const importBlocked = importState.status === 'discovering' || importState.status === 'preview';
+
   async function pick(m?: Summary | Manga) {
-    if (busy) return;
+    if (importBlocked) return;
     pending.current = m;
     if (desktopAPI.isDesktop) {
       let folderPath: string | null = null;
@@ -185,7 +198,7 @@ export default function App() {
   }
 
   async function relink(m: Summary | Manga): Promise<boolean> {
-    if (busy) return false;
+    if (importBlocked) return false;
     if (desktopAPI.isDesktop) {
       if (m.localPath) {
         const ok = await access(m, true);
@@ -225,7 +238,7 @@ export default function App() {
   }
 
   const drop = (items: DataTransferItem[]) => {
-    if (busy) return;
+    if (importBlocked) return;
     void discover(async (options) => {
       const read = droppedSources(items, options);
       return await read();
@@ -235,20 +248,28 @@ export default function App() {
   useEffect(() => {
     if (!desktopAPI.isDesktop || !desktopAPI.onDragDrop) return;
     return desktopAPI.onDragDrop((paths) => {
-      if (busy || !paths.length) return;
-      void discover(async (options) => {
-        const sources = [];
-        for (const p of paths) {
-          try {
-            sources.push(await fromDesktopFolder(p, options));
-          } catch (e) {
-            console.warn('Failed to import dropped folder:', p, e);
-          }
-        }
-        return sources;
-      });
+      if (paths.length) setPendingDesktopDrops((queued) => [...queued, paths]);
     });
-  }, [busy, discover]);
+  }, []);
+
+  useEffect(() => {
+    if (importBlocked || !pendingDesktopDrops.length) return;
+    const [paths] = pendingDesktopDrops;
+    setPendingDesktopDrops((queued) => queued.slice(1));
+    void discover(async (options) => {
+      const sources = [];
+      for (const path of paths) {
+        options.signal?.throwIfAborted();
+        try {
+          sources.push(await fromDesktopFolder(path, options));
+        } catch (error) {
+          if (options.signal?.aborted) break;
+          console.warn('Failed to import dropped folder:', path, error);
+        }
+      }
+      return sources;
+    });
+  }, [importBlocked, discover, pendingDesktopDrops]);
 
   useEffect(() => {
     const context = (

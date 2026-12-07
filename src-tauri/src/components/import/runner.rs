@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 use crate::commands::diagnostics::{DiagnosticInput, DiagnosticsState};
-use crate::commands::fs::ScanManager;
-use crate::commands::window::apply_progress_bar;
+use crate::commands::fs::{ScanHandle, ScanManager};
+use crate::commands::window::ImportProgress;
 use crate::indexing::{
     IndexOptions, ScanIssue, ScanProgress, TitleDto, enqueue_and_spawn_background, index_title_core,
 };
@@ -126,10 +126,65 @@ fn is_cancellation_error(msg: &str) -> bool {
     msg.contains("Indexing cancelled")
 }
 
-fn set_main_progress(app: &AppHandle, progress: f64) {
-    if let Some(window) = app.get_webview_window("main") {
-        apply_progress_bar(&window, progress);
+async fn run_import_plan(
+    app: &AppHandle,
+    plan: &DesktopImportPlanInput,
+    handle: Option<&ScanHandle>,
+    on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
+) -> Result<TitleDto, String> {
+    let taskbar = ImportProgress::start(app);
+    let plan_title = display_plan_title(plan);
+    let confirmed_title = plan
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned);
+    let opts = IndexOptions {
+        sort: plan.sort.clone(),
+        previous: None,
+        target_id: plan.target_id.clone(),
+        warm_chapters: None,
+        job_id: None,
+        title: confirmed_title,
+    };
+    let last_emit = Mutex::new(None::<(Instant, String)>);
+    let progress_cb = |mut progress: ScanProgress| -> Result<(), ()> {
+        progress.title.clone_from(&plan_title);
+        {
+            let mut last = last_emit.lock().map_err(|_| ())?;
+            let now = Instant::now();
+            let at_end = progress.total > 0 && progress.done >= progress.total;
+            if !at_end
+                && last.as_ref().is_some_and(|(time, phase)| {
+                    *phase == progress.phase && now.duration_since(*time) < PROGRESS_THROTTLE
+                })
+            {
+                return Ok(());
+            }
+            *last = Some((now, progress.phase.clone()));
+        }
+        let fraction = if progress.total > 0 {
+            (progress.done as f64 / progress.total as f64).clamp(0.0, 1.0)
+        } else {
+            2.0
+        };
+        taskbar.update(fraction);
+        on_progress(progress)
+    };
+    let external_cancel = handle.map(|handle| (&handle.flag, &handle.receiver));
+    let indexed = index_title_core(
+        app,
+        &plan.local_path,
+        Some(opts),
+        &progress_cb,
+        external_cancel,
+    )
+    .await?;
+    if indexed.has_pending_dimensions {
+        enqueue_and_spawn_background(app, &indexed.id, None);
     }
+    Ok(indexed)
 }
 
 pub async fn run_desktop_import_core(
@@ -142,7 +197,6 @@ pub async fn run_desktop_import_core(
     let owned_handle = job_id.as_deref().map(|id| scan_mgr.register(id));
 
     struct BatchGuard<'a> {
-        app: &'a AppHandle,
         mgr: &'a ScanManager,
         job_id: Option<&'a str>,
     }
@@ -151,16 +205,12 @@ pub async fn run_desktop_import_core(
             if let Some(id) = self.job_id {
                 self.mgr.unregister(id);
             }
-            set_main_progress(self.app, -1.0);
         }
     }
     let _guard = BatchGuard {
-        app,
         mgr: &scan_mgr,
         job_id: job_id.as_deref(),
     };
-
-    set_main_progress(app, 2.0);
 
     let mut report = BatchImportReportDto {
         titles: Vec::with_capacity(plans.len()),
@@ -171,109 +221,51 @@ pub async fn run_desktop_import_core(
         cancelled: false,
     };
 
-    let last_emit = Mutex::new(None::<(Instant, String)>);
-
-    for (plan_index, plan) in plans.iter().enumerate() {
-        if let Some(ref h) = owned_handle {
-            if h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow() {
-                report.cancelled = true;
-                break;
+    let handle = owned_handle.as_ref();
+    let cancelled = || {
+        handle.is_some_and(|h| {
+            h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow()
+        })
+    };
+    let mut remaining = plans.iter().enumerate();
+    while let Some((first_index, first_plan)) = remaining.next() {
+        if cancelled() {
+            report.cancelled = true;
+            break;
+        }
+        let first = run_import_plan(app, first_plan, handle, on_progress);
+        let second = async {
+            let (index, plan) = remaining.next()?;
+            let result = run_import_plan(app, plan, handle, on_progress).await;
+            Some((index, plan, result))
+        };
+        let (first, second) = tokio::join!(first, second);
+        for (plan_index, plan, result) in
+            [(first_index, first_plan, first)].into_iter().chain(second)
+        {
+            match result {
+                Ok(dto) => aggregate_plan_success(&mut report, plan_index, plan, &dto),
+                Err(error) if cancelled() || is_cancellation_error(&error) => {
+                    report.cancelled = true;
+                }
+                Err(error) => {
+                    if let Some(diag_state) = app.try_state::<DiagnosticsState>() {
+                        diag_state.record(DiagnosticInput {
+                            operation: "import".to_string(),
+                            level: "error".to_string(),
+                            message: error.clone(),
+                            code: None,
+                            safe_identifier: Some(display_plan_title(plan)),
+                            retryable: Some(true),
+                            duration_ms: None,
+                        });
+                    }
+                    record_plan_failure(&mut report, plan_index, plan, error);
+                }
             }
         }
-
-        let plan_title = display_plan_title(plan);
-        let confirmed_title = plan
-            .title
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-
-        let _ = on_progress(ScanProgress {
-            phase: "index".to_string(),
-            done: 0,
-            total: 0,
-            title: plan_title.clone(),
-        });
-        set_main_progress(app, 2.0);
-
-        let opts = IndexOptions {
-            sort: plan.sort.clone(),
-            previous: None,
-            target_id: plan.target_id.clone(),
-            warm_chapters: None,
-            job_id: None,
-            title: confirmed_title.clone(),
-        };
-
-        let progress_cb = |mut prog: ScanProgress| -> Result<(), ()> {
-            if let Some(ref t) = confirmed_title {
-                prog.title = t.clone();
-            }
-
-            let should_emit = {
-                let mut state = last_emit.lock().unwrap();
-                let now = Instant::now();
-                let phase_changed = state
-                    .as_ref()
-                    .map(|(_, prev_phase)| prev_phase != &prog.phase)
-                    .unwrap_or(true);
-                let elapsed = state
-                    .as_ref()
-                    .map(|(t, _)| now.duration_since(*t) >= PROGRESS_THROTTLE)
-                    .unwrap_or(true);
-                let at_end = prog.total > 0 && prog.done >= prog.total;
-                if phase_changed || elapsed || at_end {
-                    *state = Some((now, prog.phase.clone()));
-                    true
-                } else {
-                    false
-                }
-            };
-
-            if should_emit {
-                let taskbar_val = if prog.total > 0 {
-                    (prog.done as f64 / prog.total as f64).clamp(0.0, 1.0)
-                } else {
-                    2.0
-                };
-                set_main_progress(app, taskbar_val);
-                on_progress(prog)?;
-            }
-            Ok(())
-        };
-
-        let ext_cancel = owned_handle.as_ref().map(|h| (&h.flag, &h.receiver));
-        match index_title_core(app, &plan.local_path, Some(opts), &progress_cb, ext_cancel).await {
-            Ok(dto) => {
-                if dto.has_pending_dimensions {
-                    enqueue_and_spawn_background(app, &dto.id, None);
-                }
-                aggregate_plan_success(&mut report, plan_index, plan, &dto);
-            }
-            Err(err_msg) => {
-                let aborted_flag = owned_handle
-                    .as_ref()
-                    .map(|h| h.flag.load(std::sync::atomic::Ordering::Relaxed))
-                    .unwrap_or(false);
-                if aborted_flag || is_cancellation_error(&err_msg) {
-                    report.cancelled = true;
-                    break;
-                }
-
-                if let Some(diag_state) = app.try_state::<DiagnosticsState>() {
-                    diag_state.record(DiagnosticInput {
-                        operation: "import".to_string(),
-                        level: "error".to_string(),
-                        message: err_msg.clone(),
-                        code: None,
-                        safe_identifier: Some(plan_title.clone()),
-                        retryable: Some(true),
-                        duration_ms: None,
-                    });
-                }
-                record_plan_failure(&mut report, plan_index, plan, err_msg);
-            }
+        if report.cancelled {
+            break;
         }
     }
 

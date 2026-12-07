@@ -138,7 +138,7 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     let app = window.app_handle();
                     if let Some(config_state) = app.try_state::<commands::config::AppConfigState>() {
-                        if config_state.get().window_preferences.close_to_tray {
+                        if config_state.should_hide_to_tray(true) {
                             api.prevent_close();
                             let _ = window.hide();
                         }
@@ -147,7 +147,7 @@ pub fn run() {
                 tauri::WindowEvent::Resized(_) => {
                     let app = window.app_handle();
                     if let Some(config_state) = app.try_state::<commands::config::AppConfigState>() {
-                        if config_state.get().window_preferences.minimize_to_tray {
+                        if config_state.should_hide_to_tray(false) {
                             if let Ok(true) = window.is_minimized() {
                                 let _ = window.hide();
                             }
@@ -155,20 +155,23 @@ pub fn run() {
                     }
                 }
                 tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
-                    let app = window.app_handle();
-                    if let Some(allowed) = app.try_state::<commands::fs::AllowedRoots>() {
-                        for path in paths {
-                            if path.parent().is_none() {
-                                continue; // drive root
+                    let window = window.clone();
+                    let paths = paths.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let app = window.app_handle();
+                        if let Some(allowed) = app.try_state::<commands::fs::AllowedRoots>() {
+                            for path in &paths {
+                                if path.parent().is_some() {
+                                    allowed.add_root(path.clone());
+                                }
                             }
-                            allowed.add_root(path.clone());
+                            commands::fs::save_persisted_roots(app, &allowed);
                         }
-                        commands::fs::save_persisted_roots(app, &allowed);
-                    }
-                    storage::invalidate_access_cache(app);
-                    let path_strings: Vec<String> =
-                        paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-                    let _ = window.emit("native-drag-drop", path_strings);
+                        storage::invalidate_access_cache(app);
+                        let path_strings: Vec<String> =
+                            paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
+                        let _ = window.emit("native-drag-drop", path_strings);
+                    });
                 }
                 _ => {}
             }
