@@ -176,22 +176,35 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: color-mix(in srgb, var(--surface) 95%, var(--text));
+  background: var(--surface);
   padding: 4px;
   border-radius: min(6px, 0.4em);
-  box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
+  box-shadow: var(--box-shadow);
 }
 
 .bookmark-tab-button {
+  background-color: transparent;
+  color: var(--muted);
   gap: 8px;
   padding: 6px 12px;
   font-size: 1rem;
+  font-weight: 500;
   line-height: 1.2;
 }
 
-.bookmark-tab-button[aria-selected='true'] {
-  text-decoration: underline;
-  text-underline-offset: 0.23em;
+.bookmark-tab-button:not(:disabled):hover {
+  background-color: light-dark(
+    color-mix(in srgb, var(--control) 60%, transparent),
+    color-mix(in srgb, var(--control) 75%, transparent)
+  );
+  color: var(--text);
+}
+
+.bookmark-tab-button[aria-selected='true'],
+.bookmark-tab-button[aria-selected='true']:not(:disabled):hover {
+  background-color: var(--control);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .bookmark-tab-count {

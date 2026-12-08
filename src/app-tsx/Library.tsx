@@ -306,10 +306,10 @@ export function Library({
               <>
                 <LoaderCircle className="spin" size={26} />
                 <strong className="index-count" aria-live="polite">
-                  {scan.phase === 'index' ? 'Savingâ€¦' : `${scan.done} found`}
+                  {scan.phase === 'index' ? 'Saving…' : `${scan.done} found`}
                 </strong>
                 <span>
-                  {scan.phase === 'index' ? 'Adding to your libraryâ€¦' : 'Preparing your mangaâ€¦'}
+                  {scan.phase === 'index' ? 'Adding to your library…' : 'Preparing your manga…'}
                 </span>
                 <span className="subtle">{scan.title}</span>
                 {canPickWhileIndexing && (
@@ -338,7 +338,7 @@ export function Library({
                     className="btn secondary supported-imports-btn"
                     onClick={() => setSupported(true)}
                   >
-                    <span className="btn-label">Whatâ€™s supported</span>
+                    <span className="btn-label">What’s supported</span>
                     <span className="btn-icon-divider" aria-hidden="true">
                       <Info size={16} />
                     </span>
@@ -375,7 +375,7 @@ export function Library({
                     }
                   >
                     <option value="recent">Recent activity</option>
-                    <option value="title">Title Aâ€“Z</option>
+                    <option value="title">Title A–Z</option>
                     <option value="added">Newest added</option>
                     <option value="progress">Most completed</option>
                   </Dropdown>
@@ -542,7 +542,7 @@ export function Library({
         )}
 
         <footer className="library-footer">
-          <span>By Vivek Kr. Poddar Â· v{APP_VERSION}</span>
+          <span>By Vivek Kr. Poddar · v{APP_VERSION}</span>
           <span>A quieter way to read.</span>
         </footer>
       </main>
@@ -552,7 +552,7 @@ export function Library({
         onClose={() => setRemoveId(undefined)}
         title="Remove this title?"
         className="confirm-modal destructive-confirm"
-        description="Only this titleâ€™s saved metadata, cover, bookmarks, and reading progress will be removed. Your original files stay untouched."
+        description="Only this title’s saved metadata, cover, bookmarks, and reading progress will be removed. Your original files stay untouched."
       >
         <div className="button-row">
           <button

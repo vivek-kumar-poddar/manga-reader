@@ -3,6 +3,7 @@
 .card-menu {
   position: relative;
   display: inline-flex;
+  margin: 0 -9px 0 0;
 }
 
 .card-menu summary {
@@ -18,7 +19,7 @@
 .card-menu summary.manga-menu-toggle-btn {
   background-color: transparent;
   box-shadow: none;
-  color: light-dark(var(--text), #ffffff);
+  color: light-dark(var(--muted), #ffffff);
 }
 
 .card-menu summary.manga-menu-toggle-btn:hover {
@@ -28,8 +29,8 @@
 }
 
 .card-menu summary.manga-menu-toggle-btn:focus-visible,
-.card-menu[open] > summary.manga-menu-toggle-btn,
-.card-menu[open] > summary.manga-menu-toggle-btn:hover {
+.card-menu[open]>summary.manga-menu-toggle-btn,
+.card-menu[open]>summary.manga-menu-toggle-btn:hover {
   background-color: transparent;
   box-shadow: none;
 }
@@ -54,6 +55,7 @@
 .card-menu[open] .card-menu-close {
   opacity: 1;
 }
+
 .menu-popover {
   position: absolute;
   right: 0;

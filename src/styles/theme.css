@@ -4,10 +4,12 @@
   --surface: light-dark(#fff, #222226);
   --text: light-dark(#26262c, #f0f0f2);
   --muted: light-dark(#61616b, #b4b4bd);
-  --control: light-dark(#e9e9ed, #303036);
-  --primary: light-dark(#2448c3, #3459c7);
+  --control: light-dark(#e2e2e2, #303036);
+  --primary: light-dark(#1447e6, #1447e6);
   --danger: light-dark(#a51d2d, #ff9ca4);
+  --border: light-dark(#a51d2d, #ff9ca4);
   --font-size-ui: 15px;
+  --box-shadow: 0 2px 5px rgb(0 0 0 / 8%);
   --transition:
     background-color 0.3s ease-in-out, color 0.3s ease-in-out, opacity 0.3s ease-in-out,
     box-shadow 0.3s ease-in-out;
