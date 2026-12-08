@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronRight, X } from 'lucide-react';
 import { mangaPath, chapterIndex } from '../paths';
@@ -90,6 +82,7 @@ export function ReaderView({
   const [ready, setReady] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [wide, setWide] = useState(matchMedia('(min-width:700px)').matches);
+  const [narrow, setNarrow] = useState(matchMedia('(max-width:650px)').matches);
   const [shortcuts, setShortcuts] = useState(false);
   const [bookmarkRevision, setBookmarkRevision] = useState(0);
   const [failure, setFailure] = useState('');
@@ -429,7 +422,7 @@ export function ReaderView({
       snapshotRevision.current++;
       if (edgeProgress.current) {
         const progress = (Math.max(...group) + 1) / chapter.pages.length;
-        edgeProgress.current.style.transform = `scaleX(${Math.min(1, Math.max(0, progress))})`;
+        edgeProgress.current.style.width = `${Math.min(1, Math.max(0, progress)) * 100}%`;
       }
       if (performance.now() - lastSave.current >= 1500) {
         void flush().catch((e) => notify(errorMessage(e)));
@@ -643,6 +636,7 @@ export function ReaderView({
       const anchor = { ...position.current };
       restoring.current = true;
       setWide(innerWidth >= 700);
+      setNarrow(matchMedia('(max-width:650px)').matches);
       measuredHeights.current.clear();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -978,12 +972,6 @@ export function ReaderView({
   return (
     <div
       className={'reader reader-' + s.mode + ' layout-' + s.layout}
-      style={
-        {
-          '--reading-width': s.maxWidth ? s.maxWidth + 'px' : '100vw',
-          '--zoom': zoom,
-        } as CSSProperties
-      }
       onTouchStart={(e) => {
         const t = e.touches[0];
         touch.current = {
@@ -1057,6 +1045,8 @@ export function ReaderView({
         manga={manga}
         ci={ci}
         settings={s}
+        zoom={zoom}
+        narrow={narrow}
         visible={visible}
         singlePage={singlePage}
         activeContinuousPage={pageStore.getPage()}
@@ -1080,7 +1070,7 @@ export function ReaderView({
         >
           <button
             type="button"
-            className="next-chapter-btn next-chapter-toast-btn"
+            className="btn next-chapter-btn next-chapter-toast-btn"
             onClick={() => void goChapter(ci + 1, true)}
             tabIndex={showNextChapterNotification ? 0 : -1}
             aria-label={`Read Next Chapter ${nextChapterNumber}`}

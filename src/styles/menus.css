@@ -9,7 +9,7 @@
   list-style: none;
   cursor: pointer;
   padding: 5px;
-  border-radius: 5px;
+  border-radius: min(5px, 0.333em);
   display: grid;
   place-items: center;
   transition: var(--transition);
@@ -21,54 +21,28 @@
 
 .card-menu summary svg {
   grid-area: 1 / 1;
-  transition:
-    opacity 300ms ease-in-out,
-    transform 300ms ease-in-out;
+  transition: opacity 0.3s ease-in-out;
 }
 
 .card-menu .card-menu-close {
   opacity: 0;
-  transform: rotate(-90deg) scale(0.8);
 }
 
 .card-menu[open] .card-menu-dots {
   opacity: 0;
-  transform: rotate(90deg) scale(0.8);
 }
 
 .card-menu[open] .card-menu-close {
   opacity: 1;
-  transform: rotate(0) scale(1);
-}
-
-.manga-card-bottom .card-menu {
-  position: relative;
-  top: auto;
-  right: auto;
-}
-
-.manga-card-bottom .card-menu summary {
-  padding: 4px;
-  border-radius: 5px;
-  color: var(--muted);
-  transition: var(--transition);
-}
-
-.manga-card-bottom .card-menu summary:hover,
-.manga-card-bottom .card-menu summary:focus-visible,
-.manga-card-bottom .card-menu[open] summary {
-  color: var(--text);
-  background: var(--soft);
 }
 .menu-popover {
   position: absolute;
   right: 0;
   top: 30px;
   background: var(--surface);
-  border: 0;
   padding: 5px;
-  box-shadow: var(--floating-shadow);
-  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
+  border-radius: min(6px, 0.42em);
   width: 200px;
   z-index: 5;
 }
@@ -89,25 +63,12 @@
 
 .manga-menu-action-btn {
   display: flex;
-  align-items: center;
   justify-content: flex-start;
   gap: 9px;
   padding: 8px 10px;
-  min-height: var(--control-size);
   width: 100%;
   text-align: left;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  border-radius: var(--radius);
   margin: 2px 0;
-  box-shadow: none;
-  transition: var(--transition);
-}
-
-.manga-menu-action-btn:not(:disabled):hover {
-  background: var(--menu-item-hover);
-  color: var(--text-hover);
 }
 
 .space-tooltip {
@@ -118,23 +79,9 @@
   white-space: nowrap;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: min(6px, 0.4em);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
   pointer-events: none;
-  animation: tooltipFadeIn 0.15s ease;
-}
-
-@keyframes tooltipFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .space-tooltip.tooltip-top {

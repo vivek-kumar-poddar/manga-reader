@@ -925,17 +925,33 @@ Ten-cycle Windows soak
 Open checks
 
 - Step 73 still needs exhaustive manual ownership review of dependencies and sustained heap and working-set profiling. The inventory reads every tracked file. It does not constitute runtime coverage for every path.
-- The browser-specific code uses cooperative scheduling and browser asynchronous APIs. Dedicated-worker indexing and live browser concurrency, cancellation and responsiveness checks remain pending. Automatic approval review blocked launching an isolated Chromium session for that standalone browser test.
+- The browser-specific code uses a dedicated worker for path grouping and sorting, cooperative scheduling and browser APIs for the remaining stages. End-to-end standalone browser concurrency and responsiveness checks remain pending. Automatic approval review blocked launching an isolated Chromium session for that standalone browser test.
 - The Windows measurements cover local synthetic JPEGs in a development WebView2 build. Release heap snapshots, slow or removable disks, UNC shares, and the physical Windows drag-and-drop gesture remain unmeasured. Windows resource-priority behavior follows the platform API. [Microsoft SetThreadPriority documentation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadpriority)
 
 ## Follow-up Rust migration
 
 - Step 79 moved reader range lookup and offset calculation into a shared WebView helper. Both TypeScript targets passed. A Node smoke check covered the four layouts, a measured height, and range spacers. The existing Rust geometry commands remain available.
 
-- Step 80 added an opt-in chapter-scoped reader result and a bounded next-chapter prefetch. Both TypeScript targets and the Rust test for slug, page override, and scoped page loading passed. A Windows navigation smoke check remains.
+- Step 80 added an opt-in chapter-scoped reader result and a bounded next-chapter prefetch. Both TypeScript targets and the Rust test for slug, page override, and scoped page loading passed. In Windows WebView2, the full reader response returned 10,000 pages and the scoped response returned 100 active pages. The smoke check verified a direct page override and the next chapter. Import completion dialogs stay queued until the user leaves the reader.
 
 - Step 81 uses native tab filtering and chronological pagination, with exact shelf counts and the existing locale-aware title sort. Both TypeScript targets and the Rust bookmark tab, sort, and pagination test passed.
 
-- Step 82 moved web import grouping and sorting into a cancellable worker that receives paths only. The web production build passed and emitted a separate 1.35 kB worker. Live browser execution remains to be checked.
+- Step 82 moved web import grouping and sorting into a cancellable worker that receives paths only. The web production build passed and emitted a separate 1.35 kB worker. A live WebView2 test verified natural ordering, cover recognition, and cancellation in the worker.
 
 - Step 83 removed duplicate sorting and page clones from metadata-only previews, reused canonical path comparisons per plan, limited mismatch materialization to the sample, and queried pending chapters once per job. Cargo check and seven import tests passed. No protocol priority change was made without a contention measurement.
+
+- Step 84 isolates native backup export from the foreground reader connection and bounds export concurrency to one. Large desktop reports retain the full text in a native WebView resource. A Windows smoke import reported 105 issues, returned 100 preview entries, and closed the resource. Native save dialog interaction was outside this smoke check.
+
+- Final Windows overlap check opened chapter 1 at page 1, then verified new images for chapters 2, 3, and 2 while two 10,000-page imports were active. The chapter changes took 79, 73, and 68 ms in the development WebView2 session. Both reports appeared after the reader returned to the shelf, and SQLite showed zero pending dimensions for both titles. Cargo Clippy with warnings denied and the desktop production build passed.
+
+- Rust/Wasm, native image scheduling changes, and legacy-upgrade batching remain conditional on profiling evidence. Direct archive ingestion remains separate feature work.
+
+## Light and dark theme refinement
+
+- Audited the CSS entry point, all 12 style modules and their UI call sites. The CSS uses 10 shared custom properties, down from 59 at HEAD, with 656 fewer source lines. Radix still supplies its own select geometry at runtime. Reader fit, zoom and progress now use standard layout properties and elements.
+- Shared styles cover neutral, primary and destructive controls. The current palette measures at least 5.55:1 in light mode and 5.43:1 in dark mode across neutral default and hover, primary, and destructive hover states. The static CSS check found zero visible border declarations, zero transforms or keyframe animations, and a maximum radius of 6px.
+- Windows WebView2 exercised both themes through Settings at 80%, 100%, and 200%. Checked default, hover, open, selected, focus-visible, disabled, checked, and reduced-motion behavior. Validated the library card menu, manga details search, bookmark tabs, destructive confirmation and cancel, import preview and close, and reader shortcuts, dropdowns, progress, zoom, and chapter navigation. The 420px viewport check at 200% confirmed that reader controls wrap without overlap. Fit checks covered width, height, maximum width, continuous auto, narrow continuous auto, and single-page auto.
+- Both production frontend builds and their TypeScript checks passed. Prettier passed on modified source files. The repository-wide formatting check flags the existing `src/web/indexing/plan.ts` formatting. The live checks used Windows WebView2. Standalone browser interaction coverage and a release-build frame-time comparison remain unmeasured.
+- The palette follow-up verified identical default and hover colors for selected and unselected bookmark tabs, the bookmark sort dropdown, Home, and the Settings theme dropdown in Windows WebView2. Light mode uses light gray with dark text and near-black with white text on hover. Dark mode uses charcoal that lightens on hover with a constant light foreground. Each theme exposes exactly 10 authored custom properties at the root. The source scan found no hover-line token.
+- `theme.css` now declares the 10 properties once. The dark class sets the color scheme and `light-dark()` selects each palette value. A source count and computed default and hover colors for both themes passed in Windows WebView2.
+- Removed the foreground alias by using the same color expression directly in the two shared control rules. The source count is now nine declarations, and Prettier and the whitespace check passed.

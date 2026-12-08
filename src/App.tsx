@@ -146,11 +146,7 @@ export default function App() {
           ? settings.fontSizeScale
           : 1;
       const uiSize = settings.fontSizeUi ?? Math.round(15 * scale);
-      const titleSize = settings.fontSizeTitle ?? Math.round(28 * scale);
-      const buttonSize = settings.fontSizeButton ?? Math.round(14 * scale);
       document.documentElement.style.setProperty('--font-size-ui', `${uiSize}px`);
-      document.documentElement.style.setProperty('--font-size-title', `${titleSize}px`);
-      document.documentElement.style.setProperty('--font-size-button', `${buttonSize}px`);
     };
     update();
     media.addEventListener('change', update);
@@ -456,7 +452,7 @@ export default function App() {
         <div className="update-banner" role="status">
           A new Reader version is ready.{' '}
           <button
-            className="btn apply-update-btn"
+            className="btn blue apply-update-btn"
             disabled={updating || busy}
             onClick={async () => {
               setUpdating(true);

@@ -489,7 +489,7 @@ export function Library({
                           </button>
                         ) : (
                           <Link
-                            className="btn icon manga-info-btn"
+                            className="btn manga-info-btn"
                             to={mangaDetailsPath(m)}
                             aria-label={'Info for ' + m.title}
                           >

@@ -34,14 +34,13 @@
   gap: 14px;
   padding: 14px 18px;
   margin-top: 20px;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
+  border-radius: min(6px, 0.42em);
 }
 
 .relink-banner-icon {
   flex-shrink: 0;
-  color: var(--link-color);
+  color: var(--muted);
 }
 
 .relink-banner-text {
@@ -51,14 +50,14 @@
 
 .relink-banner-text strong {
   display: block;
-  font-size: 14px;
+  font-size: 0.933rem;
   font-weight: 600;
   color: var(--text);
 }
 
 .relink-banner-text p {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 0.867rem;
   color: var(--muted);
 }
 
@@ -74,12 +73,12 @@
   width: 100%;
   height: auto;
   aspect-ratio: 2 / 3;
-  border-radius: var(--radius);
+  border-radius: min(6px, 0.42em);
   overflow: hidden;
 }
 
 .manga-overview h1 {
-  font-size: clamp(28px, 4vw, 48px);
+  font-size: 3.2rem;
   overflow-wrap: anywhere;
   line-height: 1.15;
   margin: 0 0 24px;
@@ -89,19 +88,18 @@
   grid-template-columns: 1fr 1fr;
   gap: 20px;
   padding-block: 20px;
-  border-block: 1px solid var(--line);
 }
 
 .manga-totals dt,
 .chapter-card span,
 .chapter-card small {
   color: var(--muted);
-  font-size: 16px;
+  font-size: 1.067rem;
 }
 
 .manga-totals dd {
   margin: 8px 0 0;
-  font-size: 24px;
+  font-size: 1.6rem;
 }
 
 .chapter-list-heading label {
@@ -121,17 +119,11 @@
   gap: 12px;
   padding: 20px;
   background: var(--surface);
-  border: none;
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
+  border-radius: min(6px, 0.42em);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
   text-decoration: none;
   overflow-wrap: anywhere;
   transition: var(--transition);
-}
-
-.chapter-card:hover,
-.chapter-card[aria-current] {
-  border-color: var(--text);
 }
 
 .chapter-search {
@@ -141,17 +133,6 @@
   width: min(100%, 340px);
   min-width: 0;
   padding: 0 12px;
-  border: none;
-  border-radius: var(--radius);
-  background: var(--button-surface);
-  color: var(--muted);
-  box-shadow: var(--card-shadow);
-  transition: var(--transition);
-}
-
-.chapter-search:hover,
-.chapter-search:focus-within {
-  background: var(--button-hover);
 }
 
 .chapter-search input {
@@ -159,15 +140,16 @@
   min-width: 0;
   min-height: 44px;
   padding: 10px 0;
-  border: 0;
   background: transparent;
-  color: var(--color-white);
-  outline: none;
   box-shadow: none;
   transition: var(--transition);
+  color: inherit;
 }
 
-.chapter-search svg {
-  color: var(--color-white);
-  flex-shrink: 0;
+.chapter-card:hover {
+  background: color-mix(in srgb, var(--surface) 94%, var(--text));
+}
+
+.chapter-card[aria-current] {
+  background: color-mix(in srgb, var(--surface) 90%, var(--text));
 }

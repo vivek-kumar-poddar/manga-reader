@@ -1,221 +1,141 @@
-/* Buttons */
-.btn,
-button {
+/* Shared interactive controls */
+:where(
+  .btn,
+  button,
+  summary,
+  .chapter-search,
+  .dropdown-item,
+  input[type='number'],
+  input[type='text'],
+  input[type='search'],
+  input[type='checkbox'],
+  select
+) {
+  border-radius: min(6px, 0.36em);
+  color: var(--text);
+  background-color: var(--control);
+  transition: var(--transition);
+}
+
+:where(.btn, button, summary.icon, select) {
+  min-height: max(38px, 2.5rem);
+}
+
+:where(.btn, button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--control-size);
   padding: 8px 12px;
-  border-radius: var(--radius);
-  border: none;
-  background: var(--button-surface);
-  color: var(--color-white);
-  box-shadow: var(--card-shadow);
-  transition: var(--transition);
-  font-family: inherit;
-  font-size: var(--font-size-button);
+  font-size: 0.933rem;
   font-weight: 500;
   line-height: 1.35;
-  text-decoration: none;
-  cursor: pointer;
   white-space: nowrap;
   user-select: none;
 }
 
-.btn svg,
-button svg {
-  width: calc(var(--font-size-button) * 1.15);
-  height: calc(var(--font-size-button) * 1.15);
-  color: inherit;
-  stroke: currentColor;
-  flex-shrink: 0;
-}
-
-.btn:not(:disabled):hover,
-button:not(:disabled):hover {
-  background: var(--button-hover);
-  color: var(--button-hover-text);
-}
-:is(.btn, button):has(svg) {
+:where(.btn, button):has(svg) {
   justify-content: space-between;
 }
 
-.btn:focus-visible,
-button:focus-visible,
-summary.icon:focus-visible,
-a.icon:focus-visible {
-  outline: 2px solid var(--line-focus);
-  outline-offset: 2px;
+:where(.btn, button) svg {
+  width: 1.15em;
+  height: 1.15em;
 }
+
 .btn.icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-size);
-  height: var(--control-size);
-  min-width: var(--control-size);
-  min-height: var(--control-size);
-  max-width: var(--control-size);
-  max-height: var(--control-size);
-  flex: 0 0 var(--control-size);
-  aspect-ratio: 1;
   padding: 0;
-  background: transparent;
-  box-shadow: none;
-  border: none;
-  border-radius: var(--radius);
-  color: var(--muted);
+  width: clamp(38px, 2.5rem, 54px);
+  min-width: clamp(38px, 2.5rem, 54px);
+  justify-content: center;
+}
+
+:where(
+    .btn,
+    button,
+    summary,
+    select,
+    input[type='number'],
+    input[type='text'],
+    input[type='search'],
+    input[type='checkbox']
+  ):not(:disabled):hover,
+.dropdown-trigger[data-state='open'],
+.bar-popover[open] > summary,
+.chapter-search:is(:hover, :focus-within),
+.dropdown-item[data-highlighted] {
+  background-color: light-dark(
+    color-mix(in srgb, var(--control) 10%, black),
+    color-mix(in srgb, var(--control) 92%, white)
+  );
+  color: light-dark(var(--surface), var(--text));
+}
+
+summary {
   cursor: pointer;
-  vertical-align: middle;
-  transition: var(--transition);
 }
 
-.btn.icon:not(:disabled):hover,
-.btn.icon:focus-visible {
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-hover);
-}
-.btn.blue {
-  background: var(--primary-surface);
-  color: #ffffff;
-  box-shadow: var(--card-shadow);
-  transition: var(--transition);
-  border: none;
+:is(.btn.blue, .next-chapter-toast-btn) {
+  color: light-dark(var(--surface), var(--text));
+  background-color: var(--primary);
 }
 
-.btn.blue:not(:disabled):hover {
-  background: var(--primary-hover);
-  color: var(--primary-hover-text);
+:is(.btn.blue, .next-chapter-toast-btn):not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--primary) 85%, black);
 }
 
-.btn.blue.is-open {
-  background: var(--primary-open);
-  color: #ffffff;
+.btn.icon.close-btn {
+  width: max(32px, 2.15rem);
+  min-width: max(32px, 2.15rem);
+  min-height: max(32px, 2.15rem);
+  padding: 0;
+  justify-content: center;
 }
 
-.btn.blue.is-open:not(:disabled):hover {
-  background: var(--primary-open-hover);
-  color: var(--primary-hover-text);
-}
-.btn.secondary,
-.secondary {
-  background: var(--secondary-surface);
-  color: var(--control-text);
-  border: none;
-  box-shadow: var(--card-shadow);
-  transition: var(--transition);
+summary:not(.zoom-trigger, .card-menu summary, .btn) {
+  width: fit-content;
+  padding: 0.35em 0.6em;
 }
 
-.btn.secondary:not(:disabled):hover,
-.secondary:not(:disabled):hover {
-  background: var(--secondary-hover);
-  color: var(--text-hover);
+.text-button {
+  display: block;
+  padding: 9px 12px;
+  font-size: 1rem;
 }
 
 a.secondary.no-bookmark-browse-btn {
   margin: 32px auto 0;
 }
-.close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius);
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted);
-  cursor: pointer;
-  vertical-align: middle;
-  transition: var(--transition);
-}
 
-.close-btn svg {
-  width: 16px;
-  height: 16px;
-  color: inherit;
-  stroke: currentColor;
-}
-
-.close-btn:hover,
-.close-btn:focus-visible {
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-hover);
-}
-.text-button {
-  display: block;
-  background: transparent;
-  border: 0;
-  padding: 9px 0;
-  font-size: 16px;
-  color: var(--muted);
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.text-button:hover {
-  color: var(--text-hover);
-}
-
-/* Form controls */
-
+/* Selects in toolbars, settings, and dialogs */
 .dropdown-trigger {
   justify-content: space-between;
   gap: 9px;
   min-width: 0;
   max-width: 100%;
   padding: 7px 10px;
-  background: var(--select-surface);
-  color: var(--color-white);
-  cursor: pointer;
   text-align: left;
-  box-shadow: var(--card-shadow);
-  transition: var(--transition);
-}
-
-.dropdown-trigger:not(:disabled):hover {
-  background: var(--select-hover);
-  color: var(--button-hover-text);
 }
 
 .dropdown-trigger > span:first-child {
   min-width: 0;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.dropdown-chevron {
+.dropdown-chevron,
+.dropdown-check {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
-  color: inherit;
 }
 
-.dropdown-trigger:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.dropdown-trigger:focus-visible,
-.dropdown-trigger[data-state='open'] {
-  border-color: var(--line-focus);
-  outline: none;
-}
-.dropdown-trigger .dropdown-chevron svg,
 .dropdown-chevron svg,
 .dropdown-check svg,
 .dropdown-scroll svg {
-  width: calc(var(--font-size-button) * 0.933);
-  height: calc(var(--font-size-button) * 0.933);
+  width: 0.95em;
+  height: 0.95em;
 }
+
 .dropdown-content {
   z-index: 110;
   min-width: var(--radix-select-trigger-width);
@@ -223,12 +143,9 @@ a.secondary.no-bookmark-browse-btn {
   max-height: min(320px, var(--radix-select-content-available-height));
   background: var(--surface);
   color: var(--text);
-  border: 0;
-  border-radius: var(--radius);
-  box-shadow: var(--floating-shadow);
+  border-radius: min(6px, 0.5em);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
   overflow: hidden;
-  transform-origin: var(--radix-select-content-transform-origin);
-  animation: dropdown-in 0.12s ease-out;
 }
 
 .dropdown-viewport {
@@ -241,36 +158,31 @@ a.secondary.no-bookmark-browse-btn {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: calc(var(--font-size-button) * 2.1);
+  min-height: 2.1em;
   padding: 8px 31px 8px 10px;
-  border-radius: 5px;
+  border-radius: min(6px, 0.3em);
   line-height: 1.4;
   cursor: pointer;
   user-select: none;
-  outline: none;
   overflow-wrap: anywhere;
 }
 
-.dropdown-item[data-highlighted] {
-  background: var(--surface-hover);
-  color: var(--text-hover);
-  outline: none;
-}
-
-.dropdown-item[data-state='checked'] {
-  font-weight: 400;
+.dropdown-item + .dropdown-item {
+  margin-top: 2px;
 }
 
 .dropdown-item[data-disabled] {
-  opacity: 0.4;
+  opacity: 0.45;
   pointer-events: none;
+}
+
+.dropdown-item[data-state='checked'] {
+  font-weight: 500;
 }
 
 .dropdown-check {
   position: absolute;
   right: 10px;
-  display: flex;
-  color: var(--text);
 }
 
 .dropdown-scroll {
@@ -278,94 +190,59 @@ a.secondary.no-bookmark-browse-btn {
   align-items: center;
   justify-content: center;
   min-height: 22px;
-  background: var(--surface);
   color: var(--muted);
 }
 
-@keyframes dropdown-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.settings-panel label > .dropdown-trigger,
-.settings-panel .setting-control > .dropdown-trigger {
+.settings-panel :is(label, .setting-control) > .dropdown-trigger,
+.import-options .dropdown-trigger {
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  flex-shrink: 0;
 }
 
 .import-choice > .dropdown-trigger {
   max-width: 65%;
 }
 
-.import-options .dropdown-trigger {
-  width: 100%;
-}
 select,
 input[type='number'],
 input[type='text'],
 input[type='search'] {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
   padding: 7px 9px;
-  font-size: 16px;
   max-width: 100%;
-  min-height: 35px;
-  transition: var(--transition);
-}
-
-select {
-  outline: none;
-  box-shadow: none;
-  transition:
-    var(--transition),
-    border-width 300ms ease-in-out,
-    padding 300ms ease-in-out;
-}
-
-select:hover,
-input[type='number']:hover,
-input[type='text']:hover,
-input[type='search']:hover {
-  border-color: var(--muted);
-}
-
-select:focus,
-select:focus-visible,
-select:active {
-  outline: none;
-  box-shadow: none;
-  border-color: var(--accent);
-  border-width: 2px;
-  padding: 6px 8px;
-}
-
-input[type='number']:focus-visible,
-input[type='text']:focus-visible,
-input[type='search']:focus-visible {
-  outline: none;
-  border-color: var(--accent);
+  min-height: max(35px, 2.35rem);
 }
 
 input[type='checkbox'] {
-  accent-color: var(--accent);
-  width: 17px;
-  height: 17px;
+  appearance: none;
+  width: 1.15em;
+  height: 1.15em;
   flex-shrink: 0;
-  margin: 0;
+  border-radius: min(6px, 0.2em);
+  display: inline-grid;
+  place-items: center;
   cursor: pointer;
-  transition:
-    var(--transition),
-    accent-color 300ms ease-in-out,
-    opacity 300ms ease-in-out;
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 0.72em;
+  height: 0.72em;
+  background-color: currentColor;
+  clip-path: polygon(0 48%, 15% 33%, 40% 59%, 85% 12%, 100% 27%, 40% 89%);
+  opacity: 0;
+  transition: opacity 0.3s ease-in-out;
+}
+
+input[type='checkbox']:checked::before {
+  opacity: 1;
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  input[type='checkbox'] {
+    appearance: auto;
+  }
 }

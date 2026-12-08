@@ -2,7 +2,7 @@
 
 @media (max-width: 1180px) {
   .library-main {
-    margin: 0 36px;
+    width: calc(100% - 72px);
   }
 
   .library-header {
@@ -20,7 +20,7 @@
 
 @media (max-width: 1100px) {
   .reader-top.organized-bar {
-    grid-template-columns: minmax(80px, 1fr) minmax(0, auto) 118px;
+    grid-template-columns: minmax(80px, 1fr) minmax(0, auto) auto;
     gap: 10px;
     padding-left: 12px;
     padding-right: 12px;
@@ -43,7 +43,7 @@
   }
 
   .reader-bottom.organized-bar {
-    grid-template-columns: 210px minmax(100px, 1fr) 204px;
+    grid-template-columns: auto minmax(100px, 1fr) auto;
     gap: 12px;
     padding-left: 12px;
     padding-right: 12px;
@@ -92,10 +92,6 @@
 }
 
 @media (max-width: 800px) {
-  :root {
-    --control-size: 40px;
-  }
-
   .reader-top.organized-bar {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'identity actions' 'selectors selectors';
@@ -118,24 +114,24 @@
     grid-area: selectors;
     width: 100%;
     justify-self: stretch;
-    justify-content: center;
+    justify-content: safe center;
     gap: 8px;
     padding: 0;
     overflow-x: auto;
     scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
+    scrollbar-color: color-mix(in srgb, var(--text) 15%, transparent) transparent;
     overscroll-behavior-x: contain;
   }
 
   .reader-bottom.organized-bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'progress progress' 'chapters actions';
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px 12px max(8px, env(safe-area-inset-bottom));
   }
 
   .next-chapter-toast {
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(max(96px, 6.4rem) + env(safe-area-inset-bottom, 0px));
   }
 
   .next-chapter-toast.bar-hidden {
@@ -143,20 +139,21 @@
   }
 
   .organized-bar .page-progress-control {
-    grid-area: progress;
+    order: -1;
+    flex: 0 0 100%;
     width: 100%;
     justify-self: stretch;
     gap: 8px;
   }
 
   .organized-bar .chapter-navigation {
-    grid-area: chapters;
+    flex: 1 0 auto;
     gap: 4px;
     min-width: 0;
   }
 
   .organized-bar .reading-actions {
-    grid-area: actions;
+    flex: 1 0 auto;
     gap: 4px;
     justify-content: flex-end;
   }
@@ -172,25 +169,25 @@
     flex-shrink: 0;
     gap: 4px;
     padding: 4px 6px;
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
   }
 
   .organized-bar .reading-actions .zoom-trigger {
     height: auto;
-    min-height: var(--control-size);
+    min-height: max(38px, 2.5rem);
     min-width: 52px;
     padding: 4px 6px;
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
   }
 
   .current-page-input {
     width: 40px;
     min-height: 32px;
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
   }
 
   .total-page-count {
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
     min-width: 24px;
   }
 
@@ -219,21 +216,22 @@
 
 @media (max-width: 650px) {
   .library-header {
-    height: 68px;
+    min-height: 68px;
     padding: 8px 20px;
   }
 
   .brand {
-    font-size: 29px;
+    font-size: 1.933rem;
   }
 
   .library-main {
+    width: 100%;
     margin: 0;
     padding: 38px 20px 0;
   }
 
   h1 {
-    font-size: 41px;
+    font-size: 2.733rem;
   }
 
   .page-heading {
@@ -245,11 +243,11 @@
   }
 
   .upload-zone h2 {
-    font-size: 26px;
+    font-size: 1.733rem;
   }
 
   .upload-zone p {
-    font-size: 16px;
+    font-size: 1.067rem;
   }
 
   .upload-buttons {
@@ -258,7 +256,7 @@
 
   .upload-buttons > .btn,
   .upload-buttons > button {
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
   }
 
   .manga-grid {
@@ -270,11 +268,11 @@
   }
 
   .collection-heading h2 {
-    font-size: 26px;
+    font-size: 1.733rem;
   }
 
   .collection-heading > span {
-    font-size: 16px;
+    font-size: 1.067rem;
   }
 
   .library-footer {
@@ -297,11 +295,11 @@
   }
 
   .dialog-heading h2 {
-    font-size: 26px;
+    font-size: 1.733rem;
   }
 
   .modal-heading .dialog-heading h2 {
-    font-size: var(--font-size-title);
+    font-size: 1.867rem;
   }
 
   .modal-heading {
@@ -309,7 +307,7 @@
   }
 
   .modal-heading > p {
-    font-size: 16px;
+    font-size: 1.067rem;
   }
 
   .settings-tabs {
@@ -320,7 +318,7 @@
   .settings-tab-btn {
     flex: 1;
     padding: 10px 6px;
-    font-size: var(--font-size-ui);
+    font-size: 1rem;
   }
 
   .settings-tab-body {
@@ -338,7 +336,7 @@
   }
 
   .shortcuts-table {
-    font-size: 16px;
+    font-size: 1.067rem;
   }
 
   .import-choice {
@@ -364,7 +362,7 @@
   .reader-top > select {
     max-width: 110px;
     width: 27vw;
-    font-size: var(--font-size-button);
+    font-size: 0.933rem;
   }
 
   .reader-title {
@@ -386,19 +384,8 @@
   }
 
   .reader-bottom .btn.icon {
-    width: 31px;
-  }
-
-  .reader-page,
-  .layout-auto .reader-page {
-    width: min(calc(100vw * var(--zoom, 1)), calc(var(--native-width) * var(--zoom, 1)));
-  }
-
-  .layout-height .reader-page {
-    width: min(
-      calc(100dvh * var(--page-ratio) * var(--zoom, 1)),
-      calc(var(--native-width) * var(--zoom, 1))
-    );
+    width: 38px;
+    min-width: 38px;
   }
 
   .reader-error {
@@ -407,7 +394,7 @@
   }
 
   .reader-gate h1 {
-    font-size: 32px;
+    font-size: 2.133rem;
   }
 
   .empty-shelf {
@@ -437,7 +424,7 @@
   }
 
   .manga-overview h1 {
-    font-size: 26px;
+    font-size: 1.733rem;
   }
 
   .manga-totals {
@@ -446,7 +433,7 @@
   }
 
   .manga-totals dd {
-    font-size: 20px;
+    font-size: 1.333rem;
   }
 
   .chapter-grid {
@@ -478,7 +465,7 @@
   }
 
   .import-success-info h2 {
-    font-size: 27px;
+    font-size: 1.8rem;
   }
 
   .import-success-info dl {
@@ -502,12 +489,12 @@
   }
 
   .collection-heading h2 {
-    font-size: 24px;
+    font-size: 1.6rem;
   }
 
   .page-heading p {
     min-height: 24px;
-    font-size: 16px;
+    font-size: 1.067rem;
   }
 
   .bookmark-section {
@@ -519,7 +506,7 @@
   }
 
   .bookmark-section-heading h2 {
-    font-size: 24px;
+    font-size: 1.6rem;
   }
 
   .bookmark-navigation {
@@ -541,10 +528,6 @@
   .bookmark-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px 14px;
-  }
-
-  .bookmark-card .bookmark-remove {
-    --control-size: 36px;
   }
 
   .bookmarks-toolbar {
@@ -601,10 +584,5 @@
 
   .organized-bar .header-selectors {
     justify-content: flex-start;
-  }
-}
-@media (pointer: coarse) and (min-width: 400px) {
-  :root {
-    --control-size: 44px;
   }
 }

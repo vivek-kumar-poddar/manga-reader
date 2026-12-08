@@ -47,30 +47,28 @@ h3,
 .manga-card h3,
 .manga-overview-info h1,
 .bookmark-card h3 {
-  font-family: var(--font-display);
+  font-family: 'Instrument Serif', Georgia, serif;
   font-weight: 400;
 }
 
-.settings-panel h2,
-.settings-panel h3,
-.settings-tab-body section h3 {
-  font-family: var(--font-ui);
+.settings-panel :is(h2, h3) {
+  font-family: inherit;
   font-weight: 600;
 }
 
 h1 {
-  font-size: 50px;
+  font-size: 3.333rem;
   letter-spacing: -0.5px;
   line-height: 1.1;
 }
 
 h2 {
-  font-size: 30px;
+  font-size: 2rem;
   letter-spacing: -0.3px;
 }
 
 h3 {
-  font-size: 24px;
+  font-size: 1.6rem;
 }
 
 p {
@@ -81,19 +79,18 @@ input,
 select,
 textarea,
 button {
-  font-size: var(--font-size-ui);
+  font-size: 1rem;
 }
 
 .manga-info h3,
 .bookmark-card h3 {
-  font-size: var(--font-size-title);
+  font-size: 1.867rem;
 }
 label,
 .label,
 .settings-tab-body label,
 .settings-panel label,
 .bar-popover-panel label {
-  font-family: var(--font-ui);
   font-weight: 700;
 }
 
@@ -104,7 +101,6 @@ label select,
 label input,
 label textarea,
 label .dropdown-trigger {
-  font-family: var(--font-ui);
   font-weight: 400;
 }
 
@@ -116,7 +112,7 @@ label .dropdown-trigger {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  border: 0 solid;
+  border: 0;
 }
 
 html {
@@ -157,7 +153,7 @@ textarea {
 
 ::placeholder {
   opacity: 1;
-  color: color-mix(in oklab, currentColor 50%, transparent);
+  color: color-mix(in srgb, currentColor 75%, transparent);
 }
 
 ::-webkit-search-decoration {
@@ -219,14 +215,13 @@ a {
 
 svg {
   flex-shrink: 0;
+  width: 1.2em;
+  height: 1.2em;
 }
 kbd {
-  font-family: inherit;
-  font-size: 16px;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  background: var(--soft);
-  border-radius: 4px;
+  font-size: 1.067rem;
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
+  border-radius: min(4px, 0.267em);
   padding: 2px 5px;
   white-space: nowrap;
   display: inline-block;

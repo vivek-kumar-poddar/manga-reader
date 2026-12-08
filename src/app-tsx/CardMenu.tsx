@@ -182,7 +182,7 @@ export function CardMenu({
         }}
       >
         <MoreHorizontal className="card-menu-dots" size={19} />
-        <X className="card-menu-close" size={19} />
+        <X className="card-menu-close dismiss-icon" size={19} />
       </summary>
       {open &&
         (typeof document !== 'undefined' ? createPortal(menuContent, document.body) : menuContent)}

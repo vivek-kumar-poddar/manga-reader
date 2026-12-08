@@ -180,7 +180,7 @@ export function useProgressSave({
           : final && y + innerHeight >= final.bottom - 2
             ? 1
             : (position.current.page + position.current.fraction) / c.pages.length;
-      edgeProgress.current.style.transform = `scaleX(${Math.min(1, Math.max(0, progress))})`;
+      edgeProgress.current.style.width = `${Math.min(1, Math.max(0, progress)) * 100}%`;
     }
     c.position = { ...position.current };
     dirty.current = true;

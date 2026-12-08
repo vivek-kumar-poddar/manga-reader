@@ -1,4 +1,32 @@
-/* Reduced motion and touch */
+/* Focus and reduced motion */
+:focus {
+  outline: none;
+}
+
+:focus-visible,
+.chapter-search:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 48%, transparent);
+}
+
+.chapter-search input:focus-visible {
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  :focus-visible,
+  .chapter-search:focus-within {
+    background-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+:root.reduced *,
+:root.reduced *::before,
+:root.reduced *::after {
+  scroll-behavior: auto;
+  transition: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -6,13 +34,12 @@
   *::after {
     scroll-behavior: auto;
     transition: none;
-    animation: none;
   }
 }
 
 @media (hover: none) {
   .bookmark-card .bookmark-remove {
-    opacity: 0.94;
+    opacity: 1;
     pointer-events: auto;
   }
 }

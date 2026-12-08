@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { fileFor, errorMessage, type Manga, type Page } from './data';
 import { limits, assertImageDimensions, canResizeImage } from './limits';
 import { enqueueImage, reprioritizeImage, type CancelHandle } from './imageQueue';
@@ -33,6 +33,8 @@ interface PageImageProps {
   index: number;
   activePage?: number;
   lowQuality: boolean;
+  zoom: number;
+  widthLimit: string;
   report: (message: string) => void;
   onDimensionsResolved?: (pageIndex: number, width: number, height: number) => void;
 }
@@ -43,6 +45,8 @@ function PageImage({
   index,
   activePage,
   lowQuality,
+  zoom,
+  widthLimit,
   report,
   onDimensionsResolved,
 }: PageImageProps) {
@@ -322,18 +326,23 @@ function PageImage({
     useBlobFallback,
   ]);
 
+  const ratio = pageWidth && pageHeight ? pageWidth / pageHeight : 0.75;
+  const nativeWidth = `${(pageWidth || 800) * zoom}px`;
+  const viewportHeightWidth = `${100 * ratio * zoom}dvh`;
+  const width =
+    widthLimit === 'spread'
+      ? `min(${50 * zoom}vw, ${viewportHeightWidth})`
+      : `min(${widthLimit === 'height' ? viewportHeightWidth : widthLimit}, ${nativeWidth})`;
+
   return (
     <div
       ref={host}
       data-page={index}
       className="reader-page"
-      style={
-        {
-          aspectRatio: page.width && page.height ? `${page.width}/${page.height}` : '3/4',
-          '--native-width': (page.width || 800) + 'px',
-          '--page-ratio': page.width && page.height ? page.width / page.height : 0.75,
-        } as CSSProperties
-      }
+      style={{
+        aspectRatio: pageWidth && pageHeight ? `${pageWidth}/${pageHeight}` : '3/4',
+        width,
+      }}
     >
       {error ? (
         <button
@@ -385,6 +394,8 @@ function arePropsEqual(prev: PageImageProps, next: PageImageProps): boolean {
     prev.index === next.index &&
     prevDist === nextDist &&
     prev.lowQuality === next.lowQuality &&
+    prev.zoom === next.zoom &&
+    prev.widthLimit === next.widthLimit &&
     prev.m.id === next.m.id &&
     prev.m.updatedAt === next.m.updatedAt &&
     prev.m.handle === next.m.handle &&

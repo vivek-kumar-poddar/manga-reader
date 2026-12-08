@@ -1,4 +1,4 @@
-import { memo, useSyncExternalStore, type CSSProperties } from 'react';
+import { memo, useSyncExternalStore } from 'react';
 import type { PageStore } from './pageStore';
 
 export interface PageProgressControlProps {
@@ -26,24 +26,25 @@ export const PageProgressControl = memo(function PageProgressControl({
         value={currentPage + 1}
         onChange={(e) => onGoPage(Number(e.target.value) - 1)}
       />
-      <input
-        className="page-progress-slider"
-        type="range"
-        aria-label="Page progress"
-        aria-valuetext={`Page ${currentPage + 1} of ${totalPages}`}
-        min={1}
-        max={Math.max(1, totalPages)}
-        step={1}
-        value={currentPage + 1}
-        disabled={totalPages <= 1}
-        onChange={(e) => onGoPage(Number(e.target.value) - 1)}
-        style={
-          {
-            '--progress-fill':
-              (totalPages > 1 ? (currentPage / (totalPages - 1)) * 100 : 100) + '%',
-          } as CSSProperties
-        }
-      />
+      <div className="page-progress-track">
+        <progress
+          aria-hidden="true"
+          max={Math.max(1, totalPages - 1)}
+          value={totalPages > 1 ? currentPage : 1}
+        />
+        <input
+          className="page-progress-slider"
+          type="range"
+          aria-label="Page progress"
+          aria-valuetext={`Page ${currentPage + 1} of ${totalPages}`}
+          min={1}
+          max={Math.max(1, totalPages)}
+          step={1}
+          value={currentPage + 1}
+          disabled={totalPages <= 1}
+          onChange={(e) => onGoPage(Number(e.target.value) - 1)}
+        />
+      </div>
       <span className="total-page-count" aria-label={`${totalPages} total pages`}>
         {totalPages}
       </span>

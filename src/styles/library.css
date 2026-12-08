@@ -9,26 +9,25 @@
   text-align: center;
   align-items: center;
   justify-content: space-around;
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
 }
 
 .library-header {
-  border-bottom: 1px solid rgb(255 255 255 / 0%);
   background: var(--surface);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 60px;
+  min-height: 60px;
   width: 100%;
   max-width: 1110px;
-  padding: 0 20px;
+  padding: 6px 20px;
 }
 
 .brand {
   letter-spacing: -1.4px;
   align-items: center;
   gap: 10px;
-  font-size: 31px;
+  font-size: 2.067rem;
   display: flex;
   margin: 8px 0 0;
   line-height: 1;
@@ -43,7 +42,7 @@
 .button-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 
 .button-row {
@@ -80,11 +79,10 @@
 .page-heading p {
   color: var(--muted);
   margin-top: 11px;
-  font-size: 16px;
+  font-size: 1.067rem;
 }
 
 .library-footer {
-  border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
   margin-top: auto;
@@ -97,10 +95,9 @@
 .upload-zone {
   color: var(--text);
   min-height: 350px;
-  border: 0;
-  border-radius: var(--radius);
+  border-radius: min(6px, 0.42em);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
   gap: 0;
   transition: var(--transition);
   display: flex;
@@ -115,9 +112,8 @@
 
 .upload-zone:hover,
 .upload-zone.dragging {
-  border: 0;
-  box-shadow: var(--card-hover-shadow);
-  background: color-mix(in srgb, var(--surface) 99%, #000);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  background: color-mix(in srgb, var(--surface) 99%, black);
 }
 
 .upload-zone[aria-busy='true'] {
@@ -126,26 +122,26 @@
 }
 
 .upload-zone h2 {
-  font-size: clamp(24px, 3vw, 42px);
+  font-size: 2.8rem;
   text-align: center;
 }
 
 .upload-zone p {
   color: var(--muted);
-  font-size: 16px;
+  font-size: 1.067rem;
   margin-top: 7px;
   text-align: center;
 }
 
 .subtle {
-  font-size: 16px;
+  font-size: 1.067rem;
   color: var(--muted);
   line-height: 1.6;
 }
 
 .upload-zone .text-button {
   margin-top: 8px;
-  font-size: 16px;
+  font-size: 1.067rem;
 }
 
 .upload-buttons {
@@ -167,11 +163,11 @@
   margin: 28px 0 0;
 }
 
-.upload-zone .upload-buttons>.btn,
-.upload-zone .upload-buttons>button {
+.upload-zone .upload-buttons > .btn,
+.upload-zone .upload-buttons > button {
   width: auto;
   min-width: 0;
-  min-height: var(--control-size);
+  min-height: max(38px, 2.5rem);
   padding: 0;
   gap: 0;
   justify-content: flex-start;
@@ -190,12 +186,7 @@
   justify-content: center;
   align-self: stretch;
   padding: 0 11px;
-  border-left: 1px solid var(--upload-divider);
   transition: var(--transition);
-}
-
-.upload-zone .upload-buttons .btn.blue .btn-icon-divider {
-  border-left-color: rgba(255, 255, 255, 0.25);
 }
 
 /* Shelf */
@@ -210,11 +201,11 @@
 }
 
 .collection-heading h2 {
-  font-size: 27px;
+  font-size: 1.8rem;
 }
 
-.collection-heading>span {
-  font-size: 16px;
+.collection-heading > span {
+  font-size: 1.067rem;
   color: var(--muted);
 }
 
@@ -259,13 +250,13 @@
 }
 
 .empty-shelf p {
-  font-size: 16px;
+  font-size: 1.067rem;
   color: var(--text);
   margin-top: 14px;
 }
 
 .empty-shelf span {
-  font-size: 16px;
+  font-size: 1.067rem;
   margin-top: 3px;
 }
 
@@ -285,15 +276,14 @@
 }
 
 .manga-card {
-  border: 0;
-  border-radius: var(--radius);
+  border-radius: min(6px, 0.42em);
   position: relative;
   display: flex;
   flex-direction: row;
   align-items: stretch;
   overflow: visible;
   background: var(--surface);
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 8%);
   content-visibility: auto;
   contain-intrinsic-size: auto 350px auto 175px;
   transition: var(--transition);
@@ -301,9 +291,8 @@
 
 .manga-card:hover,
 .manga-card:focus-within {
-  border: 0;
-  box-shadow: var(--card-hover-shadow);
-  background: color-mix(in srgb, var(--surface) 99%, #000);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  background: color-mix(in srgb, var(--surface) 99%, black);
 }
 
 .manga-card-left {
@@ -318,15 +307,14 @@
   width: 69px;
   height: 94px;
   flex-shrink: 0;
-  background: var(--soft);
-  border: 0;
-  border-radius: 5px;
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
+  border-radius: min(5px, 0.333em);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   color: var(--muted);
-  box-shadow: 0 2px 5px #0001;
+  box-shadow: none;
 }
 
 .cover img {
@@ -340,19 +328,12 @@
   min-height: 96px;
   height: 100%;
   border-radius: 0;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
 }
 
 .manga-card-left .cover img {
   object-fit: cover;
   object-position: top center;
   display: block;
-  transform-origin: center center;
-  transition: transform 300ms ease-in-out;
-}
-
-.manga-card:hover .manga-card-left .cover img {
-  transform: scale(1.05);
 }
 
 .manga-card-right {
@@ -371,7 +352,6 @@
   flex: 1;
   padding: 16px;
   text-align: left;
-  border: 0;
   box-shadow: none;
   background: transparent;
   color: var(--text);
@@ -379,14 +359,6 @@
   border-radius: inherit;
   transition: var(--transition);
   user-select: none;
-}
-
-.manga-open:hover,
-.manga-open:focus-visible {
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-  color: var(--text);
 }
 
 .manga-card-right-top {
@@ -403,7 +375,7 @@
 }
 
 .manga-card-title-row h3 {
-  font-size: 22px;
+  font-size: 1.467rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -412,7 +384,7 @@
 }
 
 .manga-card-counter {
-  font-size: 14px;
+  font-size: 0.933rem;
   color: var(--muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -421,23 +393,18 @@
 
 .reading-progress {
   height: 4px;
-  background: var(--soft);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
   overflow: hidden;
   margin: 0;
+  border-radius: 2px;
 }
 
 .reading-progress span {
   display: block;
   height: 100%;
-  background: var(--accent);
-  border-radius: 4px;
+  background: var(--muted);
   transition: var(--transition);
-}
-
-.manga-card:hover .reading-progress span,
-.manga-open:hover .reading-progress span {
-  background: var(--reading-progress-hover);
+  border-radius: 2px;
 }
 
 .manga-card-right-bottom {
@@ -457,15 +424,9 @@
   cursor: default;
   padding: 3px 6px;
   margin-left: -6px;
-  border-radius: 5px;
+  border-radius: min(5px, 0.333em);
   transition: var(--transition);
   user-select: none;
-}
-
-.manga-card-date-badge:hover,
-.manga-card-date-badge:focus-visible {
-  color: var(--text);
-  background: var(--soft);
 }
 
 button.btn.icon.manga-bookmark-btn.bookmarked {
@@ -485,29 +446,24 @@ button.btn.icon.manga-bookmark-btn.bookmarked {
 
 .manga-card-calendar-icon,
 .manga-card-date-badge svg {
-  width: calc(var(--font-size-ui) * 1.05);
-  height: calc(var(--font-size-ui) * 1.05);
+  width: calc(1rem * 1.05);
+  height: calc(1rem * 1.05);
   flex-shrink: 0;
 }
 
 .manga-bookmark-btn svg,
 .menu-popover button svg {
-  width: calc(var(--font-size-ui) * 1.08);
-  height: calc(var(--font-size-ui) * 1.08);
+  width: calc(1rem * 1.08);
+  height: calc(1rem * 1.08);
   flex-shrink: 0;
 }
 
 .manga-info-btn svg,
 .card-menu summary svg,
 .manga-card-bottom .card-menu summary svg {
-  width: calc(var(--font-size-ui) * 1.15);
-  height: calc(var(--font-size-ui) * 1.15);
+  width: calc(1rem * 1.15);
+  height: calc(1rem * 1.15);
   flex-shrink: 0;
-}
-
-.manga-bookmark-btn:not(:disabled):hover,
-.manga-bookmark-btn:focus-visible {
-  color: #ffb900;
 }
 
 .manga-card-bottom {
@@ -515,7 +471,6 @@ button.btn.icon.manga-bookmark-btn.bookmarked {
   align-items: center;
   justify-content: space-between;
   padding: 4px 16px;
-  border-top: 1px solid var(--line);
   gap: 12px;
 }
 
@@ -523,29 +478,10 @@ button.btn.icon.manga-bookmark-btn.bookmarked {
   margin: 0 0 0 6px;
 }
 
-.manga-info-btn:hover,
-.manga-info-btn:focus-visible {
-  color: var(--text-hover);
-  background: var(--surface-hover);
-}
-
 .relink-needed-btn {
-  color: var(--muted);
   cursor: pointer;
   user-select: none;
-  padding: 4px 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  font-family: inherit;
   text-align: left;
   font-weight: 500;
-  transition: var(--transition);
-}
-
-.relink-needed-btn:hover,
-.relink-needed-btn:focus-visible {
-  color: var(--text);
-  text-decoration: none;
-  background: transparent;
+  padding: 4px 8px;
 }

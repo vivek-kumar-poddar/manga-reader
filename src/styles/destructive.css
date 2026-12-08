@@ -1,45 +1,16 @@
-/* Deleting saved data, titles, or bookmarks */
+/* Destructive actions and dismissals */
 .destructive-text,
 .destructive-confirm .dialog-heading h2,
-.destructive-confirm > p {
-  color: var(--danger-text);
+.destructive-confirm > p,
+.dismiss-icon {
+  color: var(--danger);
 }
 
-.btn.delete {
-  color: var(--danger-text);
-  background: var(--danger-surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--card-shadow);
+:is(.btn.delete, .close-btn, .btn.blue.is-open, .card-menu[open] > summary) {
+  color: var(--danger);
+  background-color: color-mix(in srgb, var(--danger) 8%, var(--surface));
 }
 
-.btn.delete:not(:disabled):hover,
-.btn.delete:focus-visible {
-  color: var(--primary-hover-text);
-  background: var(--danger-hover);
-  border-color: var(--danger-hover-line);
-}
-
-.menu-popover .btn.delete,
-.btn.delete.icon {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-
-.menu-popover .btn.delete:not(:disabled):hover,
-.menu-popover .btn.delete:focus-visible,
-.bookmark-remove:not(:disabled):hover,
-.bookmark-remove:focus-visible {
-  color: var(--primary-hover-text);
-  background: var(--danger-hover);
-}
-
-.btn.delete.icon:not(.bookmark-remove):is(:not(:disabled):hover, :focus-visible) {
-  color: var(--danger-icon-hover);
-  background: transparent;
-}
-
-.btn.delete.bookmark-remove {
-  color: var(--color-white);
-  background: var(--danger-solid);
+:is(.btn.delete, .close-btn, .btn.blue.is-open, .card-menu[open] > summary):not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--danger) 17%, var(--surface));
 }

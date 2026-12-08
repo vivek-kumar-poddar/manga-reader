@@ -7,6 +7,8 @@ export interface ReaderContentProps {
   manga: Manga;
   ci: number;
   settings: AppSettings;
+  zoom: number;
+  narrow: boolean;
   visible: number[];
   singlePage: number;
   activeContinuousPage: number;
@@ -20,6 +22,8 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
     manga,
     ci,
     settings: s,
+    zoom,
+    narrow,
     visible,
     singlePage,
     activeContinuousPage,
@@ -30,13 +34,20 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
   ref,
 ) {
   const chapter = manga.chapters[ci];
+  const spread = s.mode === 'single' && visible.length > 1;
+  let widthLimit = `${100 * zoom}vw`;
+  if (spread) widthLimit = 'spread';
+  else if (s.layout === 'height' || (s.layout === 'auto' && s.mode === 'single')) {
+    widthLimit = 'height';
+  } else if (!narrow && s.layout === 'auto') widthLimit = `${920 * zoom}px`;
+  else if (!narrow && s.layout !== 'width' && s.maxWidth) widthLimit = `${s.maxWidth * zoom}px`;
 
   return (
     <div
       ref={ref}
       className={
         'reader-content ' +
-        (s.mode === 'single' && visible.length > 1 ? 'spread-content ' : '') +
+        (spread ? 'spread-content ' : '') +
         (s.direction === 'rtl' ? 'rtl-spread' : '')
       }
     >
@@ -59,6 +70,8 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
                 index={actualIndex}
                 activePage={activeContinuousPage}
                 lowQuality={s.lowQuality}
+                zoom={zoom}
+                widthLimit={widthLimit}
                 report={onSetFailure}
                 onDimensionsResolved={onDimensionsResolved}
               />
@@ -81,6 +94,8 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
             index={i}
             activePage={singlePage}
             lowQuality={s.lowQuality}
+            zoom={zoom}
+            widthLimit={widthLimit}
             report={onSetFailure}
             onDimensionsResolved={onDimensionsResolved}
           />
