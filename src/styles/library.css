@@ -429,8 +429,32 @@
   user-select: none;
 }
 
+.manga-bookmark-btn {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(var(--text), #ffffff);
+}
+
+.manga-bookmark-btn:not(:disabled):hover {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(#000000, #c8c8ce);
+}
+
+.manga-bookmark-btn:focus-visible {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 button.btn.icon.manga-bookmark-btn.bookmarked {
   margin: 0 -13px 0 0;
+  color: light-dark(#ea580c, #f97316);
+}
+
+button.btn.icon.manga-bookmark-btn.bookmarked:not(:disabled):hover {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(#c2410c, #ea580c);
 }
 
 .manga-card-calendar-icon {
@@ -476,6 +500,20 @@ button.btn.icon.manga-bookmark-btn.bookmarked {
 
 .manga-info-btn {
   margin: 0 0 0 6px;
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(var(--text), #ffffff);
+}
+
+.manga-info-btn:hover {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(#000000, #c8c8ce);
+}
+
+.manga-info-btn:focus-visible {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .relink-needed-btn {

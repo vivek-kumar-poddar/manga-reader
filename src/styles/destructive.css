@@ -6,11 +6,21 @@
   color: var(--danger);
 }
 
-:is(.btn.delete, .close-btn, .btn.blue.is-open, .card-menu[open] > summary) {
+:is(
+  .btn.delete,
+  .close-btn,
+  .btn.blue.is-open,
+  .card-menu[open] > summary:not(.manga-menu-toggle-btn)
+) {
   color: var(--danger);
   background-color: color-mix(in srgb, var(--danger) 8%, var(--surface));
 }
 
-:is(.btn.delete, .close-btn, .btn.blue.is-open, .card-menu[open] > summary):not(:disabled):hover {
+:is(
+    .btn.delete,
+    .close-btn,
+    .btn.blue.is-open,
+    .card-menu[open] > summary:not(.manga-menu-toggle-btn)
+  ):not(:disabled):hover {
   background-color: color-mix(in srgb, var(--danger) 17%, var(--surface));
 }

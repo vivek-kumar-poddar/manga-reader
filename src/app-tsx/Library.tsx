@@ -444,7 +444,7 @@ export function Library({
                             type="button"
                             className={
                               'btn icon manga-bookmark-btn' +
-                              (bookmarkedIds.has(m.id) ? ' bookmarked delete' : '')
+                              (bookmarkedIds.has(m.id) ? ' bookmarked' : '')
                             }
                             onClick={(e) => void toggleMangaBookmark(m, e)}
                             title={

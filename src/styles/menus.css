@@ -15,6 +15,25 @@
   transition: var(--transition);
 }
 
+.card-menu summary.manga-menu-toggle-btn {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(var(--text), #ffffff);
+}
+
+.card-menu summary.manga-menu-toggle-btn:hover {
+  background-color: transparent;
+  box-shadow: none;
+  color: light-dark(#000000, #c8c8ce);
+}
+
+.card-menu summary.manga-menu-toggle-btn:focus-visible,
+.card-menu[open] > summary.manga-menu-toggle-btn,
+.card-menu[open] > summary.manga-menu-toggle-btn:hover {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 .card-menu summary::-webkit-details-marker {
   display: none;
 }
