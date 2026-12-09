@@ -1,129 +1,134 @@
-# Manga Reader 1.7.1
+# Manga Reader 2.0.0
 
-A local-first manga reader built with React, TypeScript, Vite, Tailwind, Radix Dialog, and IndexedDB. No backend is required. Your manga images stay in the folders you select.
+A local-first reader for Windows and the web. Import image folders, read in continuous scroll or single-page mode with optional two-page spreads and RTL navigation, and save bookmarks and reading progress. Windows uses Tauri, Rust, and SQLite. The web app uses IndexedDB and can run offline after an initial production load.
 
-## Development handoff
+## Run and build
 
-Read `migrate-to-rust.txt` first, then `re-code.txt`. `AGENTS.md` requires
-this order for coding agents. Completed steps carry compact changes, verification,
-and constraints; detailed evidence lives in `docs/verification.md`.
+| Target  | Development                       | Production                                                                                      |
+| ------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Web     | `npm ci` then `npm run dev`       | `npm run build`, then serve `dist/` over HTTPS or localhost                                     |
+| Windows | `npm ci` then `npm run tauri:dev` | `npm run tauri:build` produces the NSIS installer under `src-tauri/target/release/bundle/nsis/` |
 
-Baseline checks (isolated browser storage; no personal library access):
+Windows builds require the Rust and Tauri toolchain. Check both TypeScript targets with `npm run typecheck`. See [the migration plan](migrate-to-rust.txt) and [verification notes](docs/verification.md) for development history and measured results.
 
-```sh
-npm ci
-npx playwright install chromium
-npm run test:baseline
-npm run format:check
+## How it works
+
+In the diagrams, frontend paths start at `src/`. Rust paths starting with `components/` or `commands/` are relative to `src-tauri/src/`.
+
+### Import a manga folder
+
+```mermaid
+flowchart TD
+    A["Choose or drop a folder<br/>App.tsx · pick / drop"] --> B{"Platform"}
+    B -->|Windows| C["Authorize and scan the root<br/>components/fs/discovery.rs · select_folder / discover_library_core<br/>components/import_scan/discovery.rs · discover_desktop_source_core"]
+    B -->|Web| D["Walk the directory handle or group selected files<br/>web/importScan.ts · fromHandle / fromFiles"]
+    C --> E["Plan titles and chapter counts<br/>components/import/planner.rs · build_import_plans"]
+    D --> F["Review title, grouping, sort, and save target<br/>ImportDialogs.tsx · ImportDialog"]
+    E --> F
+    F -->|Cancel| G["Discard preview"]
+    F -->|Confirm| H["App.tsx · confirmImport"]
+    H --> I["Windows · batch index and commit to SQLite<br/>components/import/runner.rs · run_desktop_import_core<br/>components/indexing/title_indexer.rs · index_title_core"]
+    H --> J["Web · group and sort in planning worker, then commit to IndexedDB<br/>web/indexing/planWorker.ts<br/>web/importScan.ts · indexSource<br/>web/storage.ts · saveMangaIdb"]
+    I --> K["Publish title and finish pending page dimensions in background<br/>components/indexing/background.rs / web/importScan.ts · scheduleBackground"]
+    J --> K
 ```
 
-This builds the production app and runs browser tests against dedicated ports
-4173 (development) and 4174 (production preview). Results, traces on failure, and
-backup exports go to ignored `test-results/`. Fixture definitions are in
-`tests/fixtures/`; see `docs/verification.md` for measurements and limitations.
+A folder can contain loose images, chapter subfolders, or nested volumes. The import preview can split a collection into titles. Extract archives or convert PDFs to image folders first.
 
-`npm run test:limits` runs the resource-boundary checks. Shared data contracts live
-in `src/model.ts`; limits and guards live in `src/limits.ts`. Policy, units,
-enforcement, and loop termination are documented in `docs/limits.md`.
+### Add chapters to an existing manga
 
-## Run locally
-
-Install Node.js 22 LTS (22.12 or newer), or Node.js 24 LTS. Extract this ZIP, open a terminal in its folder, and run:
-
-```sh
-npm ci
-npm run dev
+```mermaid
+flowchart TD
+    A["Add images or chapter folders on disk"] --> B{"How is the change picked up?"}
+    B -->|Re-upload| C["Compare exact folder identity, then image count<br/>components/import/planner.rs · build_import_plans<br/>ImportDialogs.tsx · ImportDialog"]
+    C -->|More images| D["Default to updating the saved title"]
+    C -->|Count has not increased| E["Show Manga Still Exist<br/>User can continue or cancel"]
+    E -->|Continue| D
+    D --> F["Run confirmed import against the saved title ID"]
+    B -->|App startup| G["Check accessible folders for new page paths<br/>components/indexing/commands.rs · resume_background<br/>web/folderRefresh.ts · resumeBackground"]
+    B -->|Card menu| H["Force a fresh scan and remeasure pages<br/>app-tsx/CardMenu.tsx · Refresh folder<br/>App.tsx · reindexFolder"]
+    G -->|New pages found| I["Refresh off the UI thread<br/>Windows · title_indexer.rs · refresh_title_in_background<br/>Web · folderRefreshWorker.ts"]
+    H --> I
+    I --> K["Match saved chapters and page positions<br/>components/indexing/matching.rs · chapter_match / matching_position<br/>web/importScan.ts · chapterMatch<br/>web/validation.ts · matchingPosition"]
+    F --> K
+    K --> J["Commit refreshed index and notify library"]
 ```
 
-Open the localhost URL printed in the terminal. Use that same browser profile and URL for your saved library. Browser storage is separate for each origin; the hosted site's library does not automatically transfer to localhost. Export metadata from Settings → Storage on the hosted site and import it locally, then re-link your folders.
+A background refresh keeps the old index available until the replacement is ready. Manual refresh can remove deleted pages from the index. The web app needs a saved directory handle and permission to check the folder after reload.
 
-## Production build and offline mode
+### Recover a moved folder or lost permission
 
-```sh
-npm run build
-npm run preview
+```mermaid
+flowchart TD
+    A["Open a title whose folder is unavailable"] --> B["Check saved path or handle<br/>desktop/storageClient.ts · access<br/>components/storage/commands.rs · storage_check_access<br/>web/storage.ts · access"]
+    B --> C["Re-link / re-index<br/>App.tsx · relink"]
+    C -->|Existing location accessible again| D["Reuse existing source and progress"]
+    C -->|Folder moved or access still unavailable| E["Pick replacement folder for the same title<br/>App.tsx · pick"]
+    E --> F["Preview replacement against saved title<br/>ImportDialogs.tsx · title and content mismatch checks"]
+    F -->|Confirm| I["Match chapters and remap positions and bookmarks<br/>components/indexing/matching.rs<br/>web/validation.ts · matchingPosition"]
+    F -->|Cancel| H["Keep saved source"]
+    I --> G["Save replacement path or handle under the existing title ID<br/>components/indexing/title_indexer.rs · index_title_core<br/>web/importScan.ts · indexSource"]
 ```
 
-The generated `dist/` folder is a complete static deployment. Upload its contents to Cloudflare Pages, Netlify, Vercel, or another static HTTPS host. Hash routing does not require route rewrites. Do not open `index.html` using a `file://` URL; use the local server. The PWA service worker is enabled in production builds, not the development server. Load the preview or deployed app once online and allow installation to finish before testing offline use. Local files must still be available.
+On Windows, selecting the replacement folder authorizes that root. In the browser, a saved handle may be reusable after permission is granted again.
 
-Hashed assets can be cached for one year. HTML and service worker responses should be revalidated. `_headers` is supplied for hosts that support it; configure equivalent headers on other hosts.
+### Export a backup
 
-## Desktop App (Tauri v2 & Rust)
-
-Manga Reader includes a native Windows desktop application powered by a lightweight Rust backend (Tauri v2).
-
-```sh
-# Run in desktop development mode (hot-reloaded Vite + native Rust backend):
-npm run tauri:dev
-
-# Build native Windows installer (NSIS bundle in src-tauri/target/release/bundle/nsis/):
-npm run tauri:build
+```mermaid
+flowchart TD
+    A["Settings → Storage → Export<br/>settingspanel-tsx/SettingsPanel.tsx · exportData"] --> B{"Platform"}
+    B -->|Windows| C["Native save dialog<br/>commands/cache.rs · export_backup_to_file"]
+    C --> D["Serialize one title at a time from a SQLite read transaction<br/>components/db-rs/backup.rs · write_backup_json"]
+    D --> E["Publish the completed file atomically"]
+    B -->|Web| F["Serialize one title at a time into JSON Blob parts<br/>web/storage.ts · exportBackupIdbBlob"]
+    F --> G["Download manga-reader-backup.json"]
 ```
 
-## Supported sources
+The JSON contains library metadata, progress, bookmarks, and settings. Windows metadata can contain local paths. Keep the manga image folders separately. Browser handles and filesystem grants are outside the backup.
 
-- Images directly in a folder, imported as one chapter.
-- A manga folder containing chapter folders.
-- Nested volumes, chapters, and extras, preserving their relative grouping.
-- A parent collection, explicitly split into one title per immediate subfolder in the preview.
-- Several folders dropped together.
-- Individually selected images, imported as one title.
+### Restore a backup
 
-The What's supported button shows six folder examples. Every import has a grouping preview, sorting choice, and update/add-separately choice. Re-linking preserves matching page paths and uniquely matching renamed chapter metadata. Unchanged image dimensions are reused using path, file size, and modification time. Cancellation keeps previously completed titles and leaves the currently incomplete title untouched.
+```mermaid
+flowchart TD
+    A["Settings → Storage → Import<br/>settingspanel-tsx/SettingsPanel.tsx"] --> B{"Platform"}
+    B -->|Windows| C["Native file picker and bounded validation<br/>commands/cache.rs · import_backup_from_file / read_and_validate_backup_file"]
+    B -->|Web| D["Read JSON and validate before writing<br/>SettingsPanel.tsx · importData<br/>web/validation.ts · validateBackup"]
+    C --> E["Upsert titles and settings in one SQLite transaction<br/>components/db-rs/backup.rs · restore_backup_tx"]
+    D --> F["Upsert library records, progress, and settings in one IndexedDB transaction<br/>web/storage.ts · restoreBackupIdb"]
+    E --> G["Apply settings and reload the library"]
+    F --> G
+    G --> H["Re-link folders that are unavailable"]
+```
 
-JPEG, PNG, WebP, GIF, AVIF, BMP, SVG, and other formats work when the browser can decode them. HEIC/TIFF compatibility is browser-dependent. Corrupt, empty, unavailable, or timed-out images appear in a downloadable report. Hidden/system entries are ignored. Folder traversal stops beyond 64 levels and reports the limitation. Empty folders are omitted. ZIP/CBZ/RAR/PDF and encrypted archives are not supported: extract image files first.
+Restore updates matching title IDs and keeps other library entries. A validation failure leaves the existing library intact.
 
-## Reading
+### Read pages and save progress
 
-The top bar groups back/title on the left, fitting/pixel-width/mode selectors in the center, and keyboard/theme/settings on the right. The bottom bar groups previous/compact chapter selector/next on the left, current-page/drag-to-seek/total-page controls in the center, and completion/zoom/autoplay/options on the right. Moving directly to the next chapter marks the chapter you leave as completed. Zoom and autoplay options open compact menus. On small screens the header selectors scroll horizontally within their center group; both bars remain one row.
+```mermaid
+flowchart TD
+    A["Open title, chapter, or bookmark<br/>Reader.tsx / reader-tsx/DesktopReader.tsx"] --> B{"Platform"}
+    B -->|Windows| C["Load active chapter pages and chapter manifest<br/>components/db-rs/reader_session.rs · prepare_reader_session"]
+    B -->|Web| D["Load title metadata and saved positions<br/>web/storage.ts · getMangaIdb"]
+    C --> E["Render the current page range<br/>reader-tsx/geometry.ts · getWindowRange"]
+    D --> E
+    E --> F["Track page and offset<br/>useProgressSave.ts · useProgressSave"]
+    F --> G["Save progress with a revision check<br/>components/db-rs/queries.rs · save_progress<br/>web/storage.ts · saveProgressIdb"]
+```
 
-Continuous reading has zero page gaps, dimensions reserved before display, lazy image loading through a shared observer, and a bounded loading queue. Single-page mode supports right-to-left navigation, optional two-page spreads on wide screens, and an optional separate first page. Landscape pages remain separate. Touch supports native pinch zoom/panning; swipes do not turn pages while zoomed. Reader zoom controls are also available.
+### Manage memory during reading and indexing
 
-Progress is stored separately from metadata, at most about every 1.5 seconds while moving, and flushed on navigation, visibility changes, and user-approved updates. Page paths and offsets preserve position through layout changes and inserted/reordered pages. If a saved page is missing, the nearest remaining position is used. Reaching the bottom of a chapter's final page marks it read. Bookmarks store the page and offset.
+```mermaid
+flowchart TD
+    A["Chapter opens or viewport moves"] --> B["Compute the visible page window<br/>reader-tsx/geometry.ts · getWindowRange"]
+    B --> C["Observe nearby pages<br/>PageImage.tsx · observe"]
+    C --> D{"Image source"}
+    D -->|Windows native URL| E["Serve authorized image data<br/>components/protocol/handler.rs · handle_mangaimg_request"]
+    E --> F["Prune disk variants at 500 MiB or 1,000 files<br/>commands/cache.rs · prune_cache"]
+    D -->|Web or Blob fallback| G["Bound and prioritize image work<br/>imageQueue.ts · ImageQueue"]
+    G --> H["Retain displayed URLs and revoke unused URLs<br/>objectUrlPool.ts · ObjectUrlPool"]
+    I["Import or refresh"] --> J["Bound discovery and retained snapshots<br/>components/fs/discovery.rs · discover_library_core<br/>web/importScan.ts · fromHandle"]
+    J --> K["Limit indexing jobs and prioritize reader chapters<br/>components/indexing/background.rs<br/>web/importScan.ts · scheduleBackground"]
+    K --> L["Run refresh scans off the UI thread<br/>components/indexing/title_indexer.rs · refresh_title_in_background<br/>web/folderRefreshWorker.ts"]
+```
 
-Auto-scroll uses seconds per visible screen height, independent of image length: at 3 seconds, a 600px-tall viewport scrolls 200px per second. It adapts to viewport changes on desktop and mobile; larger time values scroll more slowly. Single-page mode uses the same setting as seconds per page or spread. Mouse/touch/keyboard interaction pauses it, and held pointers/keys keep it paused. End behavior can stop, move to the next chapter, or replay. A new app version displays an update prompt; it does not automatically interrupt reading.
-
-## Storage and limitations
-
-New imports allow up to 1,000 titles, 1,000 chapters and 10,000 pages per title,
-and 1,000 bookmarks per chapter. Backups are limited to 32 MiB and 100,000 pages
-total. Images must fit 16 million pixels and 32,768 pixels per side. Oversized
-inputs report a limit error; existing records are not deleted to enforce a limit.
-
-- The local database contains metadata, small cover images, preferences, bookmarks, and progress. Supported browser folder handles may be retained.
-- Original manga pages are not stored in the offline cache. The cache holds app assets only.
-- Standard folder/file selection requires selecting files again after reload. Browser permissions and embedded contexts can restrict retained folder access.
-- Storage protection is best effort. Export backups before clearing browser data or switching devices.
-- Backups do not contain manga images or permissions.
-- The application never writes to your manga folders.
-- A browser crash or forced process termination can lose the most recent unsaved interval; no browser application can guarantee completion of asynchronous writes during forced termination.
-
-## Project layout
-
-`src/data.ts` contains persistence, migration, indexing, and folder handling. `src/Reader.tsx` contains reader behavior. `src/PageImage.tsx` owns shared lazy loading. `src/ImportDialogs.tsx` contains import previews and supported-folder examples. `src/SettingsPanel.tsx` contains tabbed settings. `src/updates.ts` handles user-approved app updates.
-
-The downloadable project omits site-provider credentials and `.openai/hosting.json`. Those are not needed for local use or static deployment.
-
-All dropdown menus share an accessible custom Radix Select design with keyboard navigation, typeahead, and viewport-aware positioning. The welcome line rotates through 20 messages using the browser’s local calendar date and changes at local midnight, including while the app is open.
-
-### Updating
-
-Use Save & reload to save progress and activate a downloaded update. The button shows progress and reports failures instead of silently stopping. Manual refresh instructions are available in the update banner. If an older build has a stuck update button, return to the library, close all Reader tabs/app windows, and reopen online. Never clear site data to update; it holds your saved library and progress.
-
-### Readable local links
-
-Reader URLs use `/folder-name/ch1`, `/folder-name/ch2`, etc. Chapter numbers follow the indexed reading order (including prologues and extras). Spaces and punctuation become hyphens, Latin accents are normalized, emojis are removed, and other writing systems are retained. Emoji-only names use `manga`. Duplicate names receive stable suffixes (`-2`, `-3`). Existing libraries receive saved slugs automatically; re-indexing preserves them and old hash/ID bookmarks redirect. Links work only where that title exists in the browser library.
-
-Host at the domain root with an SPA fallback: unknown paths must serve `index.html` with status 200. Cloudflare Pages provides this fallback automatically when no `404.html` is supplied. `npm run dev` and `npm run preview` support these paths locally. Do not open `dist/index.html` directly as a file.
-
-Offline startup requires one completed online visit to the production build on HTTPS or localhost. Both `/manga-reader` and `/manga-reader/` then open the cached app without waiting for the network. Deploy the rebuilt `dist/` together with the `public/_headers` rules: `sw.js` needs `Service-Worker-Allowed: /` to register the scope covering the URL without a trailing slash. The parent `build-all.sh` already merges these rules into the deployment root. The development server does not install the offline worker.
-
-Interface controls use neutral 1px borders and square icon buttons at every screen size. Compact screens use two rows for reader controls to preserve touch targets. Notifications dismiss after three seconds; update prompts stay visible. Press feedback respects the system and in-app reduced-motion settings.
-
-Shelf sorting offers recent activity, title, newest added, and completion percentage; the preference saves locally. A 2px chapter-progress line appears while both reader bars are hidden. The upload area has two equally sized actions with more vertical space.
-
-Bookmarks live at `/bookmarks` with removable page cards. The homepage shows a saved-page carousel with wheel, arrow, keyboard, mouse-drag and native touch scrolling. Opening a bookmark restores its chapter, page and reading offset. Thumbnails load as they approach the viewport; saved covers are used when local page access is unavailable.
-
-Indexing lists the full folder tree but checks dimensions only for the first five sorted chapters. Later chapters are prepared on demand with cancellation and locally cached dimensions, without rewriting reading progress. PNG/GIF and ordinary JPEG sizes use bounded header reads; other formats and EXIF JPEGs use browser decoding. Discovery reuses returned file handles, and dimension work uses a bounded three-worker queue with batched progress updates.
-
-Discovery now measures the first five chapters during the scan, retaining temporary measurements for confirmation. Cancel discards temporary measurements; save reuses them. Remaining dimensions prepare in a bounded background queue after commit, with foreground chapter preparation taking priority. The completion dialog shows cover, title, chapter/page totals and OK, stacking vertically on phones.
+Windows caps native image reads at 100 MiB per file. Background dimension writes are revision-checked so an older job cannot overwrite the current index.
