@@ -127,6 +127,13 @@ body {
   min-height: 100%;
 }
 
+@supports (scrollbar-gutter: stable) {
+  body[data-scroll-locked] {
+    /* The root already reserves the gutter. Override Radix's injected margin. */
+    margin-right: 0 !important;
+  }
+}
+
 #root {
   min-height: 100dvh;
   display: flex;

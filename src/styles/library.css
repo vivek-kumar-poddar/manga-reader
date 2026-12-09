@@ -291,8 +291,11 @@
 
 .manga-card:hover,
 .manga-card:focus-within {
-  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
   background: color-mix(in srgb, var(--surface) 99%, black);
+}
+
+.manga-card:hover {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
 }
 
 .manga-card-left {

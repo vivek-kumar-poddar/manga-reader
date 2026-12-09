@@ -100,6 +100,7 @@ export async function indexTitle(
         options: options
           ? {
               sort: options.sort,
+              hardRefresh: options.hardRefresh,
               warmChapters: options.warmChapters,
               jobId,
               title: options.title,

@@ -53,6 +53,7 @@ export interface Manga {
   chapters: Chapter[];
   handle?: Directory;
   localPath?: string;
+  imageCount?: number;
   cover?: Blob;
   lastChapter: number;
   addedAt: number;

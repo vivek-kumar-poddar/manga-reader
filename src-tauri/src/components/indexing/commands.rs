@@ -8,7 +8,7 @@ use super::background::{
     BackgroundQueueState, enqueue_and_spawn_background, spawn_background_drain,
 };
 use super::chapter_prep::prepare_chapter_core;
-use super::title_indexer::index_title_core;
+use super::title_indexer::{index_title_core, refresh_title_in_background};
 use super::types::{IndexOptions, PrepareChapterDto, ScanProgress, TitleDto};
 
 #[tauri::command]
@@ -18,6 +18,19 @@ pub async fn index_title(
     options: Option<IndexOptions>,
     on_progress: tauri::ipc::Channel<ScanProgress>,
 ) -> Result<TitleDto, String> {
+    if let Some(options) = options
+        .as_ref()
+        .filter(|opts| opts.hard_refresh == Some(true))
+    {
+        let indexed = refresh_title_in_background(app.clone(), root, options.clone(), false)
+            .await?
+            .ok_or_else(|| "No changes to index".to_string())?;
+        app.state::<BackgroundQueueState>().stop(&indexed.id);
+        if indexed.has_pending_dimensions {
+            enqueue_and_spawn_background(&app, &indexed.id, Some(indexed.last_chapter));
+        }
+        return Ok(indexed);
+    }
     index_title_core(
         &app,
         &root,
@@ -80,6 +93,26 @@ pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
         Some(s) => s,
         None => return Ok(0),
     };
+
+    let titles = db_state
+        .read(crate::db::list_library)
+        .await
+        .map_err(|e| e.to_string())?;
+    for title in titles {
+        let Some(path) = title.local_path else {
+            continue;
+        };
+        let options = IndexOptions {
+            target_id: Some(title.id),
+            sort: title.sort,
+            ..Default::default()
+        };
+        match refresh_title_in_background(app.clone(), path, options, true).await {
+            Ok(Some(indexed)) => app.state::<BackgroundQueueState>().stop(&indexed.id),
+            Ok(None) => {}
+            Err(error) => eprintln!("Could not check manga folder at startup: {error}"),
+        }
+    }
 
     let candidates = db_state
         .read(crate::db::list_manga_with_pending_dimensions)

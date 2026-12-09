@@ -1,7 +1,7 @@
 import Dropdown from './Dropdown';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Folder, FileImage } from 'lucide-react';
+import { X, Folder, FileImage, ChevronDown } from 'lucide-react';
 import {
   chapterGroups,
   chapterPreviews,
@@ -242,6 +242,15 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
   );
 }
 
+export type ImportCoverSource = string | Blob | { getFile(): Promise<File> };
+
+function webPreviewCover(source: Source): ImportCoverSource | undefined {
+  for (const [path, file] of source.files) {
+    if (!path.includes('/') && /^(cover|thumbnail)\./i.test(path)) return file;
+  }
+  return source.files.values().next().value;
+}
+
 export interface ImportPlan {
   source: Source;
   targetId?: string;
@@ -252,7 +261,10 @@ export interface ImportPlan {
   candidateCount?: number;
   targetTitle?: string;
   contentMismatch?: boolean;
+  duplicateFolder?: boolean;
+  addSeparately?: boolean;
   titleMismatch?: boolean;
+  previewCover?: ImportCoverSource;
 }
 
 export function ImportDialog({
@@ -268,6 +280,7 @@ export function ImportDialog({
   onClose: () => void;
   onImport: (plans: ImportPlan[]) => void;
 }) {
+  const formId = useId();
   const isDesktopPlanning =
     desktopAPI.isDesktop &&
     Boolean(desktopAPI.planDesktopImport) &&
@@ -321,9 +334,19 @@ export function ImportDialog({
               sourceIdx: i,
               subIdx: j,
               chapters: p.chapters,
+              previewCover: p.coverPath
+                ? desktopAPI.getPageImageUrl?.({
+                    mangaId: 'import-preview',
+                    localPath: p.localPath,
+                    pagePath: p.coverPath,
+                    transform: 'fit_320x420',
+                  })
+                : undefined,
               candidateCount: p.candidateCount,
               targetTitle: p.targetTitle ?? undefined,
               contentMismatch: p.contentMismatch,
+              duplicateFolder: p.duplicateFolder,
+              addSeparately: overrides?.[String(j)] === null,
               titleMismatch:
                 p.targetTitle !== undefined && p.targetTitle !== null
                   ? p.targetTitle !== title
@@ -334,7 +357,7 @@ export function ImportDialog({
       } else {
         for (let i = 0; i < sources.length; i++) {
           const children = modes[i] ? await splitSource(sources[i]) : [sources[i]];
-          for (const source of children) {
+          for (const [j, source] of children.entries()) {
             let duplicate: Summary | undefined;
             for (const candidate of library) {
               if (source.handle && candidate.handle) {
@@ -346,10 +369,24 @@ export function ImportDialog({
                 } catch {}
               }
             }
+            const previous = duplicate ? await getManga(duplicate.id) : undefined;
+            const chapters = chapterPreviews(source);
+            const duplicateFolder =
+              previous &&
+              (previous.imageCount !== undefined
+                ? source.files.size <= previous.imageCount
+                : chapters.reduce((sum, chapter) => sum + chapter.pageCount, 0) <=
+                  previous.chapters.reduce((sum, chapter) => sum + chapter.pages.length, 0));
+            const editedTitle = editedTitlesRef.current.get(`${i}:${j}`) ?? duplicate?.title;
             list.push({
-              source,
+              duplicateFolder,
+              source: editedTitle === undefined ? source : { ...source, title: editedTitle },
               targetId: target?.id || duplicate?.id,
-              sort: target?.sort || 'natural',
+              sort: target?.sort || duplicate?.sort || 'natural',
+              sourceIdx: i,
+              subIdx: j,
+              chapters,
+              previewCover: webPreviewCover(source),
             });
           }
         }
@@ -487,191 +524,253 @@ export function ImportDialog({
   const duplicateTargets = plans.some(
     (p, i) => p.targetId && plans.some((q, j) => j < i && q.targetId === p.targetId),
   );
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Review your import"
-      description="Check the grouping and sorting before saving. Existing titles are changed only when you choose to update them."
-    >
-      {!target &&
-        sources.map((source, i) => (
-          <label className="import-choice" key={i}>
-            <span>{source.title}</span>
-            <Dropdown
-              className="import-folder-grouping-select"
-              aria-label={'Folder grouping for ' + source.title}
-              value={modes[i] ? 'collection' : 'single'}
-              onChange={(e) => {
-                const isCollection = e.target.value === 'collection';
-                for (const key of Array.from(editedTitlesRef.current.keys())) {
-                  if (key.startsWith(`${i}:`)) editedTitlesRef.current.delete(key);
-                }
-                setTargetOverrides((prev) => prev.map((v, j) => (j === i ? {} : v)));
-                setModes((m) => m.map((v, j) => (j === i ? isCollection : v)));
-              }}
-            >
-              <option value="single">One title</option>
-              <option value="collection">Multiple titles (one per subfolder)</option>
-            </Dropdown>
-          </label>
-        ))}
-      {loading ? (
-        <p>Preparing folder preview…</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : (
-        plans.map((plan, i) => {
-          const groups: ChapterPreview[] = plan.chapters ?? chapterPreviews(plan.source);
-          const candidateCount = plan.candidateCount ?? plan.source.files.size;
-          return (
-            <section className="import-preview" key={i}>
-              <label>
-                Title
-                <input
-                  className="import-title-input"
-                  value={plan.source.title}
-                  onChange={(e) => {
-                    const nextTitle = e.target.value;
-                    if (plan.sourceIdx !== undefined && plan.subIdx !== undefined) {
-                      editedTitlesRef.current.set(`${plan.sourceIdx}:${plan.subIdx}`, nextTitle);
-                    }
-                    setPlans((p) =>
-                      p.map((v, j) =>
-                        j === i ? { ...v, source: { ...v.source, title: nextTitle } } : v,
-                      ),
-                    );
-                  }}
-                />
-              </label>
-              <div className="import-options">
-                <label>
-                  Save as
-                  <Dropdown
-                    className="import-target-select"
-                    aria-label="Save as"
-                    value={plan.targetId || 'new'}
-                    onChange={(e) => {
-                      const nextTarget = e.target.value === 'new' ? null : e.target.value;
-                      if (
-                        isDesktopPlanning &&
-                        plan.sourceIdx !== undefined &&
-                        plan.subIdx !== undefined
-                      ) {
-                        const sIdx = plan.sourceIdx;
-                        const subKey = String(plan.subIdx);
-                        setTargetOverrides((prev) =>
-                          prev.map((ov, j) => (j === sIdx ? { ...ov, [subKey]: nextTarget } : ov)),
-                        );
-                      } else {
-                        setPlans((p) =>
-                          p.map((v, j) =>
-                            j === i ? { ...v, targetId: nextTarget ?? undefined } : v,
-                          ),
-                        );
-                      }
-                    }}
-                  >
-                    <option value="new">Add separate title</option>
-                    {library.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        Update: {m.title} · {m.chapterCount} chapters
-                      </option>
-                    ))}
-                  </Dropdown>
-                </label>
-                <label>
-                  Sort
-                  <Dropdown
-                    className="import-sort-select"
-                    aria-label="Sort"
-                    value={plan.sort}
-                    onChange={(e) =>
-                      setPlans((p) =>
-                        p.map((v, j) =>
-                          j === i ? { ...v, sort: e.target.value as Manga['sort'] } : v,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="natural">Natural chapter order</option>
-                    <option value="name">Filename order</option>
-                    <option value="reverse">Reverse natural order</option>
-                  </Dropdown>
-                </label>
-              </div>
-              <details>
-                <summary className="import-chapter-preview-toggle">
-                  {groups.length} chapters · {candidateCount} candidate images — view grouping
-                </summary>
-                <ul>
-                  {groups.map(({ name, pageCount }) => (
-                    <li key={name}>
-                      {name}
-                      <span>{pageCount} pages</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-              {plan.source.issues.length > 0 && (
-                <details>
-                  <summary className="import-discovery-issues-toggle">
-                    {plan.source.issues.length} discovery issues
-                  </summary>
-                  <ul>
-                    {plan.source.issues.slice(0, 30).map((issue, n) => (
-                      <li key={n}>
-                        {issue.path}: {issue.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-          );
-        })
-      )}
-      {mismatch && (
-        <label className="match-warning">
-          <input
-            className="confirm-import-mismatch-toggle"
-            type="checkbox"
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
-          />
-          The name or page list differs from the saved title. I confirm this is the correct
-          replacement folder.
-        </label>
-      )}
-      {duplicateTargets && (
-        <p role="alert">
-          Two imports target the same saved title. Choose different targets or add them separately.
-        </p>
-      )}
-      <div className="button-row">
-        <button
-          className="btn blue confirm-import-btn"
-          disabled={
-            loading ||
-            checking ||
-            !!error ||
-            !plans.length ||
-            plans.some(
-              (p) =>
-                !p.source.title.trim() ||
-                !(p.chapters ? p.chapters.length : chapterGroups(p.source).size),
-            ) ||
-            duplicateTargets ||
-            (mismatch && !confirmed)
-          }
-          onClick={() => onImport(plans)}
+  const cannotImport =
+    loading ||
+    checking ||
+    Boolean(error) ||
+    !plans.length ||
+    plans.some(
+      (p) =>
+        !p.source.title.trim() || !(p.chapters ? p.chapters.length : chapterGroups(p.source).size),
+    ) ||
+    duplicateTargets ||
+    (mismatch && !confirmed);
+
+  function renderGrouping(source: Source, index: number) {
+    return (
+      <label className="import-choice" key={index}>
+        <span>How To Import{sources.length > 1 ? ` · ${source.title}` : ''}</span>
+        <Dropdown
+          className="import-folder-grouping-select"
+          aria-label={sources.length > 1 ? `How To Import ${source.title}` : 'How To Import'}
+          value={modes[index] ? 'collection' : 'single'}
+          onChange={(e) => {
+            const isCollection = e.target.value === 'collection';
+            for (const key of editedTitlesRef.current.keys()) {
+              if (key.startsWith(`${index}:`)) editedTitlesRef.current.delete(key);
+            }
+            setTargetOverrides((prev) => prev.map((value, i) => (i === index ? {} : value)));
+            setModes((prev) => prev.map((value, i) => (i === index ? isCollection : value)));
+          }}
         >
-          Import {plans.length} {plans.length === 1 ? 'title' : 'titles'}
-        </button>
-        <button className="btn secondary cancel-import-preview-btn" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </Modal>
+          <option value="single">One title</option>
+          <option value="collection">By folder</option>
+        </Dropdown>
+      </label>
+    );
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay" />
+        <Dialog.Content className="shortcuts-modal import-modal import-review-modal">
+          <header className="dialog-heading">
+            <Dialog.Title>Review Your Import</Dialog.Title>
+            <Dialog.Description className="sr-only">
+              Review the title, grouping, and chapter order before importing.
+            </Dialog.Description>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                className="btn icon close-btn close-dialog-btn"
+                aria-label="Close import preview"
+              >
+                <X size={16} />
+              </button>
+            </Dialog.Close>
+          </header>
+          <form
+            id={formId}
+            className="import-review-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!cannotImport) onImport(plans);
+            }}
+          >
+            {loading ? (
+              <p role="status">Preparing folder preview…</p>
+            ) : error ? (
+              <>
+                <p role="alert">{error}</p>
+                {!target && sources.map(renderGrouping)}
+              </>
+            ) : (
+              plans.map((plan, i) => {
+                const groups: ChapterPreview[] = plan.chapters ?? chapterPreviews(plan.source);
+                const candidateCount = plan.candidateCount ?? plan.source.files.size;
+                return (
+                  <Fragment key={`${plan.sourceIdx}:${plan.subIdx}`}>
+                    <label className="import-title-field">
+                      Title
+                      <input
+                        className="import-title-input"
+                        value={plan.source.title}
+                        onChange={(e) => {
+                          const nextTitle = e.target.value;
+                          if (plan.sourceIdx !== undefined && plan.subIdx !== undefined) {
+                            editedTitlesRef.current.set(
+                              `${plan.sourceIdx}:${plan.subIdx}`,
+                              nextTitle,
+                            );
+                          }
+                          setPlans((p) =>
+                            p.map((v, j) =>
+                              j === i ? { ...v, source: { ...v.source, title: nextTitle } } : v,
+                            ),
+                          );
+                        }}
+                      />
+                    </label>
+                    {!target &&
+                      plan.sourceIdx !== undefined &&
+                      plan.subIdx === 0 &&
+                      renderGrouping(sources[plan.sourceIdx], plan.sourceIdx)}
+                    {plan.duplicateFolder && (
+                      <p role="status" className="import-duplicate-warning">
+                        Manga Still Exist
+                      </p>
+                    )}
+                    <div className="import-options">
+                      <label>
+                        Save as
+                        <Dropdown
+                          className="import-target-select"
+                          aria-label="Save as"
+                          value={plan.targetId || 'new'}
+                          onChange={(e) => {
+                            const nextTarget = e.target.value === 'new' ? null : e.target.value;
+                            if (
+                              isDesktopPlanning &&
+                              plan.sourceIdx !== undefined &&
+                              plan.subIdx !== undefined
+                            ) {
+                              const sIdx = plan.sourceIdx;
+                              const subKey = String(plan.subIdx);
+                              setTargetOverrides((prev) =>
+                                prev.map((ov, j) =>
+                                  j === sIdx ? { ...ov, [subKey]: nextTarget } : ov,
+                                ),
+                              );
+                            } else {
+                              setPlans((p) =>
+                                p.map((v, j) =>
+                                  j === i ? { ...v, targetId: nextTarget ?? undefined } : v,
+                                ),
+                              );
+                            }
+                          }}
+                        >
+                          <option value="new">Add separate title</option>
+                          {library.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              Update: {m.title} · {m.chapterCount} chapters
+                            </option>
+                          ))}
+                        </Dropdown>
+                      </label>
+                      <label>
+                        Sort
+                        <Dropdown
+                          className="import-sort-select"
+                          aria-label="Sort"
+                          value={plan.sort}
+                          onChange={(e) =>
+                            setPlans((p) =>
+                              p.map((v, j) =>
+                                j === i ? { ...v, sort: e.target.value as Manga['sort'] } : v,
+                              ),
+                            )
+                          }
+                        >
+                          <option value="natural">Natural chapter order</option>
+                          <option value="name">Filename order</option>
+                          <option value="reverse">Reverse natural order</option>
+                        </Dropdown>
+                      </label>
+                    </div>
+                    <details className="import-chapter-preview">
+                      <summary className="import-chapter-preview-toggle">
+                        <span>Chapter Preview</span>
+                        <span className="import-chapter-count">
+                          {groups.length} {groups.length === 1 ? 'chapter' : 'chapters'} ·{' '}
+                          {candidateCount} {candidateCount === 1 ? 'image' : 'images'}
+                        </span>
+                        <ChevronDown size={16} aria-hidden="true" />
+                      </summary>
+                      <table aria-label="Chapters in this title">
+                        <thead>
+                          <tr>
+                            <th scope="col">Chapter</th>
+                            <th scope="col">Pages</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {groups.map(({ name, pageCount }) => (
+                            <tr key={name}>
+                              <td>{name}</td>
+                              <td>{pageCount.toLocaleString()}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </details>
+                    {plan.source.issues.length > 0 && (
+                      <details className="import-discovery-issues">
+                        <summary className="import-discovery-issues-toggle">
+                          {plan.source.issues.length} discovery issues
+                        </summary>
+                        <ul>
+                          {plan.source.issues.slice(0, 30).map((issue, n) => (
+                            <li key={n}>
+                              {issue.path}: {issue.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </Fragment>
+                );
+              })
+            )}
+            {mismatch && (
+              <label className="match-warning">
+                <input
+                  className="confirm-import-mismatch-toggle"
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                The name or page list differs from the saved title. I confirm this is the correct
+                replacement folder.
+              </label>
+            )}
+            {duplicateTargets && (
+              <p role="alert">
+                Two imports target the same saved title. Choose different targets or add them
+                separately.
+              </p>
+            )}
+          </form>
+          <footer className="import-review-actions">
+            <button
+              type="button"
+              className="btn delete cancel-import-preview-btn"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              className="btn blue confirm-import-btn"
+              disabled={cannotImport}
+            >
+              Import Manga
+            </button>
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

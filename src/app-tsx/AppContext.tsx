@@ -8,6 +8,7 @@ export interface Context {
   notify: (s: string) => void;
   pick: (m?: Summary | Manga) => Promise<void>;
   relink: (m: Summary | Manga) => Promise<boolean>;
+  reindexFolder: (manga: Summary) => Promise<void>;
   library: Summary[];
   refresh: () => Promise<void>;
 }

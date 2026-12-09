@@ -13,17 +13,27 @@ type TitleGroup<'a> = (String, String, Vec<(String, &'a DiscoveredPage)>);
 
 fn compute_chapter_previews_from_pages(
     pages: &[(String, &DiscoveredPage)],
-) -> Vec<ChapterPreviewDto> {
+) -> (Vec<ChapterPreviewDto>, Option<String>) {
     let mut groups: HashMap<String, usize> = HashMap::new();
     let total = pages.len();
+    let mut cover: Option<&str> = None;
+    let mut first_page: Option<&str> = None;
 
     for (rel, _) in pages {
         let is_root = !rel.contains('/');
-        if is_root && total > 1 {
+        if is_root {
             let lower = rel.to_ascii_lowercase();
             if lower.starts_with("thumbnail.") || lower.starts_with("cover.") {
-                continue;
+                if cover.is_none_or(|current| natural_order(rel, current).is_lt()) {
+                    cover = Some(rel);
+                }
+                if total > 1 {
+                    continue;
+                }
             }
+        }
+        if first_page.is_none_or(|current| natural_order(rel, current).is_lt()) {
+            first_page = Some(rel);
         }
         let chapter_name = if is_root {
             "Root pages".to_string()
@@ -39,7 +49,7 @@ fn compute_chapter_previews_from_pages(
         .map(|(name, page_count)| ChapterPreviewDto { name, page_count })
         .collect();
     result.sort_by(|a, b| natural_order(&a.name, &b.name));
-    result
+    (result, cover.or(first_page).map(str::to_owned))
 }
 
 pub fn build_import_plans<'a>(
@@ -134,7 +144,31 @@ pub fn build_import_plans<'a>(
             )));
         }
 
-        let chapters = compute_chapter_previews_from_pages(&group_pages);
+        let (chapters, cover_path) = compute_chapter_previews_from_pages(&group_pages);
+
+        let candidate = PathIdentity::new(&child_local_path);
+        let same_folder = library.iter().find(|s| {
+            s.local_path.as_deref().is_some_and(|path| {
+                identities
+                    .entry(path)
+                    .or_insert_with(|| PathIdentity::new(path))
+                    .matches(&candidate)
+            })
+        });
+        let mut duplicate_folder = false;
+        if let Some(existing) = same_folder {
+            let (images, indexed_pages): (Option<usize>, usize) = conn
+                .query_row(
+                    "SELECT image_count, (SELECT COUNT(*) FROM pages WHERE manga_id = manga.id) FROM manga WHERE id = ?1",
+                    [&existing.id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(|e| FsError::Io(e.to_string()))?;
+            duplicate_folder = images.map_or_else(
+                || chapters.iter().map(|c| c.page_count).sum::<usize>() <= indexed_pages,
+                |count| group_pages.len() <= count,
+            );
+        }
 
         let override_key_idx = idx.to_string();
         let resolved_target_id: Option<String> =
@@ -153,18 +187,7 @@ pub fn build_import_plans<'a>(
                     Some(tid.to_string())
                 }
             } else {
-                let candidate = PathIdentity::new(&child_local_path);
-                library
-                    .iter()
-                    .find(|s| {
-                        s.local_path.as_deref().is_some_and(|path| {
-                            identities
-                                .entry(path)
-                                .or_insert_with(|| PathIdentity::new(path))
-                                .matches(&candidate)
-                        })
-                    })
-                    .map(|s| s.id.clone())
+                same_folder.map(|s| s.id.clone())
             };
 
         let mut target_title: Option<String> = None;
@@ -206,13 +229,15 @@ pub fn build_import_plans<'a>(
         }
 
         plans.push(PlannedDesktopTitleDto {
-            title: title_name,
+            title: same_folder.map_or(title_name, |s| s.title.clone()),
             local_path: child_local_path,
             candidate_count: group_pages.len(),
             chapters,
+            cover_path,
             target_id: resolved_target_id,
             target_title,
             sort,
+            duplicate_folder,
             content_mismatch,
             title_mismatch,
             issues: Vec::new(),

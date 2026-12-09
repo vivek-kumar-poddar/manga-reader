@@ -69,6 +69,7 @@ export {
   stopBackground,
   scheduleBackground,
   resumeBackground,
+  refreshFolder,
   type Issue,
   type ScanState,
   type ScanOptions,

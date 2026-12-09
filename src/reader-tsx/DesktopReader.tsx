@@ -4,8 +4,7 @@ import { useApp } from '../app-tsx';
 import { errorMessage, syncChannel } from '../data';
 import { mangaPath } from '../paths';
 import { desktopAPI, type OpenReaderRequest, type OpenReaderResponse } from '../tauriBridge';
-import type { ReaderImportStatus } from '../Reader';
-import { IndexingGate, LoadingGate, NoPagesGate, NotFoundGate } from './ReaderGates';
+import { LoadingGate, NoPagesGate, NotFoundGate } from './ReaderGates';
 import { ReaderView } from './ReaderView';
 
 function queryNumber(query: URLSearchParams, name: string, min: number) {
@@ -15,7 +14,7 @@ function queryNumber(query: URLSearchParams, name: string, min: number) {
   return Number.isSafeInteger(value) && value >= min ? value : undefined;
 }
 
-export function DesktopReader({ indexing, indexingProgress, cancelImport }: ReaderImportStatus) {
+export function DesktopReader({ importPending }: { importPending: boolean }) {
   const { mangaId, slug, chapterSegment } = useParams();
   const { notify } = useApp();
   const location = useLocation();
@@ -122,8 +121,10 @@ export function DesktopReader({ indexing, indexingProgress, cancelImport }: Read
 
     const onSync = (event: MessageEvent) => {
       if (event.data?.sameWindow && event.data?.type === 'progress') return;
-      const id = sessionRef.current?.response?.manga.id ?? mangaId;
-      if (event.data?.id && event.data.id !== id) return;
+      const activeSession = sessionRef.current;
+      const id =
+        (activeSession?.routeKey === routeKey && activeSession.response?.manga.id) || mangaId;
+      if (event.data?.id && (id ? event.data.id !== id : event.data.type !== 'library')) return;
       clearTimeout(prefetchTimer);
       nextChapter.current = undefined;
       load();
@@ -145,11 +146,7 @@ export function DesktopReader({ indexing, indexingProgress, cancelImport }: Read
     return <LoadingGate />;
   }
   if (!response) {
-    return indexing ? (
-      <IndexingGate progress={indexingProgress} onCancel={cancelImport} />
-    ) : (
-      <NotFoundGate />
-    );
+    return importPending ? <LoadingGate /> : <NotFoundGate />;
   }
   const { manga, accessible, chapterIndex, chapterManifest } = response;
   if (!manga.chapters[chapterIndex]?.pages.length) return <NoPagesGate manga={manga} />;

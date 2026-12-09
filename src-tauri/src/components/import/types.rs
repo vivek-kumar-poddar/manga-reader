@@ -16,9 +16,11 @@ pub struct PlannedDesktopTitleDto {
     pub local_path: String,
     pub candidate_count: usize,
     pub chapters: Vec<ChapterPreviewDto>,
+    pub cover_path: Option<String>,
     pub target_id: Option<String>,
     pub target_title: Option<String>,
     pub sort: String,
+    pub duplicate_folder: bool,
     pub content_mismatch: bool,
     pub title_mismatch: bool,
     pub issues: Vec<ScanIssue>,
@@ -34,6 +36,8 @@ pub struct DesktopImportPlanResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopImportPlanInput {
+    #[serde(default)]
+    pub add_separately: bool,
     pub local_path: String,
     #[serde(default)]
     pub title: Option<String>,

@@ -2,8 +2,34 @@ import { limits } from '../limits';
 
 type Size = [width: number, height: number];
 
+function swapsExifAxes(view: DataView, start: number, end: number): boolean {
+  if (end - start < 14 || view.getUint32(start) !== 0x45786966 || view.getUint16(start + 4) !== 0)
+    return false;
+  const tiff = start + 6;
+  const byteOrder = view.getUint16(tiff);
+  const littleEndian = byteOrder === 0x4949;
+  if ((!littleEndian && byteOrder !== 0x4d4d) || view.getUint16(tiff + 2, littleEndian) !== 42)
+    return false;
+
+  const ifd = tiff + view.getUint32(tiff + 4, littleEndian);
+  if (ifd + 2 > end) return false;
+  const entries = view.getUint16(ifd, littleEndian);
+  for (let i = 0, offset = ifd + 2; i < entries && offset + 12 <= end; i++, offset += 12) {
+    if (
+      view.getUint16(offset, littleEndian) === 0x0112 &&
+      view.getUint16(offset + 2, littleEndian) === 3 &&
+      view.getUint32(offset + 4, littleEndian) === 1
+    ) {
+      const orientation = view.getUint16(offset + 8, littleEndian);
+      return orientation >= 5 && orientation <= 8;
+    }
+  }
+  return false;
+}
+
 function jpegSize(view: DataView): Size | undefined {
   let offset = 2;
+  let swapAxes = false;
   while (offset + 4 <= view.byteLength && view.getUint8(offset++) === 0xff) {
     while (offset < view.byteLength && view.getUint8(offset) === 0xff) offset++;
     if (offset + 2 >= view.byteLength) break;
@@ -11,8 +37,11 @@ function jpegSize(view: DataView): Size | undefined {
     if (marker === 0xda || marker === 0xd9) break;
     const length = view.getUint16(offset);
     if (length < 2 || offset + length > view.byteLength) break;
+    if (marker === 0xe1) swapAxes ||= swapsExifAxes(view, offset + 2, offset + length);
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && length >= 8) {
-      return [view.getUint16(offset + 5), view.getUint16(offset + 3)];
+      const width = view.getUint16(offset + 5);
+      const height = view.getUint16(offset + 3);
+      return swapAxes ? [height, width] : [width, height];
     }
     offset += length;
   }
@@ -42,8 +71,11 @@ function avifSize(view: DataView, fourCC: (offset: number) => string): Size | un
   if (width && height) return [width, height];
 }
 
-export async function readImageHeader(file: Blob): Promise<Size | undefined> {
-  const bytes = new Uint8Array(await file.slice(0, limits.headerBytes).arrayBuffer());
+export async function readImageHeader(
+  file: Blob,
+  bytesToRead = limits.headerBytes,
+): Promise<Size | undefined> {
+  const bytes = new Uint8Array(await file.slice(0, bytesToRead).arrayBuffer());
   const view = new DataView(bytes.buffer);
   const fourCC = (offset: number) =>
     String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);

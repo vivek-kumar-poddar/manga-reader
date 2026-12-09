@@ -62,8 +62,7 @@
   ):not(:disabled):hover,
 .dropdown-trigger[data-state='open'],
 .bar-popover[open] > summary,
-.chapter-search:is(:hover, :focus-within),
-.dropdown-item[data-highlighted] {
+.chapter-search:is(:hover, :focus-within) {
   background-color: light-dark(
     color-mix(in srgb, var(--control) 10%, black),
     color-mix(in srgb, var(--control) 92%, white)
@@ -149,26 +148,59 @@ a.secondary.no-bookmark-browse-btn {
 }
 
 .dropdown-viewport {
-  padding: 5px;
+  isolation: isolate;
+  padding: 0;
   max-height: 300px;
   overscroll-behavior: contain;
+}
+
+.dropdown-highlight {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 1px;
+  background-color: light-dark(var(--control), color-mix(in srgb, var(--control) 92%, white));
+  transform-origin: top;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dropdown-highlight-moving {
+  transition:
+    transform 150ms ease-out,
+    opacity 100ms ease-out;
+}
+
+.dropdown-viewport:has(.dropdown-item:focus) > .dropdown-highlight {
+  opacity: 1;
 }
 
 .dropdown-item {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 2.1em;
-  padding: 8px 31px 8px 10px;
-  border-radius: min(6px, 0.3em);
+  width: 100%;
+  min-height: 2.3em;
+  padding: 9px 32px 9px 12px;
+  border-radius: 0;
+  background-color: transparent;
   line-height: 1.4;
   cursor: pointer;
   user-select: none;
   overflow-wrap: anywhere;
 }
 
+.dropdown-item:not([data-disabled]):is(:hover, :focus-visible) {
+  color: light-dark(black, var(--text));
+}
+
 .dropdown-item + .dropdown-item {
-  margin-top: 2px;
+  border-top: 1px solid var(--border);
+}
+
+.dropdown-item:not([data-disabled]):hover,
+.dropdown-item:not([data-disabled]):hover + .dropdown-item {
+  border-top-color: transparent;
 }
 
 .dropdown-item[data-disabled] {
@@ -196,10 +228,6 @@ a.secondary.no-bookmark-browse-btn {
 .settings-panel :is(label, .setting-control) > .dropdown-trigger,
 .import-options .dropdown-trigger {
   width: 100%;
-}
-
-.import-choice > .dropdown-trigger {
-  max-width: 65%;
 }
 
 select,
@@ -242,6 +270,16 @@ input[type='checkbox']:disabled {
 }
 
 @media (forced-colors: active) {
+  .dropdown-highlight {
+    display: none;
+  }
+
+  .dropdown-item[data-highlighted] {
+    background-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
   input[type='checkbox'] {
     appearance: auto;
   }

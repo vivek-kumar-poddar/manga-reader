@@ -24,11 +24,11 @@ export default function AboutTab() {
         </p>
       </section>
       <section>
-        <h3>Fast, staged indexing</h3>
+        <h3>Background indexing</h3>
         <p>
-          The first 20 chapters prepare immediately, and remaining chapters finish in the background
-          with priority around your active chapter. Cached page dimensions keep scrolling, spreads,
-          and saved positions steady.
+          Reader indexes imported chapters automatically and prioritizes chapters near the one
+          you’re reading. Cached page dimensions keep scrolling, spreads, and saved positions
+          steady.
         </p>
       </section>
       <section>

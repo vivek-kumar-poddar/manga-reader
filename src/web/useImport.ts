@@ -19,7 +19,7 @@ type ImportState =
   | { status: 'idle' }
   | { status: 'discovering'; scan: ScanState }
   | { status: 'preview'; preview: { sources: Source[]; target?: Manga } }
-  | { status: 'indexing'; scan: ScanState }
+  | { status: 'indexing' }
   | {
       status: 'complete';
       report: {
@@ -40,7 +40,7 @@ export function useImport({
   onNotify: (message: string) => void;
 }) {
   const [foreground, setState] = useState<ImportState>({ status: 'idle' });
-  const [scans, setScans] = useState(new Map<AbortController, ScanState>());
+  const [activeImports, setActiveImports] = useState(0);
   const [reports, setReports] = useState<Extract<ImportState, { status: 'complete' }>[]>([]);
   const indexing = useRef(new Set<AbortController>());
   const slots = useRef(new Set<Promise<void>>());
@@ -168,32 +168,15 @@ export function useImport({
   );
 
   const runImport = useCallback(
-    async (plans: ImportPlan[]) => {
+    async (plans: ImportPlan[], showSuccess: () => boolean) => {
       const job = new AbortController();
       indexing.current.add(job);
       const signal = job.signal;
-      let last = 0;
-      setScans((prev) =>
-        new Map(prev).set(job, {
-          phase: 'index',
-          done: 0,
-          total: 0,
-          title: plans[0]?.source.title ?? '',
-        }),
-      );
+      setActiveImports(indexing.current.size);
       if (foreground.status === 'preview') stagedSources.current = [];
       else setReports((prev) => prev.slice(1));
       setState({ status: 'idle' });
-      const options: ScanOptions = {
-        signal,
-        update: (scan) => {
-          const now = performance.now();
-          if (indexing.current.has(job) && (now - last > 80 || scan.done === scan.total)) {
-            last = now;
-            setScans((prev) => new Map(prev).set(job, scan));
-          }
-        },
-      };
+      const options: ScanOptions = { signal };
       let releaseSlot: (() => void) | undefined;
       const slot = new Promise<void>((resolve) => {
         releaseSlot = resolve;
@@ -265,7 +248,7 @@ export function useImport({
         }
 
         signal.throwIfAborted();
-        if (mountedRef.current) {
+        if (mountedRef.current && (issues.length || showSuccess())) {
           setReports((prev) => [
             ...prev,
             { status: 'complete', report: { titles, count, reused, issues, retry } },
@@ -286,11 +269,7 @@ export function useImport({
         slots.current.delete(slot);
         releaseSlot?.();
         if (indexing.current.delete(job)) {
-          setScans((prev) => {
-            const next = new Map(prev);
-            next.delete(job);
-            return next;
-          });
+          setActiveImports(indexing.current.size);
         }
       }
     },
@@ -305,21 +284,15 @@ export function useImport({
     }
   }, [cleanupStaged, foreground.status, reports]);
 
-  let scan: ScanState | undefined;
-  for (const value of scans.values()) scan = value;
   const state: ImportState =
     foreground.status === 'discovering' || foreground.status === 'preview'
       ? foreground
-      : scan
-        ? { status: 'indexing', scan }
+      : activeImports > 0
+        ? { status: 'indexing' }
         : (reports[0] ?? foreground);
   return {
     state,
-    isBusy: foreground.status === 'discovering' || scans.size > 0,
-    scanState:
-      state.status === 'discovering' || state.status === 'indexing'
-        ? state.scan
-        : { phase: 'discover' as const, done: 0, total: 0, title: '' },
+    isBusy: foreground.status === 'discovering' || activeImports > 0,
     discover,
     runImport,
     cancel,

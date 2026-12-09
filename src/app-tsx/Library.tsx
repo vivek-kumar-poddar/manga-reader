@@ -37,17 +37,27 @@ import { DateTooltip, formatAddedDate } from './DateTooltip';
 import { CalendarIcon, UploadIcon, AddMangaIcon } from './Icons';
 
 export function Library({
-  busy,
-  scan,
+  discovery,
+  indexing,
   drop,
   cancel,
 }: {
-  busy: boolean;
-  scan: ScanState;
+  discovery?: ScanState;
+  indexing: boolean;
   drop: (items: DataTransferItem[]) => void;
   cancel: () => void;
 }) {
-  const { library, pick, relink, notify, refresh, openSettings, settings, setSettings } = useApp();
+  const {
+    library,
+    pick,
+    relink,
+    reindexFolder,
+    notify,
+    refresh,
+    openSettings,
+    settings,
+    setSettings,
+  } = useApp();
   const shelfSort = settings.shelfSort || 'recent';
   const [sortedIds, setSortedIds] = useState<string[]>([]);
 
@@ -118,8 +128,7 @@ export function Library({
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
   const nav = useNavigate();
 
-  const showUploadZone = library.length === 0 || uploadOpen || busy;
-  const canPickWhileIndexing = scan.phase === 'index';
+  const showUploadZone = library.length === 0 || uploadOpen || Boolean(discovery);
 
   useEffect(() => {
     if (library.length === 0) {
@@ -254,69 +263,67 @@ export function Library({
             <h1>Your library</h1>
             <DailyWelcome />
           </div>
-          {library.length > 0 && (
-            <button
-              type="button"
-              className={'btn blue upload-menu-btn' + (uploadOpen ? ' is-open' : '')}
-              aria-expanded={showUploadZone}
-              aria-controls={showUploadZone ? 'library-upload-zone' : undefined}
-              disabled={busy && !canPickWhileIndexing}
-              onClick={() => setUploadOpen((prev) => !prev)}
-            >
-              {uploadOpen ? (
-                <>
-                  <X size={18} aria-hidden="true" />
-                  <span>Close Upload</span>
-                </>
-              ) : (
-                <>
-                  <AddMangaIcon />
-                  <span>Add New Manga</span>
-                </>
+          {(library.length > 0 || indexing) && (
+            <div className="header-actions">
+              {indexing && (
+                <button className="btn secondary cancel-import-btn" onClick={cancel}>
+                  Cancel import
+                </button>
               )}
-            </button>
+              {library.length > 0 && (
+                <button
+                  type="button"
+                  className={'btn blue upload-menu-btn' + (uploadOpen ? ' is-open' : '')}
+                  aria-expanded={showUploadZone}
+                  aria-controls={showUploadZone ? 'library-upload-zone' : undefined}
+                  disabled={Boolean(discovery)}
+                  onClick={() => setUploadOpen((prev) => !prev)}
+                >
+                  {uploadOpen ? (
+                    <>
+                      <X size={18} aria-hidden="true" />
+                      <span>Close Upload</span>
+                    </>
+                  ) : (
+                    <>
+                      <AddMangaIcon />
+                      <span>Add New Manga</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           )}
         </div>
         {showUploadZone && (
           <div
             id="library-upload-zone"
-            aria-busy={busy}
+            aria-busy={Boolean(discovery)}
             onClick={(e) => {
-              if (
-                (!busy || canPickWhileIndexing) &&
-                !(e.target as HTMLElement).closest('button,a')
-              ) {
+              if (!discovery && !(e.target as HTMLElement).closest('button,a')) {
                 void pick();
               }
             }}
             onDragOver={(e) => {
               e.preventDefault();
-              if (!busy || canPickWhileIndexing) setDrag(true);
+              if (!discovery) setDrag(true);
             }}
             onDragLeave={() => setDrag(false)}
             onDrop={(e) => {
               e.preventDefault();
               setDrag(false);
-              if ((!busy || canPickWhileIndexing) && !desktopAPI.isDesktop)
-                drop(Array.from(e.dataTransfer.items));
+              if (!discovery && !desktopAPI.isDesktop) drop(Array.from(e.dataTransfer.items));
             }}
             className={drag ? 'upload-zone dragging' : 'upload-zone'}
           >
-            {busy ? (
+            {discovery ? (
               <>
                 <LoaderCircle className="spin" size={26} />
                 <strong className="index-count" aria-live="polite">
-                  {scan.phase === 'index' ? 'Saving…' : `${scan.done} found`}
+                  {discovery.done} found
                 </strong>
-                <span>
-                  {scan.phase === 'index' ? 'Adding to your library…' : 'Preparing your manga…'}
-                </span>
-                <span className="subtle">{scan.title}</span>
-                {canPickWhileIndexing && (
-                  <button className="btn blue choose-manga-folder-btn" onClick={() => void pick()}>
-                    Choose a folder
-                  </button>
-                )}
+                <span>Preparing your manga…</span>
+                <span className="subtle">{discovery.title}</span>
                 <button className="btn secondary cancel-import-btn" onClick={cancel}>
                   Cancel import
                 </button>
@@ -515,6 +522,9 @@ export function Library({
                           title={m.title}
                           needsRelink={needs.has(m.id)}
                           onRelink={() => void relink(m)}
+                          onRefreshFolder={
+                            m.localPath || m.handle ? () => void reindexFolder(m) : undefined
+                          }
                           onMarkRead={() =>
                             void mark(m.id, true).catch((e) => notify(errorMessage(e)))
                           }

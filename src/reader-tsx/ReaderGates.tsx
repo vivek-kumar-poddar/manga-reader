@@ -3,27 +3,6 @@ import { BookOpen, FolderSync, LoaderCircle } from 'lucide-react';
 import { mangaDetailsPath } from '../paths';
 import type { Manga } from '../data';
 
-export function IndexingGate({
-  progress,
-  onCancel,
-}: {
-  progress: [number, number];
-  onCancel: () => void;
-}) {
-  return (
-    <main className="reader-gate">
-      <LoaderCircle className="spin" />
-      <h1>
-        {progress[0]} / {progress[1] || '…'}
-      </h1>
-      <p>Updating your folder index. Saved reading progress is preserved.</p>
-      <button className="btn secondary cancel-import-btn" onClick={onCancel}>
-        Cancel import
-      </button>
-    </main>
-  );
-}
-
 export function LoadingGate({ message = 'Opening your pages…' }: { message?: string }) {
   return (
     <main className="reader-gate">

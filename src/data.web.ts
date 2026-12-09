@@ -70,7 +70,6 @@ export {
   warmSources,
   stopBackground,
   scheduleBackground,
-  resumeBackground,
   type Issue,
   type ScanState,
   type ScanOptions,
@@ -78,3 +77,5 @@ export {
   type ChapterPreview,
   type Source,
 } from './web/importScan';
+
+export { resumeBackground, refreshFolder } from './web/folderRefresh';

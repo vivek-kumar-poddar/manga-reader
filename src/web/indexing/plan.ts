@@ -14,10 +14,61 @@ export interface PlanRequest {
   sort: Manga['sort'];
 }
 
-export function buildIndexPlan({ paths, sort }: PlanRequest): IndexPlan {
+export type PlanResponse = { plan: IndexPlan } | { error: string };
+
+type Checkpoint = () => Promise<void> | undefined;
+const SORT_RUN = 256;
+
+async function sortItems<T>(
+  items: T[],
+  compare: (left: T, right: T) => number,
+  checkpoint?: Checkpoint,
+): Promise<T[]> {
+  if (!checkpoint || items.length <= SORT_RUN) return items.sort(compare);
+
+  for (let start = 0; start < items.length; start += SORT_RUN) {
+    const pause = checkpoint();
+    if (pause) await pause;
+    const run = items.slice(start, start + SORT_RUN).sort(compare);
+    for (let i = 0; i < run.length; i++) items[start + i] = run[i];
+  }
+  let source = items;
+  let target = new Array<T>(items.length);
+  for (let width = SORT_RUN; width < items.length; width *= 2) {
+    for (let start = 0; start < items.length; start += 2 * width) {
+      const middle = Math.min(start + width, items.length);
+      const end = Math.min(start + 2 * width, items.length);
+      let left = start;
+      let right = middle;
+      for (let i = start; i < end; i++) {
+        if (i % SORT_RUN === 0) {
+          const pause = checkpoint();
+          if (pause) await pause;
+        }
+        if (right === end || (left < middle && compare(source[left], source[right]) <= 0)) {
+          target[i] = source[left++];
+        } else {
+          target[i] = source[right++];
+        }
+      }
+    }
+    [source, target] = [target, source];
+  }
+  return source;
+}
+
+export async function buildIndexPlan(
+  { paths, sort }: PlanRequest,
+  checkpoint?: Checkpoint,
+): Promise<IndexPlan> {
   const byChapter = new Map<string, string[]>();
   let coverPath: string | undefined;
-  for (const path of paths) {
+  for (let index = 0; index < paths.length; index++) {
+    if (checkpoint && index % SORT_RUN === 0) {
+      const pause = checkpoint();
+      if (pause) await pause;
+    }
+    const path = paths[index];
     const parts = path.split('/');
     const rootPage = parts.length === 1;
     if (rootPage && /^(thumbnail|cover)\./i.test(path)) {
@@ -35,12 +86,20 @@ export function buildIndexPlan({ paths, sort }: PlanRequest): IndexPlan {
       : sort === 'reverse'
         ? (left: string, right: string) => naturalOrder(right, left)
         : naturalOrder;
-  const chapters = Array.from(byChapter, ([name, paths]) => ({
-    name,
-    paths: paths.sort((left, right) =>
-      compare(left.slice(left.lastIndexOf('/') + 1), right.slice(right.lastIndexOf('/') + 1)),
+  const comparePages = (left: string, right: string) =>
+    compare(left.slice(left.lastIndexOf('/') + 1), right.slice(right.lastIndexOf('/') + 1));
+  const chapters: IndexPlan['chapters'] = [];
+  for (const [name, paths] of byChapter) {
+    const pause = checkpoint?.();
+    if (pause) await pause;
+    chapters.push({ name, paths: await sortItems(paths, comparePages, checkpoint) });
+  }
+  return {
+    chapters: await sortItems(
+      chapters,
+      (left, right) => compare(left.name, right.name),
+      checkpoint,
     ),
-  }));
-  chapters.sort((left, right) => compare(left.name, right.name));
-  return { chapters, coverPath };
+    coverPath,
+  };
 }

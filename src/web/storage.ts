@@ -309,7 +309,12 @@ export async function getCoverIdb(id: string): Promise<Blob | undefined> {
 
 export async function getMangaIdb(id: string, includeCover = true): Promise<Manga | undefined> {
   const d = await db;
-  const raw = await d.get('manga', id);
+  const tx = d.transaction(['manga', 'progress', 'summaries'], 'readonly');
+  const [raw, entries, s] = await Promise.all([
+    tx.objectStore('manga').get(id),
+    tx.objectStore('progress').index('mangaId').getAll(id),
+    tx.objectStore('summaries').get(id),
+  ]);
   if (!raw) return undefined;
   let m: Manga;
   try {
@@ -318,35 +323,34 @@ export async function getMangaIdb(id: string, includeCover = true): Promise<Mang
     console.warn(`[getManga] Malformed metadata for title "${id}":`, err);
     return undefined;
   }
-  const [entries, s, cover] = await Promise.all([
-    d.getAllFromIndex('progress', 'mangaId', id),
-    d.get('summaries', id),
-    includeCover ? getCoverIdb(id) : undefined,
-  ]);
+  const cover = includeCover ? await getCoverIdb(id) : undefined;
+  return {
+    ...m,
+    cover: cover instanceof Blob ? cover : m.cover,
+    lastChapter: s && Number.isInteger(s.lastChapter) ? s.lastChapter : m.lastChapter,
+    chapters: chaptersWithProgress(m.chapters, entries as Progress[]),
+  };
+}
+
+function chaptersWithProgress(chapters: Chapter[], entries: Progress[]): Chapter[] {
   const byName = new Map(
     (entries as Progress[])
       .filter((p) => p && typeof p.chapter === 'string')
       .map((p) => [p.chapter, p]),
   );
-  return {
-    ...m,
-    cover: cover instanceof Blob ? cover : m.cover,
-    lastChapter: s && Number.isInteger(s.lastChapter) ? s.lastChapter : m.lastChapter,
-    updatedAt: m.updatedAt,
-    chapters: m.chapters.map((c: Chapter) => {
-      const p = byName.get(c.name);
-      return {
-        ...c,
-        read: typeof p?.read === 'boolean' ? p.read : c.read,
-        position: p?.position ? parsePosition(p.position, c.pages) : undefined,
-        bookmarks: Array.isArray(p?.bookmarks)
-          ? p.bookmarks
-              .map((bm: Position) => parsePosition(bm, c.pages))
-              .filter((bm: Position | undefined): bm is Position => Boolean(bm))
-          : c.bookmarks || [],
-      };
-    }),
-  };
+  return chapters.map((c) => {
+    const p = byName.get(c.name);
+    return {
+      ...c,
+      read: typeof p?.read === 'boolean' ? p.read : c.read,
+      position: p?.position ? parsePosition(p.position, c.pages) : undefined,
+      bookmarks: Array.isArray(p?.bookmarks)
+        ? p.bookmarks
+            .map((bm: Position) => parsePosition(bm, c.pages))
+            .filter((bm: Position | undefined): bm is Position => Boolean(bm))
+        : c.bookmarks || [],
+    };
+  });
 }
 
 export async function allMangaIdb(): Promise<Manga[]> {
@@ -355,11 +359,34 @@ export async function allMangaIdb(): Promise<Manga[]> {
   );
 }
 
-export async function saveMangaIdb(m: Manga): Promise<void> {
+export async function saveMangaIdb(m: Manga, expected?: Manga): Promise<void> {
   assertMangaLimits(m);
   const updatedAt = Date.now();
   const tx = (await db).transaction(['manga', 'summaries', 'progress', 'covers'], 'readwrite');
   const existing = (await tx.objectStore('summaries').get(m.id)) as Summary | undefined;
+  const progressStore = tx.objectStore('progress');
+  if (expected) {
+    const entries = (await progressStore.index('mangaId').getAll(m.id)) as Progress[];
+    const raw = await tx.objectStore('manga').get(m.id);
+    const saved = raw ? parseManga(raw) : undefined;
+    const stored = saved ? chaptersWithProgress(saved.chapters, entries) : [];
+    const readingState = ({ read, position, bookmarks }: Chapter) =>
+      JSON.stringify([read, position, bookmarks ?? []]);
+    if (
+      !existing ||
+      !saved ||
+      saved.revision !== expected.revision ||
+      saved.updatedAt !== expected.updatedAt ||
+      (existing.lastChapter ?? saved.lastChapter) !== expected.lastChapter ||
+      stored.length !== expected.chapters.length ||
+      stored.some((chapter, i) => readingState(chapter) !== readingState(expected.chapters[i]))
+    ) {
+      await tx.done;
+      throw new Error(
+        'The saved title changed during indexing. Retry to preserve the latest changes.',
+      );
+    }
+  }
   if (!existing && (await tx.objectStore('summaries').count()) >= limits.titles) {
     tx.abort();
     await tx.done.catch(() => {});
@@ -385,7 +412,6 @@ export async function saveMangaIdb(m: Manga): Promise<void> {
   });
   await tx.objectStore('summaries').put(summary({ ...m, updatedAt, revision, slug }));
   if (cover) await tx.objectStore('covers').put(cover, m.id);
-  const progressStore = tx.objectStore('progress');
   const keys = await progressStore.index('mangaId').getAllKeys(m.id);
   await Promise.all(keys.map((k) => progressStore.delete(k)));
   await Promise.all(

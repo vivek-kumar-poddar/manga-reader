@@ -6,6 +6,9 @@ use std::sync::{Arc, Mutex};
 #[serde(rename_all = "camelCase")]
 pub struct IndexOptions {
     pub sort: Option<String>,
+    pub hard_refresh: Option<bool>,
+    #[serde(skip)]
+    pub add_separately: bool,
     pub previous: Option<PreviousMangaDto>,
     pub target_id: Option<String>,
     pub warm_chapters: Option<usize>,
@@ -47,7 +50,7 @@ pub struct PreviousPageDto {
     pub dimensions_pending: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PositionDto {
     pub page: usize,

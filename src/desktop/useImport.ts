@@ -1,4 +1,5 @@
 import { Resource } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   broadcastSync,
@@ -19,7 +20,7 @@ type ImportState =
   | { status: 'idle' }
   | { status: 'discovering'; scan: ScanState }
   | { status: 'preview'; preview: { sources: Source[]; target?: Manga } }
-  | { status: 'indexing'; scan: ScanState }
+  | { status: 'indexing' }
   | {
       status: 'complete';
       sources: Source[];
@@ -43,7 +44,7 @@ export function useImport({
   onNotify: (message: string) => void;
 }) {
   const [foreground, setState] = useState<ImportState>({ status: 'idle' });
-  const [indexScans, setIndexScans] = useState(new Map<number, ScanState>());
+  const [activeImports, setActiveImports] = useState(0);
   const [reports, setReports] = useState<Extract<ImportState, { status: 'complete' }>[]>([]);
   const indexing = useRef(new Map<number, AbortController>());
   const nextIndex = useRef(0);
@@ -51,6 +52,17 @@ export function useImport({
   const controller = useRef<AbortController | null>(null);
   const stagedSources = useRef<Source[]>([]);
   const reportResources = useRef(new Map<number, Resource>());
+  useEffect(() => {
+    let live = true;
+    const listener = listen<string>('manga-import-saved', ({ payload: id }) => {
+      if (live) broadcastSync({ type: 'library', id });
+    });
+    void listener.catch(() => {});
+    return () => {
+      live = false;
+      void listener.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, []);
   const releaseReport = useCallback((rid?: number) => {
     if (rid === undefined) return;
     const resource = reportResources.current.get(rid);
@@ -181,17 +193,11 @@ export function useImport({
   );
 
   const runImport = useCallback(
-    async (plans: ImportPlan[]) => {
+    async (plans: ImportPlan[], showSuccess: () => boolean) => {
       const job = ++nextIndex.current;
       const abortController = new AbortController();
       indexing.current.set(job, abortController);
-      const initialScan: ScanState = {
-        phase: 'index',
-        done: 0,
-        total: 0,
-        title: plans[0]?.source.title ?? '',
-      };
-      setIndexScans((prev) => new Map(prev).set(job, initialScan));
+      setActiveImports(indexing.current.size);
       const sources =
         foreground.status === 'preview' ? stagedSources.current : (reports[0]?.sources ?? []);
       let keepDiscoveryForRetry = false;
@@ -221,6 +227,7 @@ export function useImport({
             localPath: plan.source.localPath,
             title: plan.source.title?.trim() || undefined,
             targetId: plan.targetId,
+            addSeparately: plan.addSeparately,
             sort: plan.sort,
             preIssues: plan.source.issues,
           };
@@ -229,17 +236,6 @@ export function useImport({
         const report = await desktopAPI.runDesktopImport(nativePlans, {
           signal: abortController.signal,
           compactReport: true,
-          onProgress: (prog) => {
-            if (!indexing.current.has(job)) return;
-            setIndexScans((prev) =>
-              new Map(prev).set(job, {
-                phase: prog.phase as ScanState['phase'],
-                done: prog.done,
-                total: prog.total,
-                title: prog.title,
-              }),
-            );
-          },
         });
 
         reportRid = report.reportRid;
@@ -268,6 +264,13 @@ export function useImport({
         }, []);
 
         keepDiscoveryForRetry = retry.length > 0;
+        if (
+          !keepDiscoveryForRetry &&
+          !(report.issueCount ?? report.issues.length) &&
+          !showSuccess()
+        ) {
+          return;
+        }
         published = true;
         setReports((prev) => [
           ...prev,
@@ -308,11 +311,7 @@ export function useImport({
         if (!published) releaseReport(reportRid);
         if (!keepDiscoveryForRetry) discardScan(sources);
         if (indexing.current.delete(job)) {
-          setIndexScans((prev) => {
-            const next = new Map(prev);
-            next.delete(job);
-            return next;
-          });
+          setActiveImports(indexing.current.size);
         }
       }
     },
@@ -330,22 +329,16 @@ export function useImport({
     }
   }, [foreground.status, releasePreview, releaseReport, reports]);
 
-  let indexScan: ScanState | undefined;
-  for (const scan of indexScans.values()) indexScan = scan;
   const state: ImportState =
     foreground.status === 'discovering' || foreground.status === 'preview'
       ? foreground
-      : indexScan
-        ? { status: 'indexing', scan: indexScan }
+      : activeImports > 0
+        ? { status: 'indexing' }
         : (reports[0] ?? foreground);
 
   return {
     state,
-    isBusy: foreground.status === 'discovering' || indexScans.size > 0,
-    scanState:
-      state.status === 'discovering' || state.status === 'indexing'
-        ? state.scan
-        : { phase: 'discover' as const, done: 0, total: 0, title: '' },
+    isBusy: foreground.status === 'discovering' || activeImports > 0,
     discover,
     runImport,
     cancel,

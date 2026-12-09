@@ -203,6 +203,8 @@ fn test_indexing_grouping_logic() {
 #[test]
 fn test_index_options_title_override_and_job_id() {
     let opts = IndexOptions {
+        hard_refresh: None,
+        add_separately: false,
         sort: Some("natural".to_string()),
         previous: None,
         target_id: None,

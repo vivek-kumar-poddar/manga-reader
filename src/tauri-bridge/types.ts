@@ -116,9 +116,11 @@ export interface PlannedDesktopTitleDto {
   localPath: string;
   candidateCount: number;
   chapters: ChapterPreviewDto[];
+  coverPath?: string | null;
   targetId?: string | null;
   targetTitle?: string | null;
   sort: string;
+  duplicateFolder: boolean;
   contentMismatch: boolean;
   titleMismatch: boolean;
   issues: Array<{ path: string; reason: string }>;
@@ -137,6 +139,7 @@ export interface DesktopSourceDiscoveryDto {
 }
 
 export interface DesktopImportPlanInput {
+  addSeparately?: boolean;
   localPath: string;
   title?: string;
   targetId?: string;
@@ -173,6 +176,7 @@ export interface BatchImportReportDto {
 }
 
 export interface IndexTitleOptions {
+  hardRefresh?: boolean;
   sort?: 'natural' | 'name' | 'reverse';
   previous?: Manga;
   targetId?: string;

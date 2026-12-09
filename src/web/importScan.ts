@@ -10,11 +10,14 @@ import {
 } from '../limits';
 import { desktopAPI } from '../tauri-bridge/api';
 import { dimensions, thumbnail, imageFile } from '../tauri-bridge/imageUtils';
+import { readImageHeader } from '../tauri-bridge/imageHeaders';
 import {
   db,
   getManga,
   listLibrary,
   saveManga,
+  getMangaIdb,
+  saveMangaIdb,
   fileFor,
   access,
   errorMessage,
@@ -29,6 +32,7 @@ import {
 
 import { naturalOrder } from './indexing/ordering';
 import { planInWorker } from './indexing/workerClient';
+import { buildIndexPlan } from './indexing/plan';
 
 export { naturalOrder } from './indexing/ordering';
 
@@ -120,6 +124,7 @@ export interface ScanState {
 }
 
 export interface ScanOptions {
+  folderRefresh?: 'hard' | 'startup';
   signal?: AbortSignal;
   update?: (state: ScanState) => void;
 }
@@ -641,10 +646,15 @@ function chapterMatch(name: string, pages: Page[], old: Manga | undefined) {
   return matches?.length === 1 ? matches[0] : undefined;
 }
 
-async function pooled<T>(items: T[], work: (item: T) => Promise<void>, signal?: AbortSignal) {
+async function pooled<T>(
+  items: T[],
+  work: (item: T) => Promise<void>,
+  signal?: AbortSignal,
+  concurrency = getDecodeConcurrency(),
+) {
   let next = 0;
   const results = await Promise.allSettled(
-    Array.from({ length: Math.min(getDecodeConcurrency(), items.length) }, async () => {
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
       while (next < items.length) {
         alive(signal);
         await work(items[next++]);
@@ -653,6 +663,30 @@ async function pooled<T>(items: T[], work: (item: T) => Promise<void>, signal?: 
   );
   const failure = results.find((r) => r.status === 'rejected');
   if (failure?.status === 'rejected') throw failure.reason;
+}
+
+async function readBackgroundDimensions(file: File, signal?: AbortSignal) {
+  const prefixBytes = 4096;
+  const header = await withinTime(
+    readImageHeader(file, prefixBytes).then((size) =>
+      size || file.size <= prefixBytes ? size : readImageHeader(file),
+    ),
+    limits.ioTimeoutMs,
+    'Reading image header',
+    signal,
+  );
+  if (header) return { width: header[0], height: header[1] };
+  if (file.size > 100 * 1024 * 1024) throw new Error('Image exceeds the background decode limit.');
+  return withinTime(
+    createImageBitmap(file).then((bitmap) => {
+      const size = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return size;
+    }),
+    limits.imageTimeoutMs,
+    'Reading image dimensions',
+    signal,
+  );
 }
 
 export async function indexSource(
@@ -664,7 +698,7 @@ export async function indexSource(
 ) {
   assertSourceLimits(source);
   const resolvedTargetId = targetId ?? previous?.id;
-  if (resolvedTargetId) stopBackground(resolvedTargetId);
+  if (resolvedTargetId && !options.folderRefresh) stopBackground(resolvedTargetId);
 
   if (desktopAPI.isDesktop && desktopAPI.indexTitle && source.localPath) {
     alive(options.signal);
@@ -757,20 +791,23 @@ export async function indexSource(
   let checkpoint = performance.now();
   for (const chapter of previous?.chapters ?? []) {
     for (const page of chapter.pages) oldPages.set(page.path, page);
-    if (performance.now() - checkpoint >= 8) {
+    if (!options.folderRefresh && performance.now() - checkpoint >= 8) {
       await tick();
       alive(options.signal);
       checkpoint = performance.now();
     }
   }
   let reused = 0;
-  const plan = await planInWorker({ paths: Array.from(source.files.keys()), sort }, options.signal);
+  const request = { paths: Array.from(source.files.keys()), sort };
+  const plan = options.folderRefresh
+    ? await buildIndexPlan(request)
+    : await planInWorker(request, options.signal);
   const coverEntry = plan.coverPath ? source.files.get(plan.coverPath) : undefined;
   const chapterNames = plan.chapters.map((chapter) => chapter.name);
   for (const { name, paths } of plan.chapters) {
     const pages: Page[] = [];
     for (const path of paths) {
-      if (performance.now() - checkpoint >= 8) {
+      if (!options.folderRefresh && performance.now() - checkpoint >= 8) {
         await tick();
         alive(options.signal);
         checkpoint = performance.now();
@@ -779,11 +816,11 @@ export async function indexSource(
       const entry = source.files.get(path);
       const known = entry instanceof File ? entry : undefined;
       const unchanged = Boolean(
-        known &&
         cached &&
         !cached.dimensionsPending &&
-        cached.size === known.size &&
-        cached.modified === known.lastModified,
+        options.folderRefresh !== 'hard' &&
+        (options.folderRefresh === 'startup' ||
+          (known && cached.size === known.size && cached.modified === known.lastModified)),
       );
       pages.push({
         name: path.slice(path.lastIndexOf('/') + 1),
@@ -797,8 +834,11 @@ export async function indexSource(
     }
     grouped.set(name, pages);
   }
-  const first = chapterNames.slice(0, limits.warmChapters);
-  const initial = first.flatMap((name) => grouped.get(name)!);
+  const initial = options.folderRefresh
+    ? chapterNames.flatMap((name) => grouped.get(name)!.filter((page) => page.dimensionsPending))
+    : previous
+      ? chapterNames.slice(0, limits.warmChapters).flatMap((name) => grouped.get(name)!)
+      : [];
   let done = 0;
   let lastYield = performance.now();
   options.update?.({
@@ -820,7 +860,8 @@ export async function indexSource(
         if (!f.size) throw new Error('Empty file.');
         const cached = oldPages.get(page.path);
         let size;
-        if (measured) size = measured;
+        if (options.folderRefresh) size = await readBackgroundDimensions(f, options.signal);
+        else if (measured) size = measured;
         else if (
           cached &&
           !cached.dimensionsPending &&
@@ -840,12 +881,17 @@ export async function indexSource(
         });
       } catch (e) {
         alive(options.signal);
-        issues.push({ path: page.path, reason: errorMessage(e) });
-        failed.add(page.path);
+        if (!options.folderRefresh) {
+          issues.push({ path: page.path, reason: errorMessage(e) });
+          failed.add(page.path);
+        }
       }
       done++;
       const now = performance.now();
-      if (done % 8 === 0 || done === initial.length || now - lastYield >= 10) {
+      if (
+        !options.folderRefresh &&
+        (done % 8 === 0 || done === initial.length || now - lastYield >= 10)
+      ) {
         lastYield = now;
         options.update?.({
           phase: 'index',
@@ -857,6 +903,7 @@ export async function indexSource(
       }
     },
     options.signal,
+    options.folderRefresh ? 1 : undefined,
   );
   if (failed.size) {
     for (const [name, pages] of grouped) {
@@ -866,23 +913,41 @@ export async function indexSource(
     }
   }
 
+  if (options.folderRefresh && previous) {
+    const latest = await getMangaIdb(previous.id, false);
+    if (
+      !latest ||
+      latest.revision !== previous.revision ||
+      latest.updatedAt !== previous.updatedAt
+    ) {
+      throw new Error(
+        'The saved title changed during indexing. Retry to preserve the latest changes.',
+      );
+    }
+    previous = latest;
+  }
+
+  const previousChapters = new Map(previous?.chapters.map((chapter) => [chapter.name, chapter]));
   const chapters: Manga['chapters'] = [];
   checkpoint = performance.now();
   for (const name of chapterNames) {
     const candidates = grouped.get(name);
     if (!candidates) continue;
-    if (performance.now() - checkpoint >= 8) {
+    if (!options.folderRefresh && performance.now() - checkpoint >= 8) {
       await tick();
       alive(options.signal);
       checkpoint = performance.now();
     }
     const pages = candidates;
-    const old = chapterMatch(name, pages, previous);
-    const oldNames = new Set(old?.pages.map((p) => p.name));
+    const old = previousChapters.get(name) ?? chapterMatch(name, pages, previous);
+    const wasRead = () => {
+      const oldNames = new Set(old?.pages.map((page) => page.name));
+      return pages.every((page) => oldNames.has(page.name));
+    };
     chapters.push({
       name,
       pages,
-      read: Boolean(old?.read && pages.every((p) => oldNames.has(p.name))),
+      read: Boolean(old?.read && (options.folderRefresh || wasRead())),
       position: matchingPosition(old?.position, pages, old?.pages),
       bookmarks: (old?.bookmarks || [])
         .map((p) => matchingPosition(p, pages, old?.pages)!)
@@ -895,22 +960,8 @@ export async function indexSource(
         ? `No readable pages. ${issues[0].path}: ${issues[0].reason}`
         : 'No image pages found in this selection.',
     );
-  let cover = previous?.cover;
+  const cover = previous?.cover;
   const mangaId = previous?.id || generateUUID();
-
-  if (!cover && !desktopAPI.isDesktop) {
-    const firstPage = source.files.get(chapters[0].pages[0].path)!;
-    const candidates =
-      coverEntry && coverEntry !== firstPage ? [coverEntry, firstPage] : [firstPage];
-    for (const entry of candidates) {
-      try {
-        cover = await thumbnail(await readFile(entry), options.signal);
-        if (cover) break;
-      } catch {
-        alive(options.signal);
-      }
-    }
-  }
   alive(options.signal);
   const oldChapter = previous?.chapters[previous.lastChapter];
   const oldName = oldChapter?.name;
@@ -927,6 +978,7 @@ export async function indexSource(
     chapters,
     handle: source.handle,
     localPath: source.localPath,
+    imageCount: source.files.size,
     cover,
     lastChapter: Math.max(0, lastChapter),
     addedAt: previous?.addedAt || Date.now(),
@@ -934,10 +986,36 @@ export async function indexSource(
     sort,
   };
   alive(options.signal);
-  await saveManga(m);
+  if (options.folderRefresh) {
+    await saveMangaIdb(m, previous);
+    stopBackground(m.id);
+  } else await saveManga(m);
   if (!source.handle && !source.localPath) sessionFiles.set(m.id, source.files);
   else sessionFiles.delete(m.id);
+  if (!cover && !desktopAPI.isDesktop && !options.folderRefresh) {
+    const firstPage = source.files.get(chapters[0].pages[0].path);
+    const candidates = [...new Set([coverEntry, firstPage])].filter(
+      (entry): entry is SourceFile => entry !== undefined,
+    );
+    void cacheImportedCover(m, candidates).catch(() => {});
+  }
   return { m, issues, reused };
+}
+
+async function cacheImportedCover(manga: Manga, candidates: SourceFile[]) {
+  for (const entry of candidates) {
+    const cover = await readFile(entry)
+      .then((file) => thumbnail(file))
+      .catch(() => undefined);
+    if (!cover) continue;
+    const tx = (await db).transaction(['summaries', 'covers'], 'readwrite');
+    const summary = await tx.objectStore('summaries').get(manga.id);
+    const current = summary?.revision === manga.revision && summary?.updatedAt === manga.updatedAt;
+    if (current) await tx.objectStore('covers').put(cover, manga.id);
+    await tx.done;
+    if (current) broadcastSync({ type: 'library', id: manga.id });
+    return;
+  }
 }
 
 export async function prepareChapter(m: Manga, index: number, options: PrepareChapterOptions = {}) {
@@ -1006,65 +1084,7 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
     return dto.issues;
   }
 
-  const remainingPending = pending;
-
-  const issues: Issue[] = [];
-  let done = 0;
-  let lastYield = performance.now();
-  await pooled(
-    remainingPending,
-    async (page) => {
-      try {
-        if (desktopAPI.isDesktop && desktopAPI.getImageDimensions && m.localPath) {
-          const sep = m.localPath.includes('\\') ? '\\' : '/';
-          const absPath = m.localPath.replace(/[\\/]+$/, '') + sep + page.path.split('/').join(sep);
-          const dim = await desktopAPI.getImageDimensions(absPath);
-          if (dim && dim.width > 0 && dim.height > 0) {
-            assertImageDimensions(dim.width, dim.height);
-            Object.assign(page, dim, { dimensionsPending: false });
-            setSessionDimension(`${m.id}:${page.path}`, {
-              width: dim.width,
-              height: dim.height,
-            });
-            done++;
-            const now = performance.now();
-            if (done % 8 === 0 || done === pending.length || now - lastYield >= 10) {
-              lastYield = now;
-              options.update?.({
-                phase: 'index',
-                done,
-                total: pending.length,
-                title: chapter.name,
-              });
-              await tick();
-            }
-            return;
-          }
-        }
-        const file = await fileFor(m, page);
-        alive(options.signal);
-        if (!file.size) throw new Error('Empty file.');
-        const size = await dimensions(file, options.signal);
-        Object.assign(page, size, {
-          size: file.size,
-          modified: file.lastModified,
-          dimensionsPending: false,
-        });
-        setSessionDimension(`${m.id}:${page.path}`, { width: size.width, height: size.height });
-      } catch (e) {
-        alive(options.signal);
-        issues.push({ path: page.path, reason: errorMessage(e) });
-      }
-      done++;
-      const now = performance.now();
-      if (done % 8 === 0 || done === pending.length || now - lastYield >= 10) {
-        lastYield = now;
-        options.update?.({ phase: 'index', done, total: pending.length, title: chapter.name });
-        await tick();
-      }
-    },
-    options.signal,
-  );
+  const issues = await measurePendingPages(m, chapter.name, pending, options);
   alive(options.signal);
   m.chapters[index] = { ...chapter, pages };
   if (desktopAPI.isDesktop) {
@@ -1086,12 +1106,125 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
   return issues;
 }
 
+async function measurePendingPages(
+  m: Manga,
+  chapterName: string,
+  pending: Page[],
+  options: PrepareChapterOptions,
+  concurrency = getDecodeConcurrency(),
+) {
+  const issues: Issue[] = [];
+  let done = 0;
+  let lastYield = performance.now();
+  await pooled(
+    pending,
+    async (page) => {
+      try {
+        if (desktopAPI.isDesktop && desktopAPI.getImageDimensions && m.localPath) {
+          const sep = m.localPath.includes('\\') ? '\\' : '/';
+          const absPath = m.localPath.replace(/[\\/]+$/, '') + sep + page.path.split('/').join(sep);
+          const dim = await desktopAPI.getImageDimensions(absPath);
+          if (dim && dim.width > 0 && dim.height > 0) {
+            assertImageDimensions(dim.width, dim.height);
+            Object.assign(page, dim, { dimensionsPending: false });
+            setSessionDimension(`${m.id}:${page.path}`, {
+              width: dim.width,
+              height: dim.height,
+            });
+            done++;
+            const now = performance.now();
+            if (done % 8 === 0 || done === pending.length || now - lastYield >= 10) {
+              lastYield = now;
+              options.update?.({
+                phase: 'index',
+                done,
+                total: pending.length,
+                title: chapterName,
+              });
+              await tick();
+            }
+            return;
+          }
+        }
+        const file = await fileFor(m, page);
+        alive(options.signal);
+        if (!file.size) throw new Error('Empty file.');
+        const size = await (typeof window === 'undefined'
+          ? readBackgroundDimensions(file, options.signal)
+          : dimensions(file, options.signal));
+        assertImageDimensions(size.width, size.height);
+        Object.assign(page, size, {
+          size: file.size,
+          modified: file.lastModified,
+          dimensionsPending: false,
+        });
+        setSessionDimension(`${m.id}:${page.path}`, { width: size.width, height: size.height });
+      } catch (e) {
+        alive(options.signal);
+        issues.push({ path: page.path, reason: errorMessage(e) });
+      }
+      done++;
+      const now = performance.now();
+      if (done % 8 === 0 || done === pending.length || now - lastYield >= 10) {
+        lastYield = now;
+        options.update?.({ phase: 'index', done, total: pending.length, title: chapterName });
+        await tick();
+      }
+    },
+    options.signal,
+    concurrency,
+  );
+  return issues;
+}
+
 interface BackgroundJob {
-  id: string;
-  revision?: number;
-  updatedAt: number;
   priorityChapter?: number;
   controller: AbortController;
+}
+
+type PreparedChapter = {
+  index: number;
+  name: string;
+  pages: { index: number; page: Page }[];
+};
+
+const BACKGROUND_CHAPTERS_PER_WRITE = 16;
+const BACKGROUND_PAGES_PER_WRITE = 512;
+
+async function saveBackgroundDimensions(
+  manga: Manga,
+  prepared: PreparedChapter[],
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!prepared.length) return true;
+  alive(signal);
+  const tx = (await db).transaction('manga', 'readwrite');
+  const stored = await tx.store.get(manga.id);
+  if (
+    signal.aborted ||
+    !stored ||
+    stored.updatedAt !== manga.updatedAt ||
+    (manga.revision !== undefined && stored.revision !== manga.revision)
+  ) {
+    await tx.done;
+    return false;
+  }
+
+  let changed = false;
+  for (const update of prepared) {
+    const chapter = stored.chapters[update.index];
+    if (chapter?.name !== update.name) continue;
+    for (const { index, page } of update.pages) {
+      const saved = chapter.pages[index];
+      if (saved?.path === page.path && saved.dimensionsPending) {
+        chapter.pages[index] = page;
+        changed = true;
+      }
+    }
+  }
+  if (changed) await tx.store.put(stored);
+  await tx.done;
+  return true;
 }
 
 function computeChapterIndexOrder(chapterCount: number, priority?: number): number[] {
@@ -1165,9 +1298,6 @@ export function scheduleBackground(manga: Manga, priorityChapter?: number) {
   }
   if (backgroundJobs.size >= limits.queuedJobs) return;
   backgroundJobs.set(manga.id, {
-    id: manga.id,
-    revision: manga.revision,
-    updatedAt: manga.updatedAt,
     priorityChapter,
     controller: new AbortController(),
   });
@@ -1190,20 +1320,48 @@ async function runDrainPass() {
       active.add(id);
       try {
         const initial = await getManga(id);
-        if (!initial) {
-          continue;
-        }
+        if (!initial) continue;
+        const signal = job.controller.signal;
         const order = computeChapterIndexOrder(initial.chapters.length, job.priorityChapter);
+        let prepared: PreparedChapter[] = [];
+        let preparedPages = 0;
         for (const i of order) {
-          alive(job.controller.signal);
-          if (!initial.chapters[i]?.pages.some((p) => p.dimensionsPending)) continue;
+          alive(signal);
+          const chapter = initial.chapters[i];
+          if (!chapter?.pages.some((page) => page.dimensionsPending)) continue;
           await new Promise<void>((r) => setTimeout(r, 50));
-          alive(job.controller.signal);
+          alive(signal);
           if (!(await access(initial))) break;
-          await prepareChapter(initial, i, { signal: job.controller.signal });
-          job.updatedAt = initial.updatedAt;
-          job.revision = initial.revision;
+
+          const pending: PreparedChapter['pages'] = [];
+          chapter.pages.forEach((page, index) => {
+            if (page.dimensionsPending) pending.push({ index, page: { ...page } });
+          });
+          await measurePendingPages(
+            initial,
+            chapter.name,
+            pending.map(({ page }) => page),
+            { signal },
+            1,
+          );
+          const pages = pending.filter(({ page }) => !page.dimensionsPending);
+          if (!pages.length) continue;
+
+          prepared.push({ index: i, name: chapter.name, pages });
+          preparedPages += pages.length;
+          if (
+            prepared.length >= BACKGROUND_CHAPTERS_PER_WRITE ||
+            preparedPages >= BACKGROUND_PAGES_PER_WRITE
+          ) {
+            if (!(await saveBackgroundDimensions(initial, prepared, signal))) {
+              prepared = [];
+              break;
+            }
+            prepared = [];
+            preparedPages = 0;
+          }
         }
+        await saveBackgroundDimensions(initial, prepared, signal);
       } catch {
         /* Interrupted jobs remain pending in saved metadata and can resume later. */
       } finally {
@@ -1247,9 +1405,47 @@ async function drainBackground() {
   }
 }
 
-export async function resumeBackground() {
-  for (const item of await listLibrary()) {
-    const m = await getManga(item.id);
-    if (m && (await access(m))) scheduleBackground(m);
+async function reindexSavedFolder(manga: Manga, mode: 'hard' | 'startup') {
+  if (!manga.handle) throw new Error('The saved folder is unavailable.');
+  const source = await fromHandle(manga.handle);
+  if (source.issues.length) {
+    throw new Error(`Could not fully scan the folder. ${source.issues[0].reason}`);
   }
+  if (mode === 'startup') {
+    const oldPaths = new Set(
+      manga.chapters.flatMap((chapter) => chapter.pages.map((page) => page.path)),
+    );
+    const hasNewPages = Array.from(source.files.keys()).some(
+      (path) =>
+        !oldPaths.has(path) &&
+        (source.files.size === 1 || path.includes('/') || !/^(thumbnail|cover)\./i.test(path)),
+    );
+    if (!hasNewPages) return manga;
+  }
+  const result = await indexSource(
+    { ...source, title: manga.title },
+    { folderRefresh: mode },
+    manga,
+    manga.sort,
+  );
+  return result.m;
+}
+
+export async function refreshSavedFolder(
+  id: string,
+  mode: 'hard' | 'startup',
+  expectedHandle?: Directory,
+) {
+  let manga = await getMangaIdb(id, false);
+  if (mode === 'hard') {
+    if (!expectedHandle || !manga?.handle || !(await manga.handle.isSameEntry(expectedHandle))) {
+      throw new Error('The saved folder changed. Reopen the library and retry.');
+    }
+    manga = await reindexSavedFolder(manga, mode);
+    return;
+  }
+  if (!manga || !manga.handle || !(await access(manga))) return;
+  const previous = manga;
+  manga = await reindexSavedFolder(manga, mode);
+  if (manga === previous) scheduleBackground(manga);
 }

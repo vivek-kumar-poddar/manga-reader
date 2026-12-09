@@ -386,6 +386,12 @@ export function parseManga(
     ...(sort ? { sort } : {}),
     handle,
     localPath,
+    imageCount:
+      typeof value.imageCount === 'number' &&
+      Number.isSafeInteger(value.imageCount) &&
+      value.imageCount >= 0
+        ? value.imageCount
+        : undefined,
     cover,
   };
 }

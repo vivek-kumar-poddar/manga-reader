@@ -91,6 +91,8 @@ fn test_plan_single_title_with_duplicate_and_mismatch_detection() {
     assert!(!res.plans[0].content_mismatch);
     assert!(!res.plans[0].title_mismatch);
     assert_eq!(res.plans[0].candidate_count, 3);
+    assert!(res.plans[0].duplicate_folder);
+    assert_eq!(res.plans[0].cover_path.as_deref(), Some("cover.jpg"));
     // Cover skipped in chapter previews when total > 1
     assert_eq!(res.plans[0].chapters.len(), 1);
     assert_eq!(res.plans[0].chapters[0].name, "Ch 1");
@@ -102,6 +104,31 @@ fn test_plan_single_title_with_duplicate_and_mismatch_detection() {
     let res_new = build_import_plans(&root, &matching, false, None, &overrides, &conn).unwrap();
     assert_eq!(res_new.plans[0].target_id, None);
     assert_eq!(res_new.plans[0].sort, "natural");
+
+    // Saved totals include covers, so adding one increases the image count.
+    conn.execute("UPDATE manga SET image_count = 3 WHERE id = 'op-id'", [])
+        .unwrap();
+    let mut grown = matching.clone();
+    grown.push(page("thumbnail.jpg", root_str, 500, 1000.0));
+    let res = build_import_plans(&root, &grown, false, None, &HashMap::new(), &conn).unwrap();
+    assert_eq!(res.plans[0].target_id.as_deref(), Some("op-id"));
+    assert!(!res.plans[0].duplicate_folder);
+
+    let other_root = PathBuf::from("C:/Other/OnePiece");
+    let other = matching
+        .iter()
+        .map(|p| page(&p.relative_path, "C:/Other/OnePiece", p.size, p.modified))
+        .collect::<Vec<_>>();
+    let res = build_import_plans(
+        &other_root,
+        &other,
+        false,
+        Some("op-id"),
+        &HashMap::new(),
+        &conn,
+    )
+    .unwrap();
+    assert!(!res.plans[0].duplicate_folder);
 
     // Different pages when explicitly targeting op-id -> flags contentMismatch
     let mismatched = vec![page("Ch 99/01.jpg", root_str, 999, 9999.0)];
@@ -135,6 +162,7 @@ fn test_plan_collection_split() {
     assert_eq!(res.plans.len(), 3);
     assert_eq!(res.plans[0].title, "Alpha");
     assert_eq!(res.plans[0].chapters.len(), 2);
+    assert_eq!(res.plans[0].cover_path.as_deref(), Some("Ch 1/01.jpg"));
     assert_eq!(res.plans[1].title, "Beta");
     assert_eq!(res.plans[1].chapters[0].name, "Root pages");
     assert_eq!(res.plans[2].title, "Collection — root pages");
@@ -154,6 +182,7 @@ fn test_batch_import_runner_aggregation_and_retry() {
     };
 
     let plan_ok = DesktopImportPlanInput {
+        add_separately: false,
         local_path: "C:/Manga/Series A".into(),
         title: Some("  Custom Series A  ".into()),
         target_id: None,
@@ -201,6 +230,7 @@ fn test_batch_import_runner_aggregation_and_retry() {
     assert_eq!(report.retry_plans[0].target_id.as_deref(), Some("id-a"));
 
     let plan_fail = DesktopImportPlanInput {
+        add_separately: false,
         local_path: "C:/Manga/Broken".into(),
         title: None,
         target_id: Some("old-id".into()),

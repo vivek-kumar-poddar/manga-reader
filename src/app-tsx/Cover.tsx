@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { BookOpen } from 'lucide-react';
-import { getCover, onMangaDelete, type Summary } from '../data';
+import { getCover, onMangaDelete, syncChannel, type Summary } from '../data';
 import { ObjectUrlPool } from '../objectUrlPool';
 import { desktopAPI } from '../tauriBridge';
 
@@ -91,6 +91,7 @@ export const Cover = memo(function Cover({
 }) {
   const cacheKey = `${m.id}:${m.updatedAt ?? 0}:${size}`;
   const [url, setUrl] = useState<string>(() => coverUrlPool.get(cacheKey) || '');
+  const [coverRefresh, setCoverRefresh] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const liveRef = useRef(true);
   const activeKeyRef = useRef(cacheKey);
@@ -103,6 +104,15 @@ export const Cover = memo(function Cover({
       unpinRef.current = null;
     }
   };
+
+  useEffect(() => {
+    if (desktopAPI.isDesktop || url) return;
+    const onCoverSaved = ({ data }: MessageEvent) => {
+      if (data?.type === 'library' && data.id === m.id) setCoverRefresh((count) => count + 1);
+    };
+    syncChannel?.addEventListener('message', onCoverSaved);
+    return () => syncChannel?.removeEventListener('message', onCoverSaved);
+  }, [m.id, url]);
 
   useEffect(() => {
     let live = true;
@@ -172,7 +182,7 @@ export const Cover = memo(function Cover({
       releasePin();
       unobserve();
     };
-  }, [cacheKey, m.id, m.updatedAt, size]);
+  }, [cacheKey, coverRefresh, m.id, m.updatedAt, size]);
 
   useEffect(() => {
     mountedCovers++;

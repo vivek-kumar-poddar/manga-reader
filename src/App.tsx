@@ -3,11 +3,13 @@ import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
 import { useImport } from '@platform/useImport';
-import { ImportDialog } from './ImportDialogs';
+import { ImportDialog, type ImportPlan } from './ImportDialogs';
+import ImportComplete, { type ImportPreviewTitle } from './ImportComplete';
 import { applyUpdate, hasUpdate } from './updates';
 import { desktopAPI } from './tauriBridge';
 import {
   resumeBackground,
+  refreshFolder,
   listLibrary,
   getStoredSettings,
   saveStoredSettings,
@@ -25,6 +27,7 @@ import {
   clearDirHandleCache,
   sessionFiles,
   broadcastSync,
+  chapterPreviews,
   type Manga,
   type Summary,
   type Settings,
@@ -36,7 +39,6 @@ import { Library } from './app-tsx/Library';
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
 const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
-const ImportComplete = lazy(() => import('./ImportComplete'));
 
 export default function App() {
   const { pathname } = useLocation();
@@ -46,6 +48,10 @@ export default function App() {
   const [library, setLibrary] = useState<Summary[]>([]);
   const [ready, setReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importReceipt, setImportReceipt] = useState<{
+    titles: ImportPreviewTitle[];
+    dismiss: () => void;
+  }>();
   const [notice, notify] = useState('');
   const [updateReady, setUpdateReady] = useState(hasUpdate());
   const [updating, setUpdating] = useState(false);
@@ -55,6 +61,8 @@ export default function App() {
   const pending = useRef<Summary | Manga | undefined>(undefined);
   const standardOnly = useRef(false);
   const [pendingDesktopDrops, setPendingDesktopDrops] = useState<string[][]>([]);
+  const startupCheck = useRef<Promise<void> | undefined>(undefined);
+  const refreshingFolders = useRef(new Set<string>());
   const refreshGeneration = useRef(0);
   const refresh = useCallback(async () => {
     const generation = ++refreshGeneration.current;
@@ -65,7 +73,6 @@ export default function App() {
   const {
     state: importState,
     isBusy: busy,
-    scanState: scan,
     discover,
     runImport,
     cancel,
@@ -74,6 +81,30 @@ export default function App() {
     onRefresh: refresh,
     onNotify: notify,
   });
+
+  function confirmImport(plans: ImportPlan[]) {
+    let acknowledged = false;
+    const clearReceipt = () => {
+      setImportReceipt((current) => (current === receipt ? undefined : current));
+    };
+    const receipt = {
+      titles: plans.map((plan) => {
+        const chapters = plan.chapters ?? chapterPreviews(plan.source);
+        return {
+          title: plan.source.title.trim(),
+          chapterCount: chapters.length,
+          pageCount: chapters.reduce((count, chapter) => count + chapter.pageCount, 0),
+          previewCover: plan.previewCover,
+        };
+      }),
+      dismiss: () => {
+        acknowledged = true;
+        clearReceipt();
+      },
+    };
+    setImportReceipt(receipt);
+    void runImport(plans, () => !acknowledged).finally(clearReceipt);
+  }
 
   useEffect(() => {
     const blocked = () =>
@@ -105,7 +136,7 @@ export default function App() {
             }
           }),
         ]);
-        void resumeBackground().catch(() => {});
+        startupCheck.current ??= resumeBackground().catch(() => {});
       } catch (e) {
         notify(errorMessage(e));
       } finally {
@@ -196,6 +227,19 @@ export default function App() {
     }
   }
 
+  async function reindexFolder(manga: Summary) {
+    if (refreshingFolders.current.has(manga.id)) return;
+    refreshingFolders.current.add(manga.id);
+    try {
+      await refreshFolder(manga);
+      notify('Folder refreshed.');
+    } catch (error) {
+      notify(errorMessage(error));
+    } finally {
+      refreshingFolders.current.delete(manga.id);
+    }
+  }
+
   async function relink(m: Summary | Manga): Promise<boolean> {
     if (importBlocked) return false;
     if (desktopAPI.isDesktop) {
@@ -243,6 +287,15 @@ export default function App() {
       return await read();
     });
   };
+
+  const libraryPage = (
+    <Library
+      discovery={importState.status === 'discovering' ? importState.scan : undefined}
+      indexing={importState.status === 'indexing'}
+      drop={drop}
+      cancel={cancel}
+    />
+  );
 
   useEffect(() => {
     if (!desktopAPI.isDesktop || !desktopAPI.onDragDrop) return;
@@ -338,6 +391,7 @@ export default function App() {
         notify,
         pick,
         relink,
+        reindexFolder,
         openSettings: () => setSettingsOpen(true),
       }}
     >
@@ -377,39 +431,12 @@ export default function App() {
         >
           <Routes>
             <Route path="/bookmarks" element={<BookmarksPage />} />
-            <Route
-              path="/"
-              element={<Library busy={busy} scan={scan} drop={drop} cancel={cancel} />}
-            />
-            <Route
-              path="/index.html"
-              element={<Library busy={busy} scan={scan} drop={drop} cancel={cancel} />}
-            />
-            <Route
-              path="/read/:mangaId"
-              element={
-                <Reader
-                  indexing={busy}
-                  indexingProgress={[scan.done, scan.total]}
-                  cancelImport={cancel}
-                />
-              }
-            />
+            <Route path="/" element={libraryPage} />
+            <Route path="/index.html" element={libraryPage} />
+            <Route path="/read/:mangaId" element={<Reader importPending={busy} />} />
             <Route path="/:slug" element={<MangaDetails />} />
-            <Route
-              path="/:slug/:chapterSegment"
-              element={
-                <Reader
-                  indexing={busy}
-                  indexingProgress={[scan.done, scan.total]}
-                  cancelImport={cancel}
-                />
-              }
-            />
-            <Route
-              path="*"
-              element={<Library busy={busy} scan={scan} drop={drop} cancel={cancel} />}
-            />
+            <Route path="/:slug/:chapterSegment" element={<Reader importPending={busy} />} />
+            <Route path="*" element={libraryPage} />
           </Routes>
         </Suspense>
       ) : (
@@ -428,26 +455,25 @@ export default function App() {
           target={importState.preview.target}
           library={library}
           onClose={dismissImport}
-          onImport={(plans) => void runImport(plans)}
+          onImport={confirmImport}
         />
       )}
-      {importState.status === 'complete' && !readerOpen && (
-        <Suspense fallback={null}>
-          <ImportComplete
-            titles={importState.report.titles}
-            issues={importState.report.issues}
-            issueCount={
-              'issueCount' in importState.report &&
-              typeof importState.report.issueCount === 'number'
-                ? importState.report.issueCount
-                : undefined
-            }
-            onClose={dismissImport}
-            onExport={exportReport}
-            onRetry={() => void runImport(importState.report.retry)}
-          />
-        </Suspense>
-      )}
+      {importReceipt && !importBlocked ? (
+        <ImportComplete pendingTitles={importReceipt.titles} onClose={importReceipt.dismiss} />
+      ) : importState.status === 'complete' && !readerOpen ? (
+        <ImportComplete
+          titles={importState.report.titles}
+          issues={importState.report.issues}
+          issueCount={
+            'issueCount' in importState.report && typeof importState.report.issueCount === 'number'
+              ? importState.report.issueCount
+              : undefined
+          }
+          onClose={dismissImport}
+          onExport={exportReport}
+          onRetry={() => confirmImport(importState.report.retry)}
+        />
+      ) : null}
       {updateReady && (
         <div className="update-banner" role="status">
           A new Reader version is ready.{' '}

@@ -6,6 +6,33 @@ type Props = Omit<
   SelectHTMLAttributes<HTMLSelectElement>,
   'value' | 'onChange' | 'defaultValue'
 > & { value?: string | number; onChange?: (event: { target: { value: string } }) => void };
+
+function trackHighlight(viewport: HTMLDivElement | null) {
+  const highlight = viewport?.querySelector<HTMLElement>('.dropdown-highlight');
+  if (!viewport || !highlight || !viewport.isConnected) return;
+
+  const positionHighlight = () => {
+    const item = document.activeElement;
+    if (item?.parentElement !== viewport || !item.matches('.dropdown-item')) return;
+
+    const row = item.getBoundingClientRect();
+    const offset = row.top - viewport.getBoundingClientRect().top + viewport.scrollTop;
+    const transform = `translateY(${offset}px) scaleY(${row.height})`;
+    if (highlight.style.transform === transform) return;
+
+    highlight.classList.toggle('dropdown-highlight-moving', Boolean(highlight.style.transform));
+    highlight.style.transform = transform;
+  };
+
+  viewport.addEventListener('focusin', positionHighlight);
+  const resizeObserver = new ResizeObserver(positionHighlight);
+  resizeObserver.observe(viewport);
+  return () => {
+    viewport.removeEventListener('focusin', positionHighlight);
+    resizeObserver.disconnect();
+  };
+}
+
 export default function Dropdown({
   value,
   onChange,
@@ -47,7 +74,8 @@ export default function Dropdown({
           <Select.ScrollUpButton className="dropdown-scroll">
             <ChevronUp size={14} />
           </Select.ScrollUpButton>
-          <Select.Viewport className="dropdown-viewport">
+          <Select.Viewport ref={trackHighlight} className="dropdown-viewport">
+            <span aria-hidden="true" className="dropdown-highlight" />
             {options.map((option) => (
               <Select.Item
                 key={String(option.props.value)}

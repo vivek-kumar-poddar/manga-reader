@@ -141,10 +141,12 @@ async fn run_import_plan(
         .filter(|title| !title.is_empty())
         .map(str::to_owned);
     let opts = IndexOptions {
+        add_separately: plan.add_separately,
+        hard_refresh: None,
         sort: plan.sort.clone(),
         previous: None,
         target_id: plan.target_id.clone(),
-        warm_chapters: None,
+        warm_chapters: plan.target_id.is_none().then_some(0),
         job_id: None,
         title: confirmed_title,
     };

@@ -13,6 +13,7 @@ export function CardMenu({
   title,
   needsRelink,
   onRelink,
+  onRefreshFolder,
   onMarkRead,
   onMarkUnread,
   onRemove,
@@ -20,6 +21,7 @@ export function CardMenu({
   title: string;
   needsRelink: boolean;
   onRelink: () => void;
+  onRefreshFolder?: () => void;
   onMarkRead: () => void;
   onMarkUnread: () => void;
   onRemove: () => void;
@@ -36,7 +38,8 @@ export function CardMenu({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const popoverEl = popoverRef.current;
-    const popoverHeight = popoverEl?.offsetHeight || (needsRelink ? 200 : 160);
+    const popoverHeight =
+      popoverEl?.offsetHeight || 160 + (needsRelink ? 40 : 0) + (onRefreshFolder ? 40 : 0);
     const popoverWidth = popoverEl?.offsetWidth || 190;
     const gap = 6;
     const margin = 10;
@@ -72,7 +75,7 @@ export function CardMenu({
         zIndex: 9999,
       });
     }
-  }, [needsRelink]);
+  }, [needsRelink, onRefreshFolder]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -131,6 +134,15 @@ export function CardMenu({
           onClick={onRelink}
         >
           <FolderSync size={16} /> Re-link / re-index
+        </button>
+      )}
+      {onRefreshFolder && (
+        <button
+          type="button"
+          className="btn manga-menu-action-btn manga-menu-refresh-folder-btn"
+          onClick={onRefreshFolder}
+        >
+          <FolderSync size={16} /> Refresh folder
         </button>
       )}
       <button

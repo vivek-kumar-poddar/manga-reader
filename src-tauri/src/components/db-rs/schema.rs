@@ -141,6 +141,15 @@ pub fn run_migrations(conn: &Connection) -> DbResult<()> {
         tx.commit()?;
     }
 
+    if current_version < 3 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE manga ADD COLUMN image_count INTEGER;
+             PRAGMA user_version = 3;",
+        )?;
+        tx.commit()?;
+    }
+
     Ok(())
 }
 
@@ -211,7 +220,9 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
             added_at = excluded.added_at,
             updated_at = excluded.updated_at,
             revision = excluded.revision,
-            sort = excluded.sort
+            sort = excluded.sort,
+            image_count = CASE WHEN excluded.local_path IS NULL OR manga.local_path = excluded.local_path
+                THEN manga.image_count END
         "#,
         params![
             m.id,

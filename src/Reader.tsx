@@ -5,23 +5,17 @@ import { chapterIndex } from './paths';
 import { useApp } from './app-tsx';
 import { getManga, errorMessage, syncChannel, type Manga } from './data';
 import { desktopAPI } from './tauriBridge';
-import { IndexingGate, LoadingGate, NotFoundGate, NoPagesGate, ReaderView } from './reader-tsx';
+import { LoadingGate, NotFoundGate, NoPagesGate, ReaderView } from './reader-tsx';
 
-export interface ReaderImportStatus {
-  indexing: boolean;
-  indexingProgress: [number, number];
-  cancelImport: () => void;
-}
-
-export default function Reader(props: ReaderImportStatus) {
+export default function Reader({ importPending }: { importPending: boolean }) {
   return desktopAPI.isDesktop && desktopAPI.sqliteOpenReader ? (
-    <DesktopReader {...props} />
+    <DesktopReader importPending={importPending} />
   ) : (
-    <WebReader {...props} />
+    <WebReader importPending={importPending} />
   );
 }
 
-function WebReader({ indexing, indexingProgress, cancelImport }: ReaderImportStatus) {
+function WebReader({ importPending }: { importPending: boolean }) {
   const { mangaId, slug, chapterSegment } = useParams();
   const location = useLocation();
   const entrySearch = useRef(location.search);
@@ -104,11 +98,7 @@ function WebReader({ indexing, indexingProgress, cancelImport }: ReaderImportSta
     };
   }, [lookupId, mangaId, slug]);
 
-  if (indexing && manga === null) {
-    return <IndexingGate progress={indexingProgress} onCancel={cancelImport} />;
-  }
-
-  if (manga === undefined) {
+  if (manga === undefined || (importPending && manga === null)) {
     return <LoadingGate />;
   }
 

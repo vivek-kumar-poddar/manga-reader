@@ -412,7 +412,7 @@ fn test_schema_user_version_and_pragmas() {
     let user_ver: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(user_ver, 2, "user_version must be initialized to 2");
+    assert_eq!(user_ver, 3);
 
     let sync_mode: i64 = conn
         .pragma_query_value(None, "synchronous", |r| r.get(0))
@@ -429,7 +429,7 @@ fn test_schema_user_version_and_pragmas() {
     let user_ver_after: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(user_ver_after, 2);
+    assert_eq!(user_ver_after, 3);
 }
 
 #[test]

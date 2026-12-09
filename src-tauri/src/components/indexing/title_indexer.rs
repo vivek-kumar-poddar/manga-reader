@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::OptionalExtension;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::fs::{
     ALLOWED_IMAGE_EXTENSIONS, AllowedRoots, IGNORED_FOLDER_NAMES, MAX_DEPTH, MAX_SCAN_FILES,
@@ -38,6 +38,44 @@ pub async fn index_title_core(
     on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
     external_cancel: Option<(&Arc<AtomicBool>, &tokio::sync::watch::Receiver<bool>)>,
 ) -> Result<TitleDto, String> {
+    index_title(app, root, options, on_progress, external_cancel, false)
+        .await?
+        .ok_or_else(|| "No changes to index".to_string())
+}
+
+pub(super) async fn refresh_title_in_background(
+    app: AppHandle,
+    root: String,
+    options: IndexOptions,
+    only_new_pages: bool,
+) -> Result<Option<TitleDto>, String> {
+    static REFRESH_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let slot = REFRESH_SLOT.acquire().await.map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
+        with_background_io(|| {
+            tauri::async_runtime::block_on(index_title(
+                &app,
+                &root,
+                Some(options),
+                &|_| Ok(()),
+                None,
+                only_new_pages,
+            ))
+        })
+    })
+    .await
+    .map_err(|e| format!("Folder refresh task failed: {e}"))?
+}
+
+async fn index_title(
+    app: &AppHandle,
+    root: &str,
+    options: Option<IndexOptions>,
+    on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
+    external_cancel: Option<(&Arc<AtomicBool>, &tokio::sync::watch::Receiver<bool>)>,
+    only_new_pages: bool,
+) -> Result<Option<TitleDto>, String> {
     let app_for_root = app.clone();
     let root_input = root.trim().to_string();
     let root_path = tauri::async_runtime::spawn_blocking(move || {
@@ -61,15 +99,22 @@ pub async fn index_title_core(
     .map_err(|e| format!("Root check task join error: {e}"))??;
 
     let opts = options.unwrap_or_default();
-    let sort_mode = opts.sort.unwrap_or_else(|| "natural".to_string());
-    let warm_count = opts.warm_chapters.unwrap_or(20);
+    let hard_refresh = opts.hard_refresh.unwrap_or(false);
+    let maintenance = hard_refresh || only_new_pages;
+    let add_separately = opts.add_separately && opts.target_id.is_none() && !maintenance;
+    let mut sort_mode = opts.sort.unwrap_or_else(|| "natural".to_string());
+    let warm_count = if maintenance {
+        usize::MAX
+    } else {
+        opts.warm_chapters.unwrap_or(20)
+    };
 
-    if let Some(ref tid) = opts.target_id {
+    if let Some(tid) = opts.target_id.as_ref().filter(|_| !maintenance) {
         if let Some(bg) = app.try_state::<BackgroundQueueState>() {
             bg.stop(tid);
         }
     }
-    if let Some(ref prev) = opts.previous {
+    if !maintenance && let Some(ref prev) = opts.previous {
         if let Some(bg) = app.try_state::<BackgroundQueueState>() {
             bg.stop(&prev.id);
         }
@@ -147,7 +192,7 @@ pub async fn index_title_core(
     // 0. Load previous manga from SQLite off the async executor thread if not provided in options
     let mut previous_manga = opts.previous;
     let mut previous_progress = None;
-    if previous_manga.is_none() {
+    if previous_manga.is_none() && !add_separately {
         if let Some(db_state) = app.try_state::<crate::db::DbState>() {
             let existing = db_state
                 .get_previous_manga_for_indexing(
@@ -157,112 +202,129 @@ pub async fn index_title_core(
                 .await
                 .map_err(|e| format!("Failed to load existing title: {e}"))?;
             if let Some((record, progress)) = existing {
-                if let Some(bg) = app.try_state::<BackgroundQueueState>() {
+                if maintenance
+                    && (record.local_path.as_deref().is_none_or(|path| {
+                        !crate::commands::fs::PathIdentity::new(path).matches(
+                            &crate::commands::fs::PathIdentity::new(&root_path.to_string_lossy()),
+                        )
+                    }))
+                {
+                    return Err("The saved folder changed. Reopen the library and retry.".into());
+                }
+                if !maintenance && let Some(bg) = app.try_state::<BackgroundQueueState>() {
                     bg.stop(&record.id);
+                }
+                if maintenance {
+                    sort_mode = record.sort.clone().unwrap_or_else(|| "natural".to_string());
                 }
                 previous_progress = Some(progress);
                 previous_manga = Some(manga_record_to_previous_dto(record));
             }
         }
     }
+    if maintenance && (previous_manga.is_none() || previous_progress.is_none()) {
+        return Err("The saved title is unavailable.".into());
+    }
     let previous_revision = previous_manga
         .as_ref()
         .map(|manga| manga.revision.unwrap_or(1));
 
     // 1. Check for retained discovery snapshot to eliminate duplicate walkdir and dimension parsing
-    let (mut scanned_files, mut traversal_issues) =
-        if let Some(discovery_state) = app.try_state::<crate::commands::fs::DiscoveryState>() {
-            if let Some(snapshot) = discovery_state.get_for_path(&root_path) {
-                if snapshot
-                    .candidates
-                    .iter()
-                    .any(|page| Path::new(&page.absolute_path).starts_with(&root_path))
-                {
-                    let root_clone2 = root_path.clone();
-                    let cancel_clone = cancel_flag.clone();
-                    tauri::async_runtime::spawn_blocking(move || {
-                        let mut files = Vec::new();
-                        let mut issues = Vec::new();
-                        for c in snapshot
-                            .candidates
-                            .iter()
-                            .filter(|page| Path::new(&page.absolute_path).starts_with(&root_clone2))
-                        {
-                            if let Some(ref cf) = cancel_clone {
-                                if cf.load(Ordering::Relaxed) {
-                                    break;
-                                }
+    let (mut scanned_files, mut traversal_issues) = if !maintenance
+        && let Some(discovery_state) = app.try_state::<crate::commands::fs::DiscoveryState>()
+    {
+        if let Some(snapshot) = discovery_state.get_for_path(&root_path) {
+            if snapshot
+                .candidates
+                .iter()
+                .any(|page| Path::new(&page.absolute_path).starts_with(&root_path))
+            {
+                let root_clone2 = root_path.clone();
+                let cancel_clone = cancel_flag.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let mut files = Vec::new();
+                    let mut issues = Vec::new();
+                    for c in snapshot
+                        .candidates
+                        .iter()
+                        .filter(|page| Path::new(&page.absolute_path).starts_with(&root_clone2))
+                    {
+                        if let Some(ref cf) = cancel_clone {
+                            if cf.load(Ordering::Relaxed) {
+                                break;
                             }
-                            let abs = PathBuf::from(&c.absolute_path);
-                            let meta = match std::fs::metadata(&abs) {
-                                Ok(m) => m,
-                                Err(e) => {
-                                    issues.push(ScanIssue {
-                                        path: c.absolute_path.clone(),
-                                        reason: format!("File missing on commit: {e}"),
-                                    });
-                                    continue;
-                                }
-                            };
-                            if !meta.is_file() {
+                        }
+                        let abs = PathBuf::from(&c.absolute_path);
+                        let meta = match std::fs::metadata(&abs) {
+                            Ok(m) => m,
+                            Err(e) => {
+                                issues.push(ScanIssue {
+                                    path: c.absolute_path.clone(),
+                                    reason: format!("File missing on commit: {e}"),
+                                });
                                 continue;
                             }
-                            let mtime = meta
-                                .modified()
-                                .ok()
-                                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                                .map(|d| d.as_millis() as f64)
-                                .unwrap_or(0.0);
-                            let size = meta.len();
-
-                            let rel = match abs.strip_prefix(&root_clone2) {
-                                Ok(p) => p.to_string_lossy().replace('\\', "/"),
-                                Err(_) => c.relative_path.clone(),
-                            };
-
-                            let name = abs
-                                .file_name()
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_else(|| rel.clone());
-
-                            let (w, h) = if size == c.size
-                                && (mtime - c.modified).abs() < 1000.0
-                                && c.width.is_some()
-                                && c.height.is_some()
-                            {
-                                (c.width, c.height)
-                            } else {
-                                (None, None)
-                            };
-
-                            files.push(ScannedFile {
-                                rel_path: rel,
-                                abs_path: abs,
-                                name,
-                                size,
-                                modified: mtime,
-                                cached_width: w,
-                                cached_height: h,
-                            });
+                        };
+                        if !meta.is_file() {
+                            continue;
                         }
-                        (files, issues)
-                    })
-                    .await
-                    .unwrap_or_else(|_| (Vec::new(), Vec::new()))
-                } else {
-                    (Vec::new(), Vec::new())
-                }
+                        let mtime = meta
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis() as f64)
+                            .unwrap_or(0.0);
+                        let size = meta.len();
+
+                        let rel = match abs.strip_prefix(&root_clone2) {
+                            Ok(p) => p.to_string_lossy().replace('\\', "/"),
+                            Err(_) => c.relative_path.clone(),
+                        };
+
+                        let name = abs
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_else(|| rel.clone());
+
+                        let (w, h) = if size == c.size
+                            && (mtime - c.modified).abs() < 1000.0
+                            && c.width.is_some()
+                            && c.height.is_some()
+                        {
+                            (c.width, c.height)
+                        } else {
+                            (None, None)
+                        };
+
+                        files.push(ScannedFile {
+                            rel_path: rel,
+                            abs_path: abs,
+                            name,
+                            size,
+                            modified: mtime,
+                            cached_width: w,
+                            cached_height: h,
+                        });
+                    }
+                    (files, issues)
+                })
+                .await
+                .unwrap_or_else(|_| (Vec::new(), Vec::new()))
             } else {
                 (Vec::new(), Vec::new())
             }
         } else {
             (Vec::new(), Vec::new())
-        };
+        }
+    } else {
+        (Vec::new(), Vec::new())
+    };
 
     // If no retained snapshot or snapshot had no valid files, run standard recursive walkdir scan
     if scanned_files.is_empty() {
         let cancel_clone = cancel_flag.clone();
         let (files, issues) = tauri::async_runtime::spawn_blocking(move || {
+            let scan = || {
             let mut files = Vec::new();
             let mut issues = Vec::new();
             let walker = walkdir::WalkDir::new(&root_clone)
@@ -365,6 +427,8 @@ pub async fn index_title_core(
                 });
             }
             (files, issues)
+            };
+            if maintenance { with_background_io(scan) } else { scan() }
         })
         .await
         .map_err(|e| format!("Scan error: {e}"))?;
@@ -375,6 +439,12 @@ pub async fn index_title_core(
 
     check_cancelled()?;
 
+    if maintenance && !traversal_issues.is_empty() {
+        return Err(format!(
+            "Could not fully scan the folder. {}",
+            traversal_issues[0].reason
+        ));
+    }
     let total_scanned = scanned_files.len();
     if total_scanned == 0 {
         return Err("No image pages found in this selection.".to_string());
@@ -443,6 +513,10 @@ pub async fn index_title_core(
                 reused_count += 1;
             }
         } else if let Some(cached) = old_pages_map.get(file.rel_path.as_str()) {
+            if maintenance {
+                width = cached.width.filter(|w| *w > 0).unwrap_or(width);
+                height = cached.height.filter(|h| *h > 0).unwrap_or(height);
+            }
             let not_pending = !cached.dimensions_pending.unwrap_or(false);
             let size_matches = cached.size == Some(file.size);
             let mtime_matches = cached
@@ -450,7 +524,7 @@ pub async fn index_title_core(
                 .map(|m| (m - file.modified).abs() < 1000.0)
                 .unwrap_or(false);
 
-            if not_pending && size_matches && mtime_matches {
+            if !hard_refresh && not_pending && size_matches && mtime_matches {
                 if let (Some(w), Some(h)) = (cached.width, cached.height) {
                     if w > 0 && h > 0 {
                         width = w;
@@ -476,6 +550,14 @@ pub async fn index_title_core(
             });
     }
 
+    if only_new_pages
+        && !grouped_pages
+            .values()
+            .flatten()
+            .any(|page| !old_pages_map.contains_key(page.path.as_str()))
+    {
+        return Ok(None);
+    }
     drop(old_pages_map);
 
     if grouped_pages.is_empty() {
@@ -515,13 +597,18 @@ pub async fn index_title_core(
         }
     }
 
+    let progress_title = if maintenance {
+        folder_name.clone()
+    } else {
+        format!("{folder_name} · first {warm_count} chapters")
+    };
     let total_pending = pending_warm.len();
     if total_pending > 0 {
         if on_progress(ScanProgress {
             phase: "index".to_string(),
             done: 0,
             total: total_pending,
-            title: format!("{folder_name} · first {warm_count} chapters"),
+            title: progress_title.clone(),
         })
         .is_err()
         {
@@ -565,13 +652,13 @@ pub async fn index_title_core(
                 if let (Some(width), Some(height)) = (w, h) {
                     if width > 0 && height > 0 {
                         parsed_results.insert(rel, (width, height));
-                    } else {
+                    } else if !maintenance {
                         traversal_issues.push(ScanIssue {
                             path: rel,
                             reason: "Zero or invalid image dimensions in header".to_string(),
                         });
                     }
-                } else {
+                } else if !maintenance {
                     traversal_issues.push(ScanIssue {
                         path: rel,
                         reason: "Could not parse image dimensions from header".to_string(),
@@ -583,7 +670,7 @@ pub async fn index_title_core(
                 phase: "index".to_string(),
                 done,
                 total: total_pending,
-                title: format!("{folder_name} · first {warm_count} chapters"),
+                title: progress_title.clone(),
             })
             .is_err()
             {
@@ -608,7 +695,7 @@ pub async fn index_title_core(
                         p.dimensions_pending = false;
                         true
                     } else {
-                        false
+                        maintenance
                     }
                 });
             }
@@ -631,17 +718,45 @@ pub async fn index_title_core(
 
     check_cancelled()?;
 
+    // Read the newest reading state after the slow filesystem work.
+    if maintenance && let Some(db) = app.try_state::<crate::db::DbState>() {
+        let (record, progress) = db
+            .get_previous_manga_for_indexing(
+                opts.target_id.clone(),
+                root_path.to_string_lossy().into_owned(),
+            )
+            .await
+            .map_err(|error| error.to_string())?
+            .filter(|(record, _)| Some(record.revision.unwrap_or(1)) == previous_revision)
+            .ok_or_else(|| {
+                "The saved title changed during indexing. Retry to preserve the latest changes."
+                    .to_string()
+            })?;
+        previous_progress = Some(progress);
+        previous_manga = Some(manga_record_to_previous_dto(record));
+    }
+
     // 6. Re-link matching and chapters construction
+    let old_chapters: HashMap<_, _> = previous_manga
+        .iter()
+        .flat_map(|m| &m.chapters)
+        .map(|chapter| (chapter.name.as_str(), chapter))
+        .collect();
     let mut final_chapters = Vec::with_capacity(chapter_names.len());
 
     for name in chapter_names {
         let pages = grouped_pages.remove(&name).unwrap_or_default();
-        let old_match = chapter_match(&name, &pages, previous_manga.as_ref());
+        let old_match = old_chapters
+            .get(name.as_str())
+            .copied()
+            .or_else(|| chapter_match(&name, &pages, previous_manga.as_ref()));
 
         let (read, position, bookmarks) = if let Some(old) = old_match {
-            let old_names: HashSet<&str> = old.pages.iter().map(|p| p.name.as_str()).collect();
             let read = old.read.unwrap_or(false)
-                && pages.iter().all(|p| old_names.contains(p.name.as_str()));
+                && (maintenance || {
+                    let old_names: HashSet<_> = old.pages.iter().map(|p| p.name.as_str()).collect();
+                    pages.iter().all(|p| old_names.contains(p.name.as_str()))
+                });
 
             let position = old
                 .position
@@ -720,11 +835,18 @@ pub async fn index_title_core(
         .map(|r| r + 1)
         .unwrap_or(1);
 
-    let last_chapter = previous_manga
-        .as_ref()
-        .and_then(|p| p.last_chapter)
-        .unwrap_or(0)
-        .min(final_chapters.len().saturating_sub(1));
+    let last_chapter = previous_manga.as_ref().map_or(0, |previous| {
+        let index = previous.last_chapter.unwrap_or(0);
+        previous
+            .chapters
+            .get(index)
+            .and_then(|old| {
+                final_chapters
+                    .iter()
+                    .position(|chapter| chapter.name == old.name)
+            })
+            .unwrap_or_else(|| index.min(final_chapters.len().saturating_sub(1)))
+    });
 
     let final_cover_path = cover_abs.as_ref().map(|p| p.to_string_lossy().to_string());
 
@@ -739,17 +861,22 @@ pub async fn index_title_core(
     let title_for_commit = title_name.clone();
     let root_str_for_commit = root_path.to_string_lossy().to_string();
     let sort_for_commit = sort_mode.clone();
-    let chapters_for_commit: Vec<crate::db::ChapterRecord> = final_chapters
-        .iter()
+    let committed_chapters = if maintenance {
+        std::mem::take(&mut final_chapters)
+    } else {
+        final_chapters.clone()
+    };
+    let chapters_for_commit: Vec<crate::db::ChapterRecord> = committed_chapters
+        .into_iter()
         .map(|c| crate::db::ChapterRecord {
             id: None,
-            name: c.name.clone(),
+            name: c.name,
             pages: c
                 .pages
-                .iter()
+                .into_iter()
                 .map(|p| crate::db::PageRecord {
-                    name: p.name.clone(),
-                    path: p.path.clone(),
+                    name: p.name,
+                    path: p.path,
                     width: p.width,
                     height: p.height,
                     size: p.size,
@@ -758,19 +885,19 @@ pub async fn index_title_core(
                 })
                 .collect(),
             read: c.read,
-            position: c.position.as_ref().map(|p| crate::db::PositionRecord {
+            position: c.position.map(|p| crate::db::PositionRecord {
                 page: p.page as u32,
-                path: p.path.clone(),
+                path: p.path,
                 fraction: p.fraction.unwrap_or(0.0),
                 manga_bookmark: p.manga_bookmark,
                 timestamp: p.timestamp,
             }),
             bookmarks: Some(
                 c.bookmarks
-                    .iter()
+                    .into_iter()
                     .map(|b| crate::db::PositionRecord {
                         page: b.page as u32,
-                        path: b.path.clone(),
+                        path: b.path,
                         fraction: b.fraction.unwrap_or(0.0),
                         manga_bookmark: b.manga_bookmark,
                         timestamp: b.timestamp,
@@ -824,10 +951,26 @@ pub async fn index_title_core(
                 } else {
                     false
                 };
-                if current != Some(revision) || progress_changed {
+                let reading_state_changed = if maintenance && current == Some(revision) && !progress_changed {
+                    let previous = previous_manga.as_ref().expect("maintenance requires a saved title");
+                    let current = crate::db::get_manga(&conn, &rec.id)
+                        .map_err(|e| e.to_string())?
+                        .map(manga_record_to_previous_dto);
+                    current.is_none_or(|current| {
+                        current.last_chapter != previous.last_chapter ||
+                            current.chapters.len() != previous.chapters.len() ||
+                            current.chapters.iter().zip(&previous.chapters).any(|(now, old)|
+                                now.name != old.name || now.read != old.read ||
+                                now.position != old.position || now.bookmarks != old.bookmarks
+                            )
+                    })
+                } else {
+                    false
+                };
+                if current != Some(revision) || progress_changed || reading_state_changed {
                     return Err("The saved title changed during indexing. Retry to preserve the latest changes.".into());
                 }
-            } else if conn.query_row(
+            } else if !add_separately && conn.query_row(
                 "SELECT 1 FROM manga WHERE local_path = ?1 LIMIT 1",
                 [&rec.local_path],
                 |_| Ok(()),
@@ -861,18 +1004,30 @@ pub async fn index_title_core(
                     }
                 }
             }
-            crate::db::save_manga(&mut conn, &rec)
-                .map_err(|e| format!("Failed to save indexed manga to database: {e}"))?;
+            let mut save = || -> crate::db::DbResult<()> {
+                let tx = conn.transaction()?;
+                crate::db::insert_or_replace_manga(&tx, &rec)?;
+                tx.execute("UPDATE manga SET image_count = ?1 WHERE id = ?2",
+                    rusqlite::params![total_scanned, rec.id])?;
+                tx.commit()?;
+                Ok(())
+            };
+            save().map_err(|e| format!("Failed to save indexed manga to database: {e}"))?;
             drop(conn);
             crate::storage::invalidate_storage_cache(&app_for_commit);
+            if warm_count == 0 || maintenance {
+                let _ = app_for_commit.emit("manga-import-saved", &rec.id);
+            }
         }
 
         if let Some(ref cover_file) = cover_abs {
-            let _ = crate::commands::image::generate_thumbnail_direct(
-                &app_for_commit,
-                cover_file,
-                &rec.id,
-            );
+            with_background_io(|| {
+                let _ = crate::commands::image::generate_thumbnail_direct(
+                    &app_for_commit,
+                    cover_file,
+                    &rec.id,
+                );
+            });
         }
 
         Ok(rec.slug.unwrap_or(base_slug))
@@ -880,7 +1035,7 @@ pub async fn index_title_core(
     .await
     .map_err(|e| format!("Commit task join error: {e}"))??;
 
-    Ok(TitleDto {
+    Ok(Some(TitleDto {
         id: manga_id,
         title: title_name,
         slug,
@@ -897,5 +1052,5 @@ pub async fn index_title_core(
         cover_path: final_cover_path,
         issues: traversal_issues,
         reused: reused_count,
-    })
+    }))
 }

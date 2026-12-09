@@ -3,15 +3,6 @@
   outline: none;
 }
 
-:focus-visible,
-.chapter-search:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 48%, transparent);
-}
-
-.chapter-search input:focus-visible {
-  box-shadow: none;
-}
-
 @media (forced-colors: active) {
   :focus-visible,
   .chapter-search:focus-within {

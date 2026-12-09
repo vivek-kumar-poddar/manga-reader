@@ -177,6 +177,16 @@ export function scheduleBackground(manga: Manga, priorityChapter?: number): void
   void desktopAPI.scheduleBackground?.(manga.id, priorityChapter);
 }
 
+export async function refreshFolder(manga: Pick<Manga, 'id' | 'localPath' | 'sort'>) {
+  if (!manga.localPath || !desktopAPI.indexTitle)
+    throw new Error('The saved folder is unavailable.');
+  await desktopAPI.indexTitle(manga.localPath, {
+    targetId: manga.id,
+    sort: manga.sort,
+    hardRefresh: true,
+  });
+}
+
 export async function resumeBackground(): Promise<void> {
   await desktopAPI.resumeBackground?.();
 }
