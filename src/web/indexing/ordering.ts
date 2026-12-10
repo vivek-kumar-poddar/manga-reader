@@ -1,4 +1,13 @@
+import type { Manga } from '../../model';
+
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const lexical = new Intl.Collator(undefined, { sensitivity: 'base' });
+
+export function chapterComparator(sort: Manga['sort']): (left: string, right: string) => number {
+  if (sort === 'name') return lexical.compare;
+  if (sort === 'reverse') return (left, right) => naturalOrder(right, left);
+  return naturalOrder;
+}
 
 export function naturalOrder(a: string, b: string): number {
   const tokens = (s: string) =>

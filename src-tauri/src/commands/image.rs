@@ -310,11 +310,7 @@ pub fn generate_sized_thumbnail_direct(
     id: &str,
     target_size: u32,
 ) -> Result<PathBuf, String> {
-    let norm_size = match target_size {
-        1024 => 1024,
-        768 => 768,
-        _ => 512,
-    };
+    let norm_size = crate::commands::cache::normalize_thumbnail_size(target_size);
     let target_path = crate::commands::cache::get_sized_thumbnail_path(app, id, norm_size)?;
     let p512 = crate::commands::cache::get_sized_thumbnail_path(app, id, 512)?;
     let p768 = crate::commands::cache::get_sized_thumbnail_path(app, id, 768)?;

@@ -1,3 +1,4 @@
+import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
 import Dropdown from '../Dropdown';
 import type { Settings } from '../data';
 
@@ -26,8 +27,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               value={s.mode}
               onChange={(e) => change('mode', e.target.value as Settings['mode'])}
             >
-              <option value="continuous">Continuous scroll</option>
-              <option value="single">Single page</option>
+              {readingModeOptions('Continuous scroll')}
             </Dropdown>
           </div>
         </div>
@@ -45,10 +45,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               value={s.layout}
               onChange={(e) => change('layout', e.target.value as Settings['layout'])}
             >
-              <option value="max">Max-width</option>
-              <option value="width">Respect width</option>
-              <option value="height">Respect height</option>
-              <option value="auto">Auto</option>
+              {pageFittingOptions}
             </Dropdown>
           </div>
         </div>
@@ -67,11 +64,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               value={s.maxWidth}
               onChange={(e) => change('maxWidth', Number(e.target.value))}
             >
-              {[920, 1024, 1280, 0].map((n) => (
-                <option key={n} value={n}>
-                  {n ? n + ' px' : 'Full width'}
-                </option>
-              ))}
+              {maxWidthOptions}
             </Dropdown>
           </div>
         </div>

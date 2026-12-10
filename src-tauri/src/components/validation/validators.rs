@@ -1,9 +1,12 @@
+use crate::time::unix_time_millis;
 use std::collections::HashSet;
+
+use crate::indexing::find_matching_page_index;
 
 use super::path::{assert_image_dimensions, validate_relative_path};
 use super::types::{
     LIMIT_BOOKMARKS_PER_CHAPTER, LIMIT_CHAPTERS_PER_TITLE, LIMIT_PAGES_PER_TITLE, ValidatedChapter,
-    ValidatedManga, ValidatedPage, ValidatedPosition, ValidatedSummary, now_ms,
+    ValidatedManga, ValidatedPage, ValidatedPosition, ValidatedSummary,
 };
 
 pub fn matching_position_internal(
@@ -16,28 +19,10 @@ pub fn matching_position_internal(
     }
     let path = saved
         .path
-        .clone()
-        .or_else(|| old_pages.get(saved.page as usize).map(|p| p.path.clone()));
+        .as_deref()
+        .or_else(|| old_pages.get(saved.page as usize).map(|p| p.path.as_str()));
 
-    let mut page_idx = path
-        .as_ref()
-        .and_then(|target| pages.iter().position(|p| &p.path == target));
-
-    if page_idx.is_none() {
-        if let Some(ref target) = path {
-            let leaf = target.rsplit('/').next().unwrap_or(target);
-            let matches: Vec<usize> = pages
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p.name == leaf)
-                .map(|(i, _)| i)
-                .collect();
-            if matches.len() == 1 {
-                page_idx = Some(matches[0]);
-            }
-        }
-    }
-
+    let page_idx = find_matching_page_index(pages, path, |p| &p.path, |p| &p.name);
     let valid_index = page_idx.unwrap_or_else(|| (saved.page as usize).min(pages.len() - 1));
     let fraction = if saved.fraction.is_finite() {
         saved.fraction.clamp(0.0, 1.0)
@@ -246,7 +231,7 @@ pub fn validate_manga(
     let last_chapter = manga.last_chapter.unwrap_or(0);
     manga.last_chapter = Some(last_chapter.min(chapter_count.saturating_sub(1)));
 
-    let now = now_ms();
+    let now = unix_time_millis() as f64;
 
     manga.added_at = Some(
         manga
@@ -332,7 +317,7 @@ pub fn parse_summary_internal(value: &serde_json::Value) -> Option<ValidatedSumm
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let now = now_ms();
+    let now = unix_time_millis() as f64;
     let indexed_at = obj
         .get("indexedAt")
         .and_then(|v| v.as_f64())

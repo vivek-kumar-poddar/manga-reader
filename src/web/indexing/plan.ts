@@ -1,9 +1,8 @@
-import { naturalOrder } from './ordering';
+import { chapterNameFromPath, isRootCover } from './chapterPaths';
+import { chapterComparator } from './ordering';
 import type { Manga } from '../../model';
 
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const lexical = new Intl.Collator(undefined, { sensitivity: 'base' });
-
 export interface IndexPlan {
   chapters: { name: string; paths: string[] }[];
   coverPath?: string;
@@ -69,23 +68,16 @@ export async function buildIndexPlan(
       if (pause) await pause;
     }
     const path = paths[index];
-    const parts = path.split('/');
-    const rootPage = parts.length === 1;
-    if (rootPage && /^(thumbnail|cover)\./i.test(path)) {
+    if (isRootCover(path)) {
       if (coverPath === undefined || natural.compare(path, coverPath) < 0) coverPath = path;
       if (paths.length > 1) continue;
     }
-    const name = rootPage ? 'Root pages' : parts.slice(0, -1).join(' / ');
+    const name = chapterNameFromPath(path);
     const chapter = byChapter.get(name);
     if (chapter) chapter.push(path);
     else byChapter.set(name, [path]);
   }
-  const compare =
-    sort === 'name'
-      ? lexical.compare
-      : sort === 'reverse'
-        ? (left: string, right: string) => naturalOrder(right, left)
-        : naturalOrder;
+  const compare = chapterComparator(sort);
   const comparePages = (left: string, right: string) =>
     compare(left.slice(left.lastIndexOf('/') + 1), right.slice(right.lastIndexOf('/') + 1));
   const chapters: IndexPlan['chapters'] = [];

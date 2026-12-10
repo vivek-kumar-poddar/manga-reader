@@ -1,3 +1,4 @@
+import { downloadBlob } from '../downloadBlob';
 import type { RefObject } from 'react';
 import { Download, Upload, RefreshCw } from 'lucide-react';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
@@ -269,12 +270,10 @@ export default function StorageTab({
                     }
                     return;
                   }
-                  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'manga-reader-diagnostics.txt';
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  downloadBlob(
+                    new Blob([text], { type: 'text/plain' }),
+                    'manga-reader-diagnostics.txt',
+                  );
                 }}
               >
                 <Download size={16} /> Export diagnostic log

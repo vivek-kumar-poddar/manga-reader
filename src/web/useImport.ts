@@ -5,32 +5,16 @@ import {
   scheduleBackground,
   getManga,
   errorMessage,
-  type Source,
   type Summary,
-  type Manga,
-  type ScanState,
   type ScanOptions,
   type Issue,
 } from '../data.web';
-import { type ImportPlan } from '../ImportDialogs';
+import { importStatus, type ImportCompletion, type ImportPlan } from '../importTypes';
 import { type ImportedTitleSummaryDto } from '../tauriBridge';
 
-type ImportState =
-  | { status: 'idle' }
-  | { status: 'discovering'; scan: ScanState }
-  | { status: 'preview'; preview: { sources: Source[]; target?: Manga } }
-  | { status: 'indexing' }
-  | {
-      status: 'complete';
-      report: {
-        titles: ImportedTitleSummaryDto[];
-        count: number;
-        reused: number;
-        issues: Issue[];
-        retry: ImportPlan[];
-      };
-    }
-  | { status: 'failed'; message: string };
+import { useImportDiscovery } from '../useImportDiscovery';
+
+const resolveTarget = (target: Pick<Summary, 'id'>) => getManga(target.id);
 
 export function useImport({
   onRefresh,
@@ -39,35 +23,27 @@ export function useImport({
   onRefresh: () => Promise<void>;
   onNotify: (message: string) => void;
 }) {
-  const [foreground, setState] = useState<ImportState>({ status: 'idle' });
+  const {
+    foreground,
+    setState,
+    controller,
+    stagedSources,
+    releasePreview,
+    cancelDiscovery,
+    discover,
+  } = useImportDiscovery({
+    discard: discardScan,
+    resolveTarget,
+    errorMessage,
+    onNotify,
+    progressInterval: 80,
+  });
   const [activeImports, setActiveImports] = useState(0);
-  const [reports, setReports] = useState<Extract<ImportState, { status: 'complete' }>[]>([]);
+  const [reports, setReports] = useState<ImportCompletion[]>([]);
   const indexing = useRef(new Set<AbortController>());
   const slots = useRef(new Set<Promise<void>>());
   const indexingTargets = useRef(new Set<string>());
-  const activeOp = useRef<number>(0);
-  const controller = useRef<AbortController | null>(null);
-  const stagedSources = useRef<Source[]>([]);
   const mountedRef = useRef<boolean>(true);
-
-  const cleanupStaged = useCallback(() => {
-    if (stagedSources.current.length > 0) {
-      discardScan(stagedSources.current);
-      stagedSources.current = [];
-    }
-  }, []);
-
-  const finish = useCallback(() => {
-    controller.current = null;
-    cleanupStaged();
-  }, [cleanupStaged]);
-
-  const beginController = useCallback(() => {
-    controller.current?.abort();
-    const next = new AbortController();
-    controller.current = next;
-    return next;
-  }, []);
 
   const cancel = useCallback(() => {
     if (!controller.current && indexing.current.size) {
@@ -76,96 +52,20 @@ export function useImport({
       latest?.abort();
       return;
     }
-    activeOp.current++;
-    if (controller.current) {
-      controller.current.abort();
-    }
-    finish();
+    cancelDiscovery();
     setState({ status: 'idle' });
-  }, [finish]);
+  }, [cancelDiscovery, controller]);
 
   // Clean up on component unmount
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      activeOp.current++;
-      controller.current?.abort();
+      cancelDiscovery();
       for (const job of indexing.current) job.abort();
       indexing.current.clear();
-      finish();
     };
-  }, [finish]);
-
-  const discover = useCallback(
-    async (read: (options: ScanOptions) => Promise<Source[]>, target?: Summary | Manga) => {
-      const opId = ++activeOp.current;
-      cleanupStaged();
-      setState({
-        status: 'discovering',
-        scan: { phase: 'discover', done: 0, total: 0, title: target?.title ?? '' },
-      });
-
-      const signal = beginController().signal;
-      let last = 0;
-      const options: ScanOptions = {
-        signal,
-        update: (scan) => {
-          const now = performance.now();
-          if (activeOp.current === opId && (now - last > 80 || scan.done === scan.total)) {
-            last = now;
-            setState((prev) =>
-              prev.status === 'discovering' ? { status: 'discovering', scan } : prev,
-            );
-          }
-        },
-      };
-      let sources: Source[] = [];
-
-      try {
-        sources = await read(options);
-        if (activeOp.current !== opId) {
-          discardScan(sources);
-          return;
-        }
-        stagedSources.current = sources;
-        options.signal?.throwIfAborted();
-
-        if (!sources.length) {
-          throw new Error(
-            'No supported image candidates found. Select folders with images, or extract archives first.',
-          );
-        }
-
-        if (activeOp.current === opId) {
-          const targetManga = target ? await getManga(target.id) : undefined;
-          if (activeOp.current !== opId || signal.aborted) {
-            discardScan(sources);
-            return;
-          }
-          setState({
-            status: 'preview',
-            preview: { sources, target: targetManga },
-          });
-        }
-      } catch (e) {
-        if (activeOp.current === opId) {
-          cleanupStaged();
-          const isAbort = e instanceof DOMException && e.name === 'AbortError';
-          const msg = isAbort ? 'Import cancelled. Existing data is unchanged.' : errorMessage(e);
-          setState(isAbort ? { status: 'idle' } : { status: 'failed', message: msg });
-          onNotify(msg);
-        } else if (sources.length > 0) {
-          discardScan(sources);
-        }
-      } finally {
-        if (activeOp.current === opId) {
-          controller.current = null;
-        }
-      }
-    },
-    [beginController, cleanupStaged, onNotify],
-  );
+  }, [cancelDiscovery]);
 
   const runImport = useCallback(
     async (plans: ImportPlan[], showSuccess: () => boolean) => {
@@ -273,26 +173,19 @@ export function useImport({
         }
       }
     },
-    [foreground.status, onNotify, onRefresh],
+    [foreground.status, onNotify, onRefresh, setState, stagedSources],
   );
 
   const dismiss = useCallback(() => {
     if (foreground.status !== 'preview' && reports[0]) setReports((prev) => prev.slice(1));
     else {
-      cleanupStaged();
+      releasePreview();
       setState({ status: 'idle' });
     }
-  }, [cleanupStaged, foreground.status, reports]);
+  }, [releasePreview, foreground.status, reports, setState]);
 
-  const state: ImportState =
-    foreground.status === 'discovering' || foreground.status === 'preview'
-      ? foreground
-      : activeImports > 0
-        ? { status: 'indexing' }
-        : (reports[0] ?? foreground);
   return {
-    state,
-    isBusy: foreground.status === 'discovering' || activeImports > 0,
+    ...importStatus(foreground, activeImports, reports[0]),
     discover,
     runImport,
     cancel,

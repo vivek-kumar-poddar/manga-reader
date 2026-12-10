@@ -214,6 +214,15 @@ pub struct CandidateEntry {
     pub modified: f64,
 }
 
+impl CandidateEntry {
+    pub(crate) fn file_name(&self) -> String {
+        self.abs_path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.rel_path.clone())
+    }
+}
+
 pub fn is_image_file(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())

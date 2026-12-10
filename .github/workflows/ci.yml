@@ -39,8 +39,9 @@ jobs:
         run: npm run format:check
       - name: TypeScript Typecheck (Web & Desktop)
         run: npm run typecheck
+      - name: Web Chapter Ordering
+        run: node tests/chapter-order.test.mjs
       - name: Production Web Build
         run: npm run build
       - name: Production Desktop Build
         run: npm run build:desktop
-

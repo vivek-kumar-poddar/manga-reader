@@ -1,0 +1,15 @@
+[
+  { "name": "no priority", "count": 5, "order": [0, 1, 2, 3, 4] },
+  { "name": "priority near start", "count": 6, "priority": 1, "order": [1, 2, 0, 3, 4, 5] },
+  { "name": "priority near end", "count": 5, "priority": 3, "order": [3, 4, 2, 1, 0] },
+  { "name": "out-of-range priority", "count": 5, "priority": 999, "order": [0, 1, 2, 3, 4] },
+  { "name": "empty chapter list", "count": 0, "priority": 0, "order": [] },
+  {
+    "name": "ten-chapter priority window",
+    "count": 25,
+    "priority": 12,
+    "order": [
+      12, 13, 11, 14, 10, 15, 9, 16, 8, 17, 7, 18, 6, 19, 5, 20, 4, 21, 3, 22, 2, 0, 1, 23, 24
+    ]
+  }
+]

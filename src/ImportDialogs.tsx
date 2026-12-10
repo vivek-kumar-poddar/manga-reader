@@ -1,3 +1,5 @@
+import type { ImportCoverSource, ImportPlan } from './importTypes';
+import { isRootCover } from './web/indexing/chapterPaths';
 import Dropdown from './Dropdown';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -242,29 +244,13 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
   );
 }
 
-export type ImportCoverSource = string | Blob | { getFile(): Promise<File> };
+export type { ImportCoverSource, ImportPlan } from './importTypes';
 
 function webPreviewCover(source: Source): ImportCoverSource | undefined {
   for (const [path, file] of source.files) {
-    if (!path.includes('/') && /^(cover|thumbnail)\./i.test(path)) return file;
+    if (isRootCover(path)) return file;
   }
   return source.files.values().next().value;
-}
-
-export interface ImportPlan {
-  source: Source;
-  targetId?: string;
-  sort: Manga['sort'];
-  sourceIdx?: number;
-  subIdx?: number;
-  chapters?: ChapterPreview[];
-  candidateCount?: number;
-  targetTitle?: string;
-  contentMismatch?: boolean;
-  duplicateFolder?: boolean;
-  addSeparately?: boolean;
-  titleMismatch?: boolean;
-  previewCover?: ImportCoverSource;
 }
 
 export function ImportDialog({

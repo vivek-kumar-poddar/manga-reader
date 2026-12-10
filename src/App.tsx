@@ -1,3 +1,4 @@
+import { downloadBlob } from './downloadBlob';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
@@ -374,12 +375,7 @@ export default function App() {
         .catch((e) => notify(errorMessage(e)));
       return;
     }
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'manga-report.txt';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([text], { type: 'text/plain' }), 'manga-report.txt');
   }
 
   return (

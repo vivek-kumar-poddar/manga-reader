@@ -5,6 +5,7 @@ use super::models::{
     PageDimensionUpdate, PageRecord, PositionRecord, SaveMangaResult, SummaryRecord,
 };
 use super::schema::insert_or_replace_manga;
+use crate::time::unix_time_millis;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub fn list_library(conn: &Connection) -> DbResult<Vec<SummaryRecord>> {
@@ -49,6 +50,25 @@ pub fn list_library(conn: &Connection) -> DbResult<Vec<SummaryRecord>> {
     Ok(summaries)
 }
 
+fn get_manga_metadata(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
+    Ok(conn.query_row(
+        "SELECT id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort FROM manga WHERE id = ?1",
+        [id],
+        |row| Ok(MangaRecord {
+            id: row.get(0)?,
+            slug: row.get(1)?,
+            title: row.get(2)?,
+            chapters: Vec::new(),
+            local_path: row.get(3)?,
+            last_chapter: row.get::<_, i64>(4)? as usize,
+            added_at: row.get(5)?,
+            updated_at: row.get(6)?,
+            revision: Some(row.get::<_, i64>(7)? as u64),
+            sort: row.get(8)?,
+        }),
+    ).optional()?)
+}
+
 pub fn get_manga(conn: &Connection, id: &str) -> DbResult<Option<MangaRecord>> {
     get_manga_scoped(conn, id, None)
 }
@@ -58,31 +78,9 @@ pub(super) fn get_manga_scoped(
     id: &str,
     active_chapter: Option<usize>,
 ) -> DbResult<Option<MangaRecord>> {
-    let manga_row = conn
-        .query_row(
-            "SELECT id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort FROM manga WHERE id = ?1",
-            params![id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, i64>(4)? as usize,
-                    row.get::<_, f64>(5)?,
-                    row.get::<_, f64>(6)?,
-                    row.get::<_, i64>(7)? as u64,
-                    row.get::<_, Option<String>>(8)?,
-                ))
-            },
-        )
-        .optional()?;
-
-    let (m_id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort) =
-        match manga_row {
-            Some(tuple) => tuple,
-            None => return Ok(None),
-        };
+    let Some(mut manga) = get_manga_metadata(conn, id)? else {
+        return Ok(None);
+    };
 
     let selected_chapter = if let Some(index) = active_chapter {
         conn.query_row(
@@ -218,46 +216,14 @@ pub(super) fn get_manga_scoped(
         });
     }
 
-    Ok(Some(MangaRecord {
-        id: m_id,
-        slug,
-        title,
-        chapters,
-        local_path,
-        last_chapter,
-        added_at,
-        updated_at,
-        revision: Some(revision),
-        sort,
-    }))
+    manga.chapters = chapters;
+    Ok(Some(manga))
 }
 
 pub fn get_manga_details(conn: &Connection, id: &str) -> DbResult<Option<MangaDetailsDto>> {
-    let manga_row = conn
-        .query_row(
-            "SELECT id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort FROM manga WHERE id = ?1",
-            params![id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, i64>(4)? as usize,
-                    row.get::<_, f64>(5)?,
-                    row.get::<_, f64>(6)?,
-                    row.get::<_, i64>(7)? as u64,
-                    row.get::<_, Option<String>>(8)?,
-                ))
-            },
-        )
-        .optional()?;
-
-    let (m_id, slug, title, local_path, last_chapter, added_at, updated_at, revision, sort) =
-        match manga_row {
-            Some(tuple) => tuple,
-            None => return Ok(None),
-        };
+    let Some(manga) = get_manga_metadata(conn, id)? else {
+        return Ok(None);
+    };
 
     let mut prog_map: std::collections::HashMap<String, (bool, Option<u32>)> =
         std::collections::HashMap::new();
@@ -328,15 +294,15 @@ pub fn get_manga_details(conn: &Connection, id: &str) -> DbResult<Option<MangaDe
     }
 
     Ok(Some(MangaDetailsDto {
-        id: m_id,
-        slug,
-        title,
-        local_path,
-        last_chapter,
-        added_at,
-        updated_at,
-        revision: Some(revision),
-        sort,
+        id: manga.id,
+        slug: manga.slug,
+        title: manga.title,
+        local_path: manga.local_path,
+        last_chapter: manga.last_chapter,
+        added_at: manga.added_at,
+        updated_at: manga.updated_at,
+        revision: manga.revision,
+        sort: manga.sort,
         total_pages,
         chapters,
     }))
@@ -468,10 +434,7 @@ pub fn save_manga_allocated(
         .or(manga.revision)
         .unwrap_or(0)
         + 1;
-    let updated_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as f64;
+    let updated_at = unix_time_millis() as f64;
 
     let mut prepared = manga.clone();
     prepared.slug = Some(slug.clone());
@@ -558,10 +521,7 @@ pub fn save_progress(
     } else {
         0
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as f64;
+    let now = unix_time_millis() as f64;
 
     tx.execute(
         r#"
@@ -673,10 +633,7 @@ pub fn add_bookmark(
     };
 
     if !exists {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as f64;
+        let now = unix_time_millis() as f64;
 
         tx.execute(
             r#"
@@ -981,10 +938,7 @@ pub fn toggle_manga_bookmark(conn: &mut Connection, manga_id: &str) -> DbResult<
         )
         .optional()?;
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as f64;
+    let now = unix_time_millis() as f64;
 
     tx.execute(
         r#"
@@ -1000,10 +954,7 @@ pub fn toggle_manga_bookmark(conn: &mut Connection, manga_id: &str) -> DbResult<
 
 pub fn mark_all_chapters(conn: &mut Connection, manga_id: &str, read: bool) -> DbResult<()> {
     let tx = conn.transaction()?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as f64;
+    let now = unix_time_millis() as f64;
 
     if read {
         tx.execute(
@@ -1060,6 +1011,29 @@ pub fn save_settings(conn: &mut Connection, key: &str, val: &serde_json::Value) 
         params![key, s],
     )?;
     Ok(())
+}
+
+fn normalize_stored_settings(value: serde_json::Value) -> serde_json::Value {
+    let parsed = serde_json::from_value(value).unwrap_or_default();
+    crate::validation::normalize_settings(&parsed)
+}
+
+pub fn get_global_settings(conn: &Connection) -> DbResult<Option<serde_json::Value>> {
+    Ok(get_settings(conn, "global")?.map(normalize_stored_settings))
+}
+
+pub fn save_global_settings(
+    conn: &mut Connection,
+    settings: serde_json::Value,
+) -> DbResult<serde_json::Value> {
+    let normalized = normalize_stored_settings(settings);
+    save_settings(conn, "global", &normalized)?;
+    Ok(normalized)
+}
+
+pub(super) fn get_manga_local_path(conn: &Connection, id: &str) -> DbResult<Option<String>> {
+    let mut stmt = conn.prepare_cached("SELECT local_path FROM manga WHERE id = ?1")?;
+    Ok(stmt.query_row([id], |row| row.get(0)).optional()?.flatten())
 }
 
 pub fn list_manga_local_paths(

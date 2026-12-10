@@ -6,10 +6,10 @@ use super::models::{
     PageDimensionUpdate, PositionRecord, SaveMangaResult, SummaryRecord,
 };
 use super::queries::{
-    add_bookmark, build_library_view_data, clear_library, delete_manga, finalize_library_view,
-    get_bookmarked_ids, get_manga, get_manga_details, get_settings, list_library,
-    mark_all_chapters, prepare_reader_manga, query_bookmark_cards, remove_bookmark, reset_progress,
-    save_progress, save_settings, toggle_manga_bookmark, update_page_dimensions,
+    add_bookmark, build_library_view_data, finalize_library_view, get_bookmarked_ids,
+    get_global_settings, get_manga, get_manga_details, list_library, mark_all_chapters,
+    prepare_reader_manga, query_bookmark_cards, remove_bookmark, reset_progress,
+    save_global_settings, save_progress, toggle_manga_bookmark, update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, is_migrated};
 use super::state::DbState;
@@ -240,20 +240,12 @@ pub async fn sqlite_delete_manga(
     state: State<'_, DbState>,
     id: String,
 ) -> DbResult<()> {
-    state.write(move |conn| delete_manga(conn, &id)).await?;
-    crate::storage::invalidate_storage_cache(&app);
-    crate::storage::invalidate_access_cache(&app);
-    Ok(())
+    crate::repo::delete_manga_entry(&app, &state, id, false).await
 }
 
 #[tauri::command]
 pub async fn sqlite_clear_library(app: AppHandle, state: State<'_, DbState>) -> DbResult<()> {
-    state.write(clear_library).await?;
-    crate::storage::invalidate_storage_cache(&app);
-    crate::storage::invalidate_access_cache(&app);
-    crate::commands::fs::clear_discovery_cache(&app);
-    crate::commands::fs::clear_allowed_roots(&app);
-    Ok(())
+    crate::repo::clear_library_entries(&app, &state, false).await
 }
 
 #[tauri::command]
@@ -292,12 +284,7 @@ pub async fn sqlite_mark_all_chapters(
 
 #[tauri::command]
 pub async fn sqlite_get_settings(state: State<'_, DbState>) -> DbResult<Option<serde_json::Value>> {
-    let raw = state.read(|conn| get_settings(conn, "global")).await?;
-    Ok(raw.map(|val| {
-        let parsed: crate::validation::ValidatedSettings =
-            serde_json::from_value(val).unwrap_or_default();
-        crate::validation::normalize_settings(&parsed)
-    }))
+    state.read(get_global_settings).await
 }
 
 #[tauri::command]
@@ -305,12 +292,10 @@ pub async fn sqlite_save_settings(
     state: State<'_, DbState>,
     settings: serde_json::Value,
 ) -> DbResult<()> {
-    let parsed: crate::validation::ValidatedSettings =
-        serde_json::from_value(settings).unwrap_or_default();
-    let normalized = crate::validation::normalize_settings(&parsed);
     state
-        .write(move |conn| save_settings(conn, "global", &normalized))
-        .await
+        .write(move |conn| save_global_settings(conn, settings))
+        .await?;
+    Ok(())
 }
 
 #[tauri::command]

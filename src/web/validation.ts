@@ -1,3 +1,4 @@
+import { parseSharedSettings } from '../settingsFields';
 import { limits, assertAtMost, assertPathLimits, assertImageDimensions } from '../limits';
 import {
   defaults,
@@ -9,6 +10,7 @@ import {
   type Summary,
 } from '../model';
 import { folderSlug } from '../paths';
+import { findPageByPath } from '../readingPosition';
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -96,12 +98,7 @@ export function matchingPosition(
 ): Position | undefined {
   if (!p || !pages.length) return;
   const path = p.path || oldPages[p.page]?.path;
-  let page = path ? pages.findIndex((x) => x.path === path) : -1;
-  if (page < 0 && path) {
-    const name = path.split('/').at(-1);
-    const matches = pages.map((x, i) => (x.name === name ? i : -1)).filter((i) => i >= 0);
-    if (matches.length === 1) page = matches[0];
-  }
+  let page = path ? findPageByPath(pages, path, true) : -1;
   if (page < 0) page = Math.min(p.page, pages.length - 1);
   const validIndex = Math.max(0, page);
   return {
@@ -494,15 +491,8 @@ export function parseSettings(value: unknown): Settings {
   }
 
   const s = value;
-  const theme: Settings['theme'] =
-    s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : defaults.theme;
-
+  const shared = parseSharedSettings(s);
   const mode: Settings['mode'] = s.mode === 'single' ? 'single' : defaults.mode;
-
-  const layout: Settings['layout'] =
-    s.layout === 'width' || s.layout === 'height' || s.layout === 'auto' || s.layout === 'max'
-      ? s.layout
-      : defaults.layout;
 
   const maxWidth =
     s.maxWidth === 920 || s.maxWidth === 1024 || s.maxWidth === 1280 || s.maxWidth === 0
@@ -514,13 +504,8 @@ export function parseSettings(value: unknown): Settings {
       ? Math.max(0.5, Math.min(120, s.seconds))
       : defaults.seconds;
 
-  const advance = typeof s.advance === 'boolean' ? s.advance : defaults.advance;
-  const reduced = typeof s.reduced === 'boolean' ? s.reduced : defaults.reduced;
-  const lowQuality = typeof s.lowQuality === 'boolean' ? s.lowQuality : defaults.lowQuality;
   const customSeconds =
     typeof s.customSeconds === 'boolean' ? s.customSeconds : ![2, 3, 4, 5].includes(seconds);
-
-  const autoHideBars = typeof s.autoHideBars === 'boolean' ? s.autoHideBars : defaults.autoHideBars;
 
   const resumeDelay =
     typeof s.resumeDelay === 'number' && Number.isFinite(s.resumeDelay)
@@ -528,13 +513,11 @@ export function parseSettings(value: unknown): Settings {
       : defaults.resumeDelay;
 
   const direction: Settings['direction'] = s.direction === 'rtl' ? 'rtl' : defaults.direction;
-  const spread = typeof s.spread === 'boolean' ? s.spread : defaults.spread;
-  const singleCover = typeof s.singleCover === 'boolean' ? s.singleCover : defaults.singleCover;
 
   const endAction: Settings['endAction'] =
     s.endAction === 'stop' || s.endAction === 'replay' || s.endAction === 'next'
       ? s.endAction
-      : advance === false
+      : shared.advance === false
         ? 'stop'
         : defaults.endAction;
 
@@ -558,39 +541,19 @@ export function parseSettings(value: unknown): Settings {
       ? Math.max(10, Math.min(48, Math.round(s.fontSizeButton)))
       : defaults.fontSizeButton;
 
-  const confirmDelete =
-    typeof s.confirmDelete === 'boolean' ? s.confirmDelete : (defaults.confirmDelete ?? false);
-
-  const shelfSort: Settings['shelfSort'] =
-    s.shelfSort === 'recent' ||
-    s.shelfSort === 'title' ||
-    s.shelfSort === 'added' ||
-    s.shelfSort === 'progress'
-      ? s.shelfSort
-      : undefined;
-
   return {
-    theme,
+    ...shared,
     mode,
-    layout,
     maxWidth,
     seconds,
-    advance,
-    reduced,
-    lowQuality,
     customSeconds,
-    autoHideBars,
     resumeDelay,
     direction,
-    spread,
-    singleCover,
     endAction,
     fontSizeTitle,
     fontSizeUi,
     fontSizeButton,
     fontSizeScale,
-    confirmDelete,
-    ...(shelfSort ? { shelfSort } : {}),
   };
 }
 

@@ -8,57 +8,66 @@ export function imageFile(f: Pick<File, 'name' | 'type'>): boolean {
   );
 }
 
-async function decodeDimensionsInBrowser(
-  f: File,
-  signal?: AbortSignal,
-): Promise<{ width: number; height: number }> {
-  const url = URL.createObjectURL(f);
+async function withBrowserImage<T>(
+  file: Blob,
+  signal: AbortSignal | undefined,
+  options: { timeoutMs: number; timeoutMessage: string; loadError: string; abortMessage: string },
+  useImage: (image: HTMLImageElement) => T | Promise<T>,
+): Promise<T> {
+  signal?.throwIfAborted();
+  const image = new Image();
+  const url = URL.createObjectURL(file);
   try {
-    return await new Promise<{ width: number; height: number }>((resolve, reject) => {
-      const im = new Image();
-      let settled = false;
+    await new Promise<void>((resolve, reject) => {
       const finish = (error?: Error) => {
-        if (settled) return;
-        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const abort = () => finish(new DOMException(options.abortMessage, 'AbortError'));
+      const timer = setTimeout(() => finish(new Error(options.timeoutMessage)), options.timeoutMs);
+      const cleanup = () => {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
-        im.onload = null;
-        im.onerror = null;
-        try {
-          if (error) reject(error);
-          else {
-            assertImageDimensions(im.naturalWidth, im.naturalHeight);
-            resolve({ width: im.naturalWidth, height: im.naturalHeight });
-          }
-        } catch (e) {
-          reject(e);
-        } finally {
-          im.src = '';
-        }
+        image.onload = null;
+        image.onerror = null;
       };
-      const abort = () => finish(new DOMException('Import cancelled', 'AbortError'));
-      const timer = setTimeout(
-        () => finish(new Error('Image took too long to read. Retry this file.')),
-        limits.imageTimeoutMs,
-      );
       signal?.addEventListener('abort', abort, { once: true });
-      im.onload = () => finish();
-      im.onerror = () =>
-        finish(new Error('Corrupt image or a format this browser cannot display.'));
-      im.src = url;
+      image.onload = () => finish();
+      image.onerror = () => finish(new Error(options.loadError));
+      try {
+        image.src = url;
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
       if (signal?.aborted) abort();
     });
+    return await useImage(image);
   } finally {
+    image.src = '';
     URL.revokeObjectURL(url);
   }
 }
 
 export async function dimensions(
-  f: File,
+  file: File,
   signal?: AbortSignal,
 ): Promise<{ width: number; height: number }> {
-  signal?.throwIfAborted();
-  return decodeDimensionsInBrowser(f, signal);
+  return withBrowserImage(
+    file,
+    signal,
+    {
+      timeoutMs: limits.imageTimeoutMs,
+      timeoutMessage: 'Image took too long to read. Retry this file.',
+      loadError: 'Corrupt image or a format this browser cannot display.',
+      abortMessage: 'Import cancelled',
+    },
+    (image) => {
+      assertImageDimensions(image.naturalWidth, image.naturalHeight);
+      return { width: image.naturalWidth, height: image.naturalHeight };
+    },
+  );
 }
 
 export async function thumbnail(
@@ -71,61 +80,38 @@ export async function thumbnail(
   signal?.throwIfAborted();
   if (!size || !canResizeImage(...size)) return undefined;
 
-  const url = URL.createObjectURL(file);
-  try {
-    const im = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      let settled = false;
-      const finish = (error?: Error, result?: HTMLImageElement) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(t);
-        signal?.removeEventListener('abort', onAbort);
-        img.onload = null;
-        img.onerror = null;
-        if (error) {
-          img.src = '';
-          reject(error);
-        } else if (result) {
-          resolve(result);
-        }
-      };
-      const onAbort = () => finish(new DOMException('Cover decode aborted', 'AbortError'));
-      const t = setTimeout(() => finish(new Error('Cover timed out')), limits.coverTimeoutMs);
-      signal?.addEventListener('abort', onAbort, { once: true });
-      img.onload = () => finish(undefined, img);
-      img.onerror = () => finish(new Error('Cover unavailable'));
-      img.src = url;
-      if (signal?.aborted) onAbort();
-    });
-
-    try {
-      if (!canResizeImage(im.naturalWidth, im.naturalHeight)) return undefined;
-      const c = document.createElement('canvas');
+  return withBrowserImage(
+    file,
+    signal,
+    {
+      timeoutMs: limits.coverTimeoutMs,
+      timeoutMessage: 'Cover timed out',
+      loadError: 'Cover unavailable',
+      abortMessage: 'Cover decode aborted',
+    },
+    async (image) => {
+      if (!canResizeImage(image.naturalWidth, image.naturalHeight)) return undefined;
+      const canvas = document.createElement('canvas');
       try {
-        const scale = Math.min(1024 / im.naturalWidth, 1024 / im.naturalHeight, 1.0);
-        c.width = Math.max(1, Math.round(im.naturalWidth * scale));
-        c.height = Math.max(1, Math.round(im.naturalHeight * scale));
-        const ctx = c.getContext('2d');
-        if (!ctx) return undefined;
-        ctx.drawImage(im, 0, 0, c.width, c.height);
+        const scale = Math.min(1024 / image.naturalWidth, 1024 / image.naturalHeight, 1.0);
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) return undefined;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
         return await withinTime(
-          new Promise<Blob | undefined>((r) =>
-            c.toBlob((b) => r(b ?? undefined), 'image/webp', quality),
+          new Promise<Blob | undefined>((resolve) =>
+            canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/webp', quality),
           ),
           limits.coverTimeoutMs,
           'Encoding cover',
         );
       } finally {
-        c.width = 0;
-        c.height = 0;
+        canvas.width = 0;
+        canvas.height = 0;
       }
-    } finally {
-      im.src = '';
-    }
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+    },
+  );
 }
 
 export async function downscaleImage(

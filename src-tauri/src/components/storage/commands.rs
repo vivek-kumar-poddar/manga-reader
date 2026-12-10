@@ -3,8 +3,8 @@ use super::cache::StorageCacheState;
 use super::page_io::read_manga_page_bytes;
 use crate::commands::fs::{AllowedRoots, FsError, is_path_accessible};
 use crate::db::{
-    BookmarkedIdsResponse, DbResult, DbState, SummaryRecord, get_bookmarked_ids, get_settings,
-    list_library, save_settings,
+    BookmarkedIdsResponse, DbResult, DbState, SummaryRecord, get_bookmarked_ids,
+    get_global_settings, list_library, save_global_settings,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -98,12 +98,7 @@ pub async fn storage_read_manga_page(
 
 #[tauri::command]
 pub async fn storage_get_settings(db: State<'_, DbState>) -> DbResult<Option<serde_json::Value>> {
-    let raw = db.read(|conn| get_settings(conn, "global")).await?;
-    Ok(raw.map(|val| {
-        let parsed: crate::validation::ValidatedSettings =
-            serde_json::from_value(val).unwrap_or_default();
-        crate::validation::normalize_settings(&parsed)
-    }))
+    db.read(get_global_settings).await
 }
 
 #[tauri::command]
@@ -111,11 +106,6 @@ pub async fn storage_save_settings(
     db: State<'_, DbState>,
     settings: serde_json::Value,
 ) -> DbResult<serde_json::Value> {
-    let parsed: crate::validation::ValidatedSettings =
-        serde_json::from_value(settings).unwrap_or_default();
-    let normalized = crate::validation::normalize_settings(&parsed);
-    let to_store = normalized.clone();
-    db.write(move |conn| save_settings(conn, "global", &to_store))
-        .await?;
-    Ok(normalized)
+    db.write(move |conn| save_global_settings(conn, settings))
+        .await
 }

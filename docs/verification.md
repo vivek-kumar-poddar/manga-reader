@@ -1022,3 +1022,15 @@ Open checks
 ## Step 111 compact Windows title bar
 
 The Windows title bar now uses a shared 35 px height. Source review confirmed that the reader offsets use the same value and that the desktop controls are exempt from the 38 px base and 42 px narrow-screen minimum heights. The existing centering, hover, and focus styles still apply. This CSS-only adjustment did not run browser or native tests.
+
+## Shared code refactor
+
+- Targeted checks covered scan registration cleanup, browser helpers, web and desktop entry resolution, stale import discovery, cover grouping, position matching, and settings normalization. Browser-dependent behavior used stubs.
+- Six chapter-priority cases in `tests/fixtures/chapter-order.json` passed through the web and Rust production ordering functions. CI runs the web cases and the Rust suite.
+- Both production builds, both TypeScript targets, Cargo formatting, Clippy with warnings denied, and all 101 Rust tests passed.
+
+## Shared code refactor, second pass
+
+- Targeted Rust tests covered native image candidate filtering and cancellation, manga metadata and linked-path lookup, database deletion and clearing, and cache filename and containment rules.
+- Chromium verified the shared header on all three routes, imported local images and opened the reader, exercised both sets of reading controls, and restored a backup with progress and bookmarks. The native backup dialog's completion, cancellation, and error paths used mocked IPC.
+- Both production builds, both TypeScript targets, six chapter-priority fixtures, Cargo formatting, Clippy with warnings denied, and all 104 Rust tests passed.

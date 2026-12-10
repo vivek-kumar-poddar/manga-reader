@@ -1,15 +1,17 @@
+use crate::time::unix_time_millis;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use rusqlite::OptionalExtension;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::fs::{
-    ALLOWED_IMAGE_EXTENSIONS, AllowedRoots, IGNORED_FOLDER_NAMES, MAX_DEPTH, MAX_SCAN_FILES,
-    SCAN_BATCH_SIZE, natural_order, parse_image_dimensions, with_background_io,
+    AllowedRoots, CandidateScanIssue, MAX_SCAN_FILES, SCAN_BATCH_SIZE, chapter_name_from_path,
+    collect_image_candidates, ignore_scan_directory, is_cover_filename, natural_order,
+    parse_image_dimensions, with_background_io,
 };
 
 use super::background::BackgroundQueueState;
@@ -129,26 +131,6 @@ async fn index_title(
     let cancel_flag = external_cancel
         .map(|(flag, _)| Arc::clone(flag))
         .or_else(|| owned_handle.as_ref().map(|h| Arc::clone(&h.flag)));
-
-    struct JobGuard<'a> {
-        mgr: &'a crate::commands::fs::ScanManager,
-        id: Option<&'a str>,
-    }
-    impl<'a> Drop for JobGuard<'a> {
-        fn drop(&mut self) {
-            if let Some(id) = self.id {
-                self.mgr.unregister(id);
-            }
-        }
-    }
-    let _guard = JobGuard {
-        mgr: &scan_mgr,
-        id: if external_cancel.is_none() {
-            opts.job_id.as_deref()
-        } else {
-            None
-        },
-    };
 
     let is_cancelled = || -> bool {
         if let Some((flag, rx)) = external_cancel {
@@ -325,108 +307,40 @@ async fn index_title(
         let cancel_clone = cancel_flag.clone();
         let (files, issues) = tauri::async_runtime::spawn_blocking(move || {
             let scan = || {
-            let mut files = Vec::new();
-            let mut issues = Vec::new();
-            let walker = walkdir::WalkDir::new(&root_clone)
-                .max_depth(MAX_DEPTH)
-                .follow_links(false)
-                .into_iter()
-                .filter_entry(|entry| {
-                    if entry.depth() == 0 {
-                        return true;
-                    }
-                    let name = entry.file_name().to_string_lossy().to_lowercase();
-                    if entry.file_type().is_dir() {
-                        if name.starts_with('.') || IGNORED_FOLDER_NAMES.contains(&name.as_str()) {
-                            return false;
-                        }
-                    }
-                    true
-                });
-
-            for entry_res in walker {
-                if let Some(ref cf) = cancel_clone {
-                    if cf.load(Ordering::Relaxed) {
-                        break;
-                    }
-                }
-                if files.len() >= MAX_SCAN_FILES {
-                    issues.push(ScanIssue {
-                        path: root_clone.to_string_lossy().to_string(),
-                        reason: format!(
-                            "Reached maximum scan limit of {MAX_SCAN_FILES} files; scan results may be incomplete"
-                        ),
-                    });
-                    break;
-                }
-                let entry = match entry_res {
-                    Ok(e) => e,
-                    Err(err) => {
-                        let p = err
-                            .path()
-                            .map(|p| p.to_string_lossy().to_string())
-                            .unwrap_or_else(|| "unknown".to_string());
-                        issues.push(ScanIssue {
-                            path: p,
-                            reason: err.to_string(),
-                        });
-                        continue;
-                    }
-                };
-
-                if !entry.file_type().is_file() {
-                    continue;
-                }
-
-                let file_path = entry.path();
-                let ext = match file_path.extension() {
-                    Some(e) => e.to_string_lossy().to_lowercase(),
-                    None => continue,
-                };
-
-                if !ALLOWED_IMAGE_EXTENSIONS.contains(&ext.as_str()) {
-                    continue;
-                }
-
-                let metadata = match entry.metadata() {
-                    Ok(m) => m,
-                    Err(err) => {
-                        issues.push(ScanIssue {
-                            path: file_path.to_string_lossy().to_string(),
-                            reason: format!("Failed to read metadata: {err}"),
-                        });
-                        continue;
-                    }
-                };
-
-                let rel_path = match file_path.strip_prefix(&root_clone) {
-                    Ok(p) => p.to_string_lossy().replace('\\', "/"),
-                    Err(_) => continue,
-                };
-
-                let file_name = file_path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| rel_path.clone());
-
-                let modified = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis() as f64)
-                    .unwrap_or(0.0);
-
-                files.push(ScannedFile {
-                    rel_path,
-                    abs_path: file_path.to_path_buf(),
-                    name: file_name,
-                    size: metadata.len(),
-                    modified,
-                    cached_width: None,
-                    cached_height: None,
-                });
-            }
-            (files, issues)
+                let mut issues = Vec::new();
+                let files = collect_image_candidates(
+                    &root_clone,
+                    cancel_clone.as_deref(),
+                    ignore_scan_directory,
+                    |candidate| ScannedFile {
+                        name: candidate.file_name(),
+                        rel_path: candidate.rel_path,
+                        abs_path: candidate.abs_path,
+                        size: candidate.size,
+                        modified: candidate.modified,
+                        cached_width: None,
+                        cached_height: None,
+                    },
+                    |issue| {
+                        let (path, reason) = match issue {
+                            CandidateScanIssue::Limit => (
+                                root_clone.to_string_lossy().into_owned(),
+                                format!("Reached maximum scan limit of {MAX_SCAN_FILES} files; scan results may be incomplete"),
+                            ),
+                            CandidateScanIssue::Walk(error) => (
+                                error.path().map(|path| path.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "unknown".to_string()),
+                                error.to_string(),
+                            ),
+                            CandidateScanIssue::Metadata(path, error) => (
+                                path.to_string_lossy().into_owned(),
+                                format!("Failed to read metadata: {error}"),
+                            ),
+                        };
+                        issues.push(ScanIssue { path, reason });
+                    },
+                );
+                (files, issues)
             };
             if maintenance { with_background_io(scan) } else { scan() }
         })
@@ -482,25 +396,14 @@ async fn index_title(
     let has_multiple_files = total_scanned > 1;
 
     for file in scanned_files {
-        let parts: Vec<&str> = file.rel_path.split('/').collect();
-        let is_root = parts.len() == 1;
-
-        if is_root && has_multiple_files {
-            let lower = file.name.to_lowercase();
-            if lower.starts_with("cover.") || lower.starts_with("thumbnail.") {
-                if cover_candidate.is_none() {
-                    cover_candidate = Some(file.abs_path);
-                }
-                continue;
+        if has_multiple_files && !file.rel_path.contains('/') && is_cover_filename(&file.name) {
+            if cover_candidate.is_none() {
+                cover_candidate = Some(file.abs_path);
             }
+            continue;
         }
 
-        let chapter_name = if is_root {
-            "Root pages".to_string()
-        } else {
-            parts[..parts.len() - 1].join(" / ")
-        };
-
+        let chapter_name = chapter_name_from_path(&file.rel_path);
         let mut width = 800;
         let mut height = 1200;
         let mut dimensions_pending = true;
@@ -819,10 +722,7 @@ async fn index_title(
         }
     });
 
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as f64;
+    let now = unix_time_millis() as f64;
 
     let added_at = previous_manga
         .as_ref()

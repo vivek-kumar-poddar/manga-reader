@@ -16,23 +16,20 @@ const host = process.env.TAURI_DEV_HOST;
 
 const srcDir = path.resolve(__dirname, 'src');
 
+const platformModules = [
+  ['data', 'data.desktop.ts', 'data.web.ts'],
+  ['storage', 'desktop/storageClient.ts', 'web/storage.ts'],
+  ['importScan', 'desktop/importScanClient.ts', 'web/importScan.ts'],
+  ['validation', 'desktop/validation.ts', 'web/validation.ts'],
+].map(([name, desktop, web]) => ({
+  name,
+  replacement: path.resolve(srcDir, isDesktop ? desktop : web),
+}));
+
 function platformEntryPlugin(desktop: boolean): Plugin {
-  const desktopMap: Record<string, string> = {
-    [path.resolve(srcDir, 'data')]: path.resolve(srcDir, 'data.desktop.ts'),
-    [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'desktop/storageClient.ts'),
-    [path.resolve(srcDir, 'importScan')]: path.resolve(srcDir, 'desktop/importScanClient.ts'),
-    [path.resolve(srcDir, 'validation')]: path.resolve(srcDir, 'desktop/validation.ts'),
-  };
-
-  const webMap: Record<string, string> = {
-    [path.resolve(srcDir, 'data')]: path.resolve(srcDir, 'data.web.ts'),
-    [path.resolve(srcDir, 'storage')]: path.resolve(srcDir, 'web/storage.ts'),
-    [path.resolve(srcDir, 'importScan')]: path.resolve(srcDir, 'web/importScan.ts'),
-    [path.resolve(srcDir, 'validation')]: path.resolve(srcDir, 'web/validation.ts'),
-  };
-
-  const activeMap = desktop ? desktopMap : webMap;
-
+  const activeMap = new Map(
+    platformModules.map(({ name, replacement }) => [path.resolve(srcDir, name), replacement]),
+  );
   return {
     name: 'platform-entry',
     enforce: 'pre',
@@ -40,7 +37,7 @@ function platformEntryPlugin(desktop: boolean): Plugin {
       if (!importer || !source.startsWith('.')) return null;
       const cleanImporter = importer.split('?')[0];
       const resolved = path.resolve(path.dirname(cleanImporter), source).replace(/\.(ts|tsx)$/, '');
-      return activeMap[resolved] ?? null;
+      return activeMap.get(resolved) ?? null;
     },
     transformIndexHtml(html) {
       const entry = desktop ? '/src/main.desktop.tsx' : '/src/main.web.tsx';
@@ -61,51 +58,16 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },
   resolve: {
-    alias: isDesktop
-      ? [
-          {
-            find: /^\.\/data$/,
-            replacement: path.resolve(__dirname, 'src/data.desktop.ts'),
-          },
-          {
-            find: /^\.\/storage$/,
-            replacement: path.resolve(__dirname, 'src/desktop/storageClient.ts'),
-          },
-          {
-            find: /^\.\/importScan$/,
-            replacement: path.resolve(__dirname, 'src/desktop/importScanClient.ts'),
-          },
-          {
-            find: /^\.\/validation$/,
-            replacement: path.resolve(__dirname, 'src/desktop/validation.ts'),
-          },
-          {
-            find: /^@platform\/useImport$/,
-            replacement: path.resolve(__dirname, 'src/desktop/useImport.ts'),
-          },
-        ]
-      : [
-          {
-            find: /^\.\/data$/,
-            replacement: path.resolve(__dirname, 'src/data.web.ts'),
-          },
-          {
-            find: /^\.\/storage$/,
-            replacement: path.resolve(__dirname, 'src/web/storage.ts'),
-          },
-          {
-            find: /^\.\/importScan$/,
-            replacement: path.resolve(__dirname, 'src/web/importScan.ts'),
-          },
-          {
-            find: /^\.\/validation$/,
-            replacement: path.resolve(__dirname, 'src/web/validation.ts'),
-          },
-          {
-            find: /^@platform\/useImport$/,
-            replacement: path.resolve(__dirname, 'src/web/useImport.ts'),
-          },
-        ],
+    alias: [
+      ...platformModules.map(({ name, replacement }) => ({
+        find: new RegExp('^\\.\\/' + name + '$'),
+        replacement,
+      })),
+      {
+        find: /^@platform\/useImport$/,
+        replacement: path.resolve(srcDir, isDesktop ? 'desktop/useImport.ts' : 'web/useImport.ts'),
+      },
+    ],
   },
   server: {
     port: 5173,

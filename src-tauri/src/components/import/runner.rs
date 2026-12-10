@@ -129,7 +129,7 @@ fn is_cancellation_error(msg: &str) -> bool {
 async fn run_import_plan(
     app: &AppHandle,
     plan: &DesktopImportPlanInput,
-    handle: Option<&ScanHandle>,
+    handle: Option<&ScanHandle<'_>>,
     on_progress: &(dyn Fn(ScanProgress) -> Result<(), ()> + Send + Sync),
 ) -> Result<TitleDto, String> {
     let taskbar = ImportProgress::start(app);
@@ -197,22 +197,6 @@ pub async fn run_desktop_import_core(
 ) -> Result<BatchImportReportDto, String> {
     let scan_mgr = app.state::<ScanManager>();
     let owned_handle = job_id.as_deref().map(|id| scan_mgr.register(id));
-
-    struct BatchGuard<'a> {
-        mgr: &'a ScanManager,
-        job_id: Option<&'a str>,
-    }
-    impl<'a> Drop for BatchGuard<'a> {
-        fn drop(&mut self) {
-            if let Some(id) = self.job_id {
-                self.mgr.unregister(id);
-            }
-        }
-    }
-    let _guard = BatchGuard {
-        mgr: &scan_mgr,
-        job_id: job_id.as_deref(),
-    };
 
     let mut report = BatchImportReportDto {
         titles: Vec::with_capacity(plans.len()),

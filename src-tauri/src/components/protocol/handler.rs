@@ -5,6 +5,9 @@ use std::time::UNIX_EPOCH;
 use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager};
 
+use crate::commands::cache::{
+    THUMBNAIL_DIR, VARIANT_DIR, resolve_image_cache_dir, thumbnail_filename,
+};
 use crate::commands::fs::{ALLOWED_IMAGE_EXTENSIONS, AllowedRoots, MAX_FILE_READ_BYTES};
 
 use super::cache::{is_explicit_cache_artifact, safe_name, try_find_and_generate_cover};
@@ -54,13 +57,10 @@ pub fn handle_mangaimg_request(app: &AppHandle, req: Request<Vec<u8>>) -> Respon
             .unwrap_or(512);
 
         let safe_id = crate::commands::cache::sanitize_id(&cover_params.manga_id);
-        let cache_dir = app
-            .path()
-            .app_cache_dir()
-            .unwrap_or_else(|_| PathBuf::from("cache"));
-        let thumb_dir = cache_dir.join("thumbnails");
-        let sized_path = thumb_dir.join(format!("{safe_id}_{req_size}.webp"));
-        let default_path = thumb_dir.join(format!("{safe_id}.webp"));
+        let cache_dir = resolve_image_cache_dir(app).unwrap_or_else(|_| PathBuf::from("cache"));
+        let thumb_dir = cache_dir.join(THUMBNAIL_DIR);
+        let sized_path = thumb_dir.join(thumbnail_filename(&safe_id, Some(req_size)));
+        let default_path = thumb_dir.join(thumbnail_filename(&safe_id, None));
 
         if sized_path.exists() {
             sized_path
@@ -192,13 +192,10 @@ pub fn handle_mangaimg_request(app: &AppHandle, req: Request<Vec<u8>>) -> Respon
             decoded
         } else {
             let safe_id = crate::commands::cache::sanitize_id(&decoded);
-            format!("{safe_id}.webp")
+            thumbnail_filename(&safe_id, None)
         };
-        let cache_dir = app
-            .path()
-            .app_cache_dir()
-            .unwrap_or_else(|_| PathBuf::from("cache"));
-        cache_dir.join("thumbnails").join(filename)
+        let cache_dir = resolve_image_cache_dir(app).unwrap_or_else(|_| PathBuf::from("cache"));
+        cache_dir.join(THUMBNAIL_DIR).join(filename)
     } else if let Some(hash_part) = uri_path.strip_prefix("/variant/") {
         let decoded = crate::commands::cache::percent_decode(hash_part);
         if !safe_name(&decoded) {
@@ -209,11 +206,8 @@ pub fn handle_mangaimg_request(app: &AppHandle, req: Request<Vec<u8>>) -> Respon
         } else {
             format!("{decoded}.webp")
         };
-        let cache_dir = app
-            .path()
-            .app_cache_dir()
-            .unwrap_or_else(|_| PathBuf::from("cache"));
-        cache_dir.join("variants").join(filename)
+        let cache_dir = resolve_image_cache_dir(app).unwrap_or_else(|_| PathBuf::from("cache"));
+        cache_dir.join(VARIANT_DIR).join(filename)
     } else {
         let decoded_path = decode_request_path(uri_path);
         if decoded_path.is_empty() {

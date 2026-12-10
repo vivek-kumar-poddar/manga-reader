@@ -1,6 +1,6 @@
 use super::error::{DbError, DbResult};
 use super::models::MangaRecord;
-use super::queries::{get_manga, save_manga};
+use super::queries::{get_manga, get_manga_local_path, save_manga};
 use rusqlite::{Connection, OptionalExtension};
 use std::sync::{Arc, Mutex};
 
@@ -74,33 +74,15 @@ impl DbState {
 
     pub async fn get_local_path(&self, manga_id: &str) -> Option<String> {
         let id = manga_id.to_string();
-        self.read(move |conn| {
-            let mut stmt = conn
-                .prepare_cached("SELECT local_path FROM manga WHERE id = ?1")
-                .map_err(|e| DbError::Sqlite(e.to_string()))?;
-            let res = stmt
-                .query_row([&id], |row| row.get::<_, Option<String>>(0))
-                .optional()
-                .map_err(|e| DbError::Sqlite(e.to_string()))?
-                .flatten();
-            Ok(res)
-        })
-        .await
-        .ok()
-        .flatten()
+        self.read(move |conn| get_manga_local_path(conn, &id))
+            .await
+            .ok()
+            .flatten()
     }
 
     pub fn get_local_path_sync(&self, manga_id: &str) -> Option<String> {
         let conn = self.reader.lock().ok()?;
-        let mut stmt = conn
-            .prepare_cached("SELECT local_path FROM manga WHERE id = ?1")
-            .ok()?;
-        let res: Option<String> = stmt
-            .query_row([manga_id], |row| row.get(0))
-            .optional()
-            .ok()
-            .flatten();
-        res
+        get_manga_local_path(&conn, manga_id).ok().flatten()
     }
 
     pub async fn get_previous_manga_for_indexing(

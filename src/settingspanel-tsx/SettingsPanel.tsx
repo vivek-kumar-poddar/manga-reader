@@ -1,3 +1,4 @@
+import { downloadBlob } from '../downloadBlob';
 import { useState, useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
@@ -66,33 +67,12 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
       }
       return;
     }
-    const url = URL.createObjectURL(await exportBackupBlob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'manga-reader-backup.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(await exportBackupBlob(), 'manga-reader-backup.json');
   }
 
-  async function importData(file?: File) {
-    if (!file) return;
+  async function applyImportedBackup(restore: () => Promise<Settings | null>) {
     try {
-      assertAtMost(file.size, limits.backupBytes, 'Backup size (bytes)');
-      const text = await withinTime(file.text(), limits.ioTimeoutMs, 'Reading backup');
-      const parsed = desktopAPI.isDesktop ? text : validateBackup(JSON.parse(text));
-      const appliedSettings = await restoreBackup(parsed);
-      setSettings(appliedSettings);
-      await refresh();
-      await updateStorage();
-      notify('Backup imported. Re-link folders when requested.');
-    } catch (e) {
-      notify(e instanceof Error ? e.message : 'Could not import backup.');
-    }
-  }
-
-  async function importFromDialog() {
-    try {
-      const appliedSettings = await importBackupFromFile();
+      const appliedSettings = await restore();
       if (!appliedSettings) return;
       setSettings(appliedSettings);
       await refresh();
@@ -101,6 +81,20 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Could not import backup.');
     }
+  }
+
+  async function importData(file?: File) {
+    if (!file) return;
+    return applyImportedBackup(async () => {
+      assertAtMost(file.size, limits.backupBytes, 'Backup size (bytes)');
+      const text = await withinTime(file.text(), limits.ioTimeoutMs, 'Reading backup');
+      const parsed = desktopAPI.isDesktop ? text : validateBackup(JSON.parse(text));
+      return restoreBackup(parsed);
+    });
+  }
+
+  function importFromDialog() {
+    return applyImportedBackup(importBackupFromFile);
   }
 
   async function clear() {

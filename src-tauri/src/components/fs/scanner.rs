@@ -1,13 +1,106 @@
-use super::types::HEADER_READ_LIMIT;
+use super::types::{
+    CandidateEntry, HEADER_READ_LIMIT, IGNORED_FOLDER_NAMES, MAX_DEPTH, MAX_SCAN_FILES,
+    is_image_file,
+};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek};
-use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::UNIX_EPOCH;
 
-pub struct ScanHandle {
+pub(crate) enum CandidateScanIssue {
+    Limit,
+    Walk(walkdir::Error),
+    Metadata(PathBuf, walkdir::Error),
+}
+
+pub(crate) fn ignore_scan_directory(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    name.starts_with('.') || IGNORED_FOLDER_NAMES.contains(&name.as_str())
+}
+
+pub(crate) fn collect_image_candidates<T>(
+    root: &Path,
+    cancel: Option<&AtomicBool>,
+    ignore_directory: impl Fn(&Path) -> bool,
+    mut convert: impl FnMut(CandidateEntry) -> T,
+    mut report: impl FnMut(CandidateScanIssue),
+) -> Vec<T> {
+    let walker = walkdir::WalkDir::new(root)
+        .max_depth(MAX_DEPTH)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0 || !entry.file_type().is_dir() || !ignore_directory(entry.path())
+        });
+    let mut candidates = Vec::new();
+    for entry in walker {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            break;
+        }
+        if candidates.len() >= MAX_SCAN_FILES {
+            report(CandidateScanIssue::Limit);
+            break;
+        }
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                report(CandidateScanIssue::Walk(error));
+                continue;
+            }
+        };
+        let path = entry.path();
+        if !entry.file_type().is_file() || !is_image_file(path) {
+            continue;
+        }
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                report(CandidateScanIssue::Metadata(path.to_path_buf(), error));
+                continue;
+            }
+        };
+        let Ok(relative) = path.strip_prefix(root) else {
+            continue;
+        };
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as f64)
+            .unwrap_or(0.0);
+        candidates.push(convert(CandidateEntry {
+            rel_path: relative.to_string_lossy().replace('\\', "/"),
+            abs_path: path.to_path_buf(),
+            size: metadata.len(),
+            modified,
+        }));
+    }
+    candidates
+}
+
+pub struct ScanHandle<'a> {
+    manager: &'a ScanManager,
+    id: &'a str,
     pub receiver: tokio::sync::watch::Receiver<bool>,
     pub flag: Arc<AtomicBool>,
+}
+
+impl Drop for ScanHandle<'_> {
+    fn drop(&mut self) {
+        let mut scans = self.manager.active_scans.lock().unwrap();
+        if scans
+            .get(self.id)
+            .is_some_and(|(_, flag)| Arc::ptr_eq(flag, &self.flag))
+        {
+            scans.remove(self.id);
+        }
+    }
 }
 
 pub type ActiveScanEntry = (tokio::sync::watch::Sender<bool>, Arc<AtomicBool>);
@@ -19,18 +112,19 @@ pub struct ScanManager {
 }
 
 impl ScanManager {
-    pub fn register(&self, id: &str) -> ScanHandle {
+    pub fn register<'a>(&'a self, id: &'a str) -> ScanHandle<'a> {
         let (tx, rx) = tokio::sync::watch::channel(false);
         let flag = Arc::new(AtomicBool::new(false));
         self.active_scans
             .lock()
             .unwrap()
             .insert(id.to_string(), (tx, Arc::clone(&flag)));
-        ScanHandle { receiver: rx, flag }
-    }
-
-    pub fn unregister(&self, id: &str) {
-        self.active_scans.lock().unwrap().remove(id);
+        ScanHandle {
+            manager: self,
+            id,
+            receiver: rx,
+            flag,
+        }
     }
 
     pub fn cancel(&self, id: &str) -> bool {

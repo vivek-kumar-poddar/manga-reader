@@ -1,3 +1,4 @@
+import type { SourceFile } from '../importTypes';
 import type { Manga, Page, Position, Settings, Summary } from '../model';
 import { limits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
@@ -47,7 +48,7 @@ export {
   type StorageSyncMessage,
 };
 
-export type SourceFile = File | FileSystemFileHandle | { getFile(): Promise<File> };
+export type { SourceFile } from '../importTypes';
 
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 

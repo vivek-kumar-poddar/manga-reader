@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use super::background::compute_chapter_index_order;
 use super::matching::{chapter_match, generate_slug, matching_position};
 use super::types::{
@@ -166,38 +164,17 @@ fn test_chapter_match_exact_and_renamed() {
 
 #[test]
 fn test_indexing_grouping_logic() {
-    fn determine_chapter(rel_path: &str, is_cover: bool) -> Option<String> {
-        if is_cover {
-            return None;
-        }
-        if let Some(idx) = rel_path.rfind('/') {
-            let dir_part = &rel_path[..idx];
-            let chapter_name = dir_part.replace('/', " / ");
-            Some(chapter_name)
-        } else {
-            Some("Root pages".to_string())
-        }
-    }
+    use crate::commands::fs::{chapter_name_from_path, is_cover_filename};
 
-    // Subdirectory becomes chapter name with slash normalization
+    assert_eq!(chapter_name_from_path("Chapter 1/01.jpg"), "Chapter 1");
     assert_eq!(
-        determine_chapter("Chapter 1/01.jpg", false),
-        Some("Chapter 1".into())
+        chapter_name_from_path("Volume 1/Chapter 1/01.jpg"),
+        "Volume 1 / Chapter 1"
     );
-    assert_eq!(
-        determine_chapter("Volume 1/Chapter 1/01.jpg", false),
-        Some("Volume 1 / Chapter 1".into())
-    );
-
-    // Root file becomes "Root pages"
-    assert_eq!(
-        determine_chapter("01.jpg", false),
-        Some("Root pages".into())
-    );
-
-    // Cover file excluded from regular chapters
-    assert_eq!(determine_chapter("cover.jpg", true), None);
-    assert_eq!(determine_chapter("thumbnail.png", true), None);
+    assert_eq!(chapter_name_from_path("01.jpg"), "Root pages");
+    assert!(is_cover_filename("CoVeR.jpg"));
+    assert!(is_cover_filename("thumbnail.backup.png"));
+    assert!(!is_cover_filename("cover-page.png"));
 }
 
 #[test]
@@ -226,46 +203,25 @@ fn test_index_options_title_override_and_job_id() {
 }
 
 #[test]
-fn test_compute_chapter_index_order_no_priority() {
-    let order = compute_chapter_index_order(5, None);
-    assert_eq!(order, vec![0, 1, 2, 3, 4]);
-}
-
-#[test]
-fn test_compute_chapter_index_order_with_priority_alternating() {
-    let order = compute_chapter_index_order(50, Some(32));
-    assert_eq!(order.len(), 50);
-    assert_eq!(order[0], 32);
-    assert_eq!(order[1], 33);
-    assert_eq!(order[2], 31);
-    assert_eq!(order[3], 34);
-    assert_eq!(order[4], 30);
-    assert_eq!(order[5], 35);
-    assert_eq!(order[6], 29);
-    assert_eq!(order[19], 42);
-    assert_eq!(order[20], 22);
-
-    // Verify every chapter from 0..50 is included exactly once
-    let mut set = HashSet::new();
-    for ch in &order {
-        assert!(set.insert(*ch));
+fn test_compute_chapter_index_order_fixtures() {
+    #[derive(serde::Deserialize)]
+    struct Fixture {
+        name: String,
+        count: usize,
+        priority: Option<usize>,
+        order: Vec<usize>,
     }
-    assert_eq!(set.len(), 50);
-}
 
-#[test]
-fn test_compute_chapter_index_order_boundary_conditions() {
-    let order = compute_chapter_index_order(6, Some(1));
-    assert_eq!(order[0], 1);
-    assert_eq!(order[1], 2);
-    assert_eq!(order[2], 0);
-    assert_eq!(order[3], 3);
-    assert_eq!(order[4], 4);
-    assert_eq!(order[5], 5);
-
-    let order = compute_chapter_index_order(5, Some(999));
-    assert_eq!(order, vec![0, 1, 2, 3, 4]);
-
-    let order = compute_chapter_index_order(0, Some(0));
-    assert!(order.is_empty());
+    let fixtures: Vec<Fixture> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/chapter-order.json"
+    ))
+    .unwrap();
+    for fixture in fixtures {
+        assert_eq!(
+            compute_chapter_index_order(fixture.count, fixture.priority),
+            fixture.order,
+            "{}",
+            fixture.name
+        );
+    }
 }

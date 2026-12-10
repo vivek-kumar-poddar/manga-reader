@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 
 use tauri::{AppHandle, Manager};
 
 use crate::commands::fs::{
-    AllowedRoots, DiscoveredPage, DiscoveryState, FsError, MAX_DEPTH, MAX_SCAN_FILES,
-    is_ignored_directory, is_image_file,
+    AllowedRoots, DiscoveredPage, DiscoveryState, FsError, collect_image_candidates,
+    is_ignored_directory,
 };
 use crate::db::DbState;
 
@@ -17,63 +16,21 @@ use super::types::{BatchImportReportDto, DesktopImportPlanInput, DesktopImportPl
 use crate::indexing::ScanProgress;
 
 fn scan_candidates_metadata_only(root: &Path) -> Vec<DiscoveredPage> {
-    let mut candidates = Vec::new();
-    let walker = walkdir::WalkDir::new(root)
-        .max_depth(MAX_DEPTH)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            if e.depth() == 0 {
-                return true;
-            }
-            if e.file_type().is_dir() {
-                return !is_ignored_directory(e.path());
-            }
-            true
-        });
-
-    for entry in walker.flatten() {
-        if candidates.len() >= MAX_SCAN_FILES {
-            break;
-        }
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let path = entry.path();
-        if !is_image_file(path) {
-            continue;
-        }
-        let meta = match entry.metadata() {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
-        let rel_path = match path.strip_prefix(root) {
-            Ok(p) => p.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
-        };
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as f64)
-            .unwrap_or(0.0);
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| rel_path.clone());
-
-        candidates.push(DiscoveredPage {
-            name,
-            relative_path: rel_path,
-            absolute_path: path.to_string_lossy().to_string(),
+    collect_image_candidates(
+        root,
+        None,
+        is_ignored_directory,
+        |candidate| DiscoveredPage {
+            name: candidate.file_name(),
+            relative_path: candidate.rel_path,
+            absolute_path: candidate.abs_path.to_string_lossy().into_owned(),
             width: None,
             height: None,
-            size: meta.len(),
-            modified,
-        });
-    }
-
-    candidates
+            size: candidate.size,
+            modified: candidate.modified,
+        },
+        |_| {},
+    )
 }
 
 #[tauri::command]

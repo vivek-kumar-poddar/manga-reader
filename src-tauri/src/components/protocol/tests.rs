@@ -217,3 +217,25 @@ fn test_parse_fit_dimensions() {
     assert_eq!(parse_fit_dimensions("fit_800x0"), None);
     assert_eq!(parse_fit_dimensions("fit_abcx120"), None);
 }
+#[test]
+fn test_image_cache_root_containment() {
+    use super::cache::is_under_cache_root;
+
+    let root = std::env::current_dir().unwrap();
+    let variant = root.join("variants");
+    let unresolved = root.join("src").join("..");
+    let canonical = dunce::canonicalize(&unresolved).unwrap();
+    assert!(is_under_cache_root(&variant, &root));
+    assert!(is_under_cache_root(
+        &canonical.join("thumbnails"),
+        &unresolved
+    ));
+    assert!(!is_under_cache_root(
+        &root.join("cache-sibling"),
+        &root.join("cache")
+    ));
+    assert!(is_under_cache_root(
+        &root.join("missing-cache").join("variants"),
+        &root.join("missing-cache")
+    ));
+}

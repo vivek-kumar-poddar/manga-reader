@@ -1,3 +1,4 @@
+import { observeThumbnail } from '../observeThumbnail';
 import { useState, useEffect, useRef, memo } from 'react';
 import { BookOpen } from 'lucide-react';
 import { getCover, onMangaDelete, syncChannel, type Summary } from '../data';
@@ -29,58 +30,6 @@ function acquireCoverUrl(mangaId: string, cacheKey: string, blob: Blob): string 
 onMangaDelete((id?: string) => {
   clearCoverUrlPool(id);
 });
-
-type CoverVisibleCallback = () => void;
-const coverListeners = new Map<Element, CoverVisibleCallback>();
-let sharedCoverObserver: IntersectionObserver | null = null;
-
-function disconnectEmptyObserver(): void {
-  if (sharedCoverObserver && coverListeners.size === 0) {
-    sharedCoverObserver.disconnect();
-    sharedCoverObserver = null;
-  }
-}
-
-function getSharedCoverObserver(): IntersectionObserver | null {
-  if (typeof IntersectionObserver === 'undefined') return null;
-  if (!sharedCoverObserver) {
-    sharedCoverObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const cb = coverListeners.get(entry.target);
-            if (cb) {
-              coverListeners.delete(entry.target);
-              sharedCoverObserver?.unobserve(entry.target);
-              cb();
-            }
-          }
-        }
-        disconnectEmptyObserver();
-      },
-      { rootMargin: '100px 0px' },
-    );
-  }
-  return sharedCoverObserver;
-}
-
-export function observeCoverVisibility(
-  el: HTMLElement,
-  callback: CoverVisibleCallback,
-): () => void {
-  const observer = getSharedCoverObserver();
-  if (!observer) {
-    callback();
-    return () => {};
-  }
-  coverListeners.set(el, callback);
-  observer.observe(el);
-  return () => {
-    coverListeners.delete(el);
-    observer.unobserve(el);
-    disconnectEmptyObserver();
-  };
-}
 
 export const Cover = memo(function Cover({
   m,
@@ -140,7 +89,7 @@ export const Cover = memo(function Cover({
       };
     }
 
-    const unobserve = observeCoverVisibility(host.current, () => {
+    const unobserve = observeThumbnail(host.current, () => {
       if (desktopAPI.isDesktop && (desktopAPI.getCoverImageUrl || desktopAPI.getThumbnailUrl)) {
         if (desktopAPI.getCoverImageUrl) {
           const coverUrl = desktopAPI.getCoverImageUrl(m.id, m.updatedAt, size);

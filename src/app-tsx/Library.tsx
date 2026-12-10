@@ -1,14 +1,7 @@
+import { WebHeader } from './WebHeader';
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  BookOpen,
-  BookMarked,
-  Settings as Gear,
-  X,
-  LoaderCircle,
-  Info,
-  Bookmark,
-} from 'lucide-react';
+import { X, LoaderCircle, Info, Bookmark } from 'lucide-react';
 import { BookmarkShelf } from '../Bookmarks';
 import Dropdown from '../Dropdown';
 import DailyWelcome from '../DailyWelcome';
@@ -29,8 +22,6 @@ import {
   type ScanState,
 } from '../data';
 import { useApp } from './AppContext';
-import { IconButton } from './IconButton';
-import { ThemeButton } from './ThemeButton';
 import { Cover } from './Cover';
 import { CardMenu } from './CardMenu';
 import { DateTooltip, formatAddedDate } from './DateTooltip';
@@ -233,32 +224,7 @@ export function Library({
 
   return (
     <>
-      {!desktopAPI.isDesktop && (
-        <div className="header-wrap">
-          <header className="library-header">
-            <Link to="/" className="brand">
-              <BookOpen size={23} strokeWidth={1.5} />
-              <span>
-                Reader<span className="brand-period">.</span>
-              </span>
-            </Link>
-            <div className="header-actions">
-              <Link
-                className="btn icon library-bookmarks-btn"
-                to="/bookmarks"
-                aria-label="Bookmarks"
-                title="Bookmarks"
-              >
-                <BookMarked size={19} />
-              </Link>
-              <ThemeButton />
-              <IconButton className="library-settings-btn" label="Settings" onClick={openSettings}>
-                <Gear size={19} />
-              </IconButton>
-            </div>
-          </header>
-        </div>
-      )}
+      <WebHeader page="library" onOpenSettings={openSettings} />
       <main className="library-main">
         <div className="page-heading library-page-heading">
           <div>

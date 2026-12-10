@@ -21,6 +21,23 @@ fn create_test_conn() -> Connection {
 }
 
 #[test]
+fn test_global_settings_normalization_roundtrip() {
+    use super::queries::{get_global_settings, save_global_settings};
+
+    let mut conn = create_test_conn();
+    assert!(get_global_settings(&conn).unwrap().is_none());
+    let normalized = save_global_settings(
+        &mut conn,
+        serde_json::json!({"theme": "dark", "seconds": 999, "advance": false}),
+    )
+    .unwrap();
+    assert_eq!(normalized["theme"], "dark");
+    assert_eq!(normalized["seconds"], 120.0);
+    assert_eq!(normalized["endAction"], "stop");
+    assert_eq!(get_global_settings(&conn).unwrap(), Some(normalized));
+}
+
+#[test]
 fn test_schema_init_and_migration_flag() {
     let mut conn = create_test_conn();
     assert!(!is_migrated(&conn).unwrap());
@@ -96,6 +113,22 @@ fn test_save_and_get_manga() {
     assert_eq!(list[0].chapter_count, 1);
     assert_eq!(list[0].chapters_read, 1);
     assert!(list[0].has_progress);
+
+    let mut second = manga;
+    second.id = "manga-2".into();
+    second.slug = Some("manga-two".into());
+    save_manga(&mut conn, &second).unwrap();
+    super::queries::delete_manga(&mut conn, "manga-1").unwrap();
+    assert_eq!(list_library(&conn).unwrap()[0].id, "manga-2");
+    super::queries::clear_library(&mut conn).unwrap();
+    for table in ["manga", "chapters", "pages", "progress", "bookmarks"] {
+        let count: u32 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
 }
 
 #[test]
@@ -402,6 +435,26 @@ async fn test_db_state_read_write_concurrency() {
         .unwrap();
     assert_eq!(val, "test_val");
 
+    state
+        .write(|conn| {
+            conn.execute_batch(
+                "INSERT INTO manga (id, slug, title, local_path, last_chapter, added_at, updated_at)
+                 VALUES ('linked', 'linked', 'Linked', 'C:/manga', 0, 1, 1),
+                        ('unlinked', 'unlinked', 'Unlinked', NULL, 0, 1, 1);",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    for (id, expected) in [
+        ("linked", Some("C:/manga")),
+        ("unlinked", None),
+        ("missing", None),
+    ] {
+        assert_eq!(state.get_local_path(id).await.as_deref(), expected);
+        assert_eq!(state.get_local_path_sync(id).as_deref(), expected);
+    }
+    drop(state);
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
 

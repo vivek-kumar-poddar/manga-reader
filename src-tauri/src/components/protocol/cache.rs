@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
+use crate::commands::cache::{THUMBNAIL_DIR, VARIANT_DIR, resolve_image_cache_dir};
 use crate::commands::fs::{MAX_SCAN_FILES, is_ignored_directory, is_image_file, natural_order};
 
 /// Verifies whether a path is an explicitly managed image artifact in the thumbnail or variant cache.
@@ -27,30 +28,20 @@ pub fn is_explicit_cache_artifact(app: &AppHandle, path: &Path) -> bool {
         Some(p) => p,
         None => return false,
     };
-    if parent_name != "thumbnails" && parent_name != "variants" {
+    if parent_name != THUMBNAIL_DIR && parent_name != VARIANT_DIR {
         return false;
     }
 
-    if let Ok(cache_dir) = app.path().app_cache_dir() {
-        if let Ok(canonical_cache) = dunce::canonicalize(&cache_dir) {
-            if parent.starts_with(&canonical_cache) || parent.starts_with(&cache_dir) {
-                return true;
-            }
-        } else if parent.starts_with(&cache_dir) {
-            return true;
-        }
-    }
-    if let Ok(app_dir) = app.path().app_data_dir() {
-        let cache_dir = app_dir.join("cache");
-        if let Ok(canonical_cache) = dunce::canonicalize(&cache_dir) {
-            if parent.starts_with(&canonical_cache) || parent.starts_with(&cache_dir) {
-                return true;
-            }
-        } else if parent.starts_with(&cache_dir) {
-            return true;
-        }
-    }
-    false
+    resolve_image_cache_dir(app).is_ok_and(|dir| is_under_cache_root(parent, &dir))
+        || app
+            .path()
+            .app_data_dir()
+            .is_ok_and(|dir| is_under_cache_root(parent, &dir.join("cache")))
+}
+
+pub(super) fn is_under_cache_root(parent: &Path, root: &Path) -> bool {
+    dunce::canonicalize(root).is_ok_and(|canonical| parent.starts_with(canonical))
+        || parent.starts_with(root)
 }
 
 pub fn try_find_and_generate_cover(

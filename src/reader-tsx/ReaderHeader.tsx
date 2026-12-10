@@ -1,3 +1,4 @@
+import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
 import { desktopAPI } from '../tauriBridge';
 import { Link, useNavigate } from 'react-router-dom';
 import { Home, Keyboard, Settings } from 'lucide-react';
@@ -76,10 +77,7 @@ export function ReaderHeader({
             onSetSettings({ ...s, layout: e.target.value as typeof s.layout });
           }}
         >
-          <option value="max">Max-width</option>
-          <option value="width">Respect width</option>
-          <option value="height">Respect height</option>
-          <option value="auto">Auto</option>
+          {pageFittingOptions}
         </Dropdown>
         <Dropdown
           className="size-select"
@@ -91,11 +89,7 @@ export function ReaderHeader({
             onSetSettings({ ...s, layout: 'max', maxWidth: Number(e.target.value) });
           }}
         >
-          {[920, 1024, 1280, 0].map((w) => (
-            <option key={w} value={w}>
-              {w ? w + ' px' : 'Full width'}
-            </option>
-          ))}
+          {maxWidthOptions}
         </Dropdown>
         <Dropdown
           className="mode-select"
@@ -107,8 +101,7 @@ export function ReaderHeader({
             onSetSettings({ ...s, mode: e.target.value as typeof s.mode });
           }}
         >
-          <option value="continuous">Scroll</option>
-          <option value="single">Single page</option>
+          {readingModeOptions('Scroll')}
         </Dropdown>
       </div>
       <div className="bar-right header-actions">

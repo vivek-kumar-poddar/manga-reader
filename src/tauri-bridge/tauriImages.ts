@@ -1,3 +1,4 @@
+import { toArrayBuffer } from './binaryResponse';
 import { invoke } from '@tauri-apps/api/core';
 import { invokeCommand } from './runtime';
 import { parseFsError } from './errors';
@@ -67,24 +68,8 @@ export async function generateImageVariant(
 export async function getThumbnail(id: string): Promise<ArrayBuffer | null> {
   try {
     const response = await invokeCommand('read_thumbnail', { id });
-    if (response instanceof ArrayBuffer) {
-      return response.byteLength > 0 ? response : null;
-    }
-    if (response instanceof Uint8Array) {
-      if (response.byteLength === 0) return null;
-      if (
-        response.buffer instanceof ArrayBuffer &&
-        response.byteOffset === 0 &&
-        response.byteLength === response.buffer.byteLength
-      ) {
-        return response.buffer;
-      }
-      return response.buffer.slice(
-        response.byteOffset,
-        response.byteOffset + response.byteLength,
-      ) as ArrayBuffer;
-    }
-    return null;
+    const buffer = toArrayBuffer(response);
+    return buffer?.byteLength ? buffer : null;
   } catch (err) {
     console.warn('Tauri getThumbnail failed for', id, parseFsError(err) ?? err);
     return null;

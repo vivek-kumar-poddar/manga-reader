@@ -1,3 +1,6 @@
+import { readSourceFile } from './readSourceFile';
+import type { SourceFile } from '../importTypes';
+import { mangaRecords } from './mangaRecords';
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { uniqueSlug } from '../paths';
 import {
@@ -54,7 +57,7 @@ export interface MangaDB extends DBSchema {
   };
 }
 
-export type SourceFile = File | FileSystemFileHandle | { getFile(): Promise<File> };
+export type { SourceFile } from '../importTypes';
 
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
@@ -136,43 +139,19 @@ syncChannel?.addEventListener('message', (e: MessageEvent) => {
   clearDirHandleCache();
 });
 
-export const summary = (m: Manga): Summary => {
-  const { chapters, cover: _cover, ...rest } = m;
-
-  return {
-    ...rest,
-    chapterCount: chapters.length,
-    chaptersRead: chapters.filter((c: Chapter) => c.read).length,
-    lastChapterName: chapters[m.lastChapter]?.name || '',
-    hasProgress: chapters.some((c: Chapter) => Boolean(c.position)),
-    indexedAt: m.updatedAt,
-    revision: m.revision ?? 1,
-  };
-};
+export { summary } from './mangaRecords';
 
 export async function migrateV1ToV2(tx: any, _d?: IDBPDatabase<MangaDB>): Promise<void> {
   let cursor = await tx.objectStore('manga').openCursor();
   while (cursor) {
     const m = cursor.value as unknown as Manga;
-    await tx.objectStore('summaries').put(summary(m));
-    if (m.cover) await tx.objectStore('covers').put(m.cover, m.id);
-    for (const c of m.chapters) {
-      await tx.objectStore('progress').put({
-        mangaId: m.id,
-        chapter: c.name,
-        read: c.read,
-        position: c.position,
-        bookmarks: c.bookmarks,
-      });
+    const records = mangaRecords(m);
+    await tx.objectStore('summaries').put(records.summary);
+    if (records.cover) await tx.objectStore('covers').put(records.cover, m.id);
+    for (const entry of records.progress) {
+      await tx.objectStore('progress').put(entry);
     }
-    const { cover: _cover, ...metadata } = m;
-    await cursor.update({
-      ...metadata,
-      chapters: m.chapters.map(({ position: _p, bookmarks: _b, ...c }: Chapter) => ({
-        ...c,
-        read: false,
-      })),
-    });
+    await cursor.update(records.manga);
     cursor = await cursor.continue();
   }
 }
@@ -399,32 +378,14 @@ export async function saveMangaIdb(m: Manga, expected?: Manga): Promise<void> {
   const slug =
     existing?.slug ||
     uniqueSlug(m.title, new Set(entries.filter((x) => x.id !== m.id).map((x) => x.slug || '')));
-  const { cover, ...metadata } = m;
-  await tx.objectStore('manga').put({
-    ...metadata,
-    updatedAt,
-    revision,
-    slug,
-    chapters: m.chapters.map(({ position: _p, bookmarks: _b, ...c }: Chapter) => ({
-      ...c,
-      read: false,
-    })),
-  });
-  await tx.objectStore('summaries').put(summary({ ...m, updatedAt, revision, slug }));
+  const records = mangaRecords({ ...m, updatedAt, revision, slug });
+  const { cover } = records;
+  await tx.objectStore('manga').put(records.manga);
+  await tx.objectStore('summaries').put(records.summary);
   if (cover) await tx.objectStore('covers').put(cover, m.id);
   const keys = await progressStore.index('mangaId').getAllKeys(m.id);
   await Promise.all(keys.map((k) => progressStore.delete(k)));
-  await Promise.all(
-    m.chapters.map((c: Chapter) =>
-      progressStore.put({
-        mangaId: m.id,
-        chapter: c.name,
-        read: c.read,
-        position: c.position,
-        bookmarks: c.bookmarks,
-      }),
-    ),
-  );
+  await Promise.all(records.progress.map((entry) => progressStore.put(entry)));
   await tx.done;
   m.updatedAt = updatedAt;
   m.revision = revision;
@@ -721,18 +682,7 @@ export async function restoreBackupIdb(backup: {
     }
 
     const now = Date.now();
-    const preparedList: {
-      manga: Omit<Manga, 'cover'>;
-      summary: Summary;
-      coverBlob?: Blob;
-      progress: {
-        mangaId: string;
-        chapter: string;
-        read: boolean;
-        position?: Position;
-        bookmarks?: Position[];
-      }[];
-    }[] = [];
+    const preparedList: ReturnType<typeof mangaRecords>[] = [];
 
     for (const raw of backup.manga) {
       const old = existingManga.get(raw.id);
@@ -744,41 +694,9 @@ export async function restoreBackupIdb(backup: {
         old?.slug && !usedSlugs.has(old.slug) ? old.slug : uniqueSlug(raw.title, usedSlugs);
       usedSlugs.add(slug);
 
-      const m: Manga = {
-        ...raw,
-        handle,
-        localPath,
-        slug,
-        updatedAt: now,
-      };
-
-      const { cover: _c, ...metadata } = m;
-      const mangaRecord = {
-        ...metadata,
-        updatedAt: now,
-        slug,
-        chapters: m.chapters.map(({ position: _p, bookmarks: _b, ...c }: Chapter) => ({
-          ...c,
-          read: false,
-        })),
-      };
-
-      const summaryRecord = summary(m);
-
-      const progressRecords = m.chapters.map((c: Chapter) => ({
-        mangaId: m.id,
-        chapter: c.name,
-        read: Boolean(c.read),
-        position: c.position,
-        bookmarks: c.bookmarks,
-      }));
-
-      preparedList.push({
-        manga: mangaRecord,
-        summary: summaryRecord,
-        coverBlob,
-        progress: progressRecords,
-      });
+      preparedList.push(
+        mangaRecords({ ...raw, handle, localPath, slug, updatedAt: now, cover: coverBlob }, true),
+      );
     }
 
     const tx = database.transaction(
@@ -790,8 +708,8 @@ export async function restoreBackupIdb(backup: {
       for (const item of preparedList) {
         await tx.objectStore('manga').put(item.manga);
         await tx.objectStore('summaries').put(item.summary);
-        if (item.coverBlob) {
-          await tx.objectStore('covers').put(item.coverBlob, item.manga.id);
+        if (item.cover) {
+          await tx.objectStore('covers').put(item.cover, item.manga.id);
         }
         const progressStore = tx.objectStore('progress');
         const oldKeys = await progressStore.index('mangaId').getAllKeys(item.manga.id);
@@ -807,9 +725,9 @@ export async function restoreBackupIdb(backup: {
 
       if (desktopAPI.isDesktop && desktopAPI.saveThumbnail) {
         for (const item of preparedList) {
-          if (item.coverBlob) {
+          if (item.cover) {
             try {
-              const buffer = await item.coverBlob.arrayBuffer();
+              const buffer = await item.cover.arrayBuffer();
               await desktopAPI.saveThumbnail(item.manga.id, buffer);
             } catch (err) {
               console.warn(
@@ -1116,13 +1034,6 @@ export function errorMessage(e: unknown): string {
   return err?.message || 'The operation could not complete. Please try again.';
 }
 
-const readFile = (f: SourceFile): Promise<File> =>
-  withinTime(
-    f instanceof File ? Promise.resolve(f) : f.getFile(),
-    limits.ioTimeoutMs,
-    'Reading file',
-  );
-
 export async function fileFor(m: Manga, p: Page): Promise<File> {
   assertPathLimits(p.path);
   if (desktopAPI.isDesktop && (m.localPath || desktopAPI.resolvePath)) {
@@ -1185,7 +1096,7 @@ export async function fileFor(m: Manga, p: Page): Promise<File> {
         limits.ioTimeoutMs,
         'Opening file',
       );
-      return await readFile(handle);
+      return await readSourceFile(handle);
     } catch (err) {
       clearDirHandleCache(m.id);
       throw err;
@@ -1193,7 +1104,7 @@ export async function fileFor(m: Manga, p: Page): Promise<File> {
   }
   const f = sessionFiles.get(m.id)?.get(p.path);
   if (!f) throw new Error('Folder access is needed. Re-link your folder to continue.');
-  return readFile(f);
+  return readSourceFile(f);
 }
 
 export async function access(

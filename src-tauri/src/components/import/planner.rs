@@ -3,7 +3,10 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use crate::commands::fs::{DiscoveredPage, FsError, MAX_SCAN_FILES, PathIdentity, natural_order};
+use crate::commands::fs::{
+    DiscoveredPage, FsError, MAX_SCAN_FILES, PathIdentity, chapter_name_from_path,
+    is_cover_filename, natural_order,
+};
 use crate::db::{get_manga_mismatch_info, list_library};
 
 use super::types::{ChapterPreviewDto, DesktopImportPlanResponse, PlannedDesktopTitleDto};
@@ -20,27 +23,18 @@ fn compute_chapter_previews_from_pages(
     let mut first_page: Option<&str> = None;
 
     for (rel, _) in pages {
-        let is_root = !rel.contains('/');
-        if is_root {
-            let lower = rel.to_ascii_lowercase();
-            if lower.starts_with("thumbnail.") || lower.starts_with("cover.") {
-                if cover.is_none_or(|current| natural_order(rel, current).is_lt()) {
-                    cover = Some(rel);
-                }
-                if total > 1 {
-                    continue;
-                }
+        if !rel.contains('/') && is_cover_filename(rel) {
+            if cover.is_none_or(|current| natural_order(rel, current).is_lt()) {
+                cover = Some(rel);
+            }
+            if total > 1 {
+                continue;
             }
         }
         if first_page.is_none_or(|current| natural_order(rel, current).is_lt()) {
             first_page = Some(rel);
         }
-        let chapter_name = if is_root {
-            "Root pages".to_string()
-        } else {
-            let parts: Vec<&str> = rel.split('/').collect();
-            parts[..parts.len() - 1].join(" / ")
-        };
+        let chapter_name = chapter_name_from_path(rel);
         *groups.entry(chapter_name).or_insert(0) += 1;
     }
 

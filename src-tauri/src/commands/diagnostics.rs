@@ -1,7 +1,7 @@
+use crate::time::unix_time_millis;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 pub const MAX_DIAGNOSTICS: usize = 50;
@@ -72,13 +72,6 @@ pub fn sanitize_identifier(raw: Option<&str>) -> Option<String> {
     Some(parts[start..].join("/"))
 }
 
-fn current_timestamp_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
 impl DiagnosticsState {
     pub fn record_with_timestamp(
         &self,
@@ -128,7 +121,7 @@ impl DiagnosticsState {
     }
 
     pub fn record(&self, entry: DiagnosticInput) -> Option<DiagnosticRecord> {
-        self.record_with_timestamp(entry, current_timestamp_ms())
+        self.record_with_timestamp(entry, unix_time_millis() as u64)
     }
 
     pub fn get_all(&self) -> Vec<DiagnosticRecord> {

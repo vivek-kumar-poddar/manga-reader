@@ -1,6 +1,6 @@
+use crate::time::unix_time_millis;
 use std::collections::HashMap;
 use std::sync::RwLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const ACCESS_CACHE_TTL_MS: u64 = 15_000;
 pub const MAX_ACCESS_CACHE_ENTRIES: usize = 2048;
@@ -14,13 +14,6 @@ struct AccessEntry {
 #[derive(Default)]
 pub struct AccessCacheState {
     entries: RwLock<HashMap<String, AccessEntry>>,
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 impl AccessCacheState {
@@ -43,7 +36,7 @@ impl AccessCacheState {
     }
 
     pub fn get(&self, key: &str) -> Option<bool> {
-        self.get_at(key, now_ms())
+        self.get_at(key, unix_time_millis() as u64)
     }
 
     pub fn set_at(&self, key: String, granted: bool, now: u64) {
@@ -70,7 +63,7 @@ impl AccessCacheState {
     }
 
     pub fn set(&self, key: String, granted: bool) {
-        self.set_at(key, granted, now_ms());
+        self.set_at(key, granted, unix_time_millis() as u64);
     }
 
     pub fn invalidate_all(&self) {

@@ -1,44 +1,22 @@
 import { type Directory, type Manga } from '../model';
 import { limits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
-import { type SourceFile } from './storageClient';
+import type {
+  ChapterPreview,
+  Issue,
+  PrepareChapterOptions,
+  ScanOptions,
+  Source,
+} from '../importTypes';
 
-export interface Issue {
-  path: string;
-  reason: string;
-}
-
-export interface ScanState {
-  phase: 'discover' | 'index';
-  done: number;
-  total: number;
-  title?: string;
-}
-
-export interface ScanOptions {
-  signal?: AbortSignal;
-  update?: (state: ScanState) => void;
-}
-
-export interface PrepareChapterOptions {
-  signal?: AbortSignal;
-  update?: (state: ScanState) => void;
-}
-
-export interface ChapterPreview {
-  name: string;
-  pageCount: number;
-}
-
-export type Source = {
-  title: string;
-  handle?: Directory;
-  localPath?: string;
-  files: Map<string, SourceFile>;
-  issues: Issue[];
-  desktopCandidateCount?: number;
-  desktopChapters?: ChapterPreview[];
-};
+export type {
+  ChapterPreview,
+  Issue,
+  PrepareChapterOptions,
+  ScanOptions,
+  ScanState,
+  Source,
+} from '../importTypes';
 
 export function discardScan(sources: Source[]): void {
   const paths = sources.flatMap(({ localPath }) => (localPath ? [localPath] : []));

@@ -1,0 +1,32 @@
+import type { Settings } from './model';
+
+const fittingChoices: [Settings['layout'], string][] = [
+  ['max', 'Max-width'],
+  ['width', 'Respect width'],
+  ['height', 'Respect height'],
+  ['auto', 'Auto'],
+];
+
+export const pageFittingOptions = fittingChoices.map(([value, label]) => (
+  <option key={value} value={value}>
+    {label}
+  </option>
+));
+
+export const maxWidthOptions = [920, 1024, 1280, 0].map((width) => (
+  <option key={width} value={width}>
+    {width ? width + ' px' : 'Full width'}
+  </option>
+));
+
+export function readingModeOptions(scrollLabel: string) {
+  const choices: [Settings['mode'], string][] = [
+    ['continuous', scrollLabel],
+    ['single', 'Single page'],
+  ];
+  return choices.map(([value, label]) => (
+    <option key={value} value={value}>
+      {label}
+    </option>
+  ));
+}

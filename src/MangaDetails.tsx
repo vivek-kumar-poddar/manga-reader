@@ -1,7 +1,8 @@
+import { WebHeader } from './app-tsx/WebHeader';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { BookOpen, BookMarked, Home, Search, Settings, FolderSync } from 'lucide-react';
-import { Cover, IconButton, ThemeButton, useApp } from './app-tsx';
+import { Search, FolderSync } from 'lucide-react';
+import { Cover, useApp } from './app-tsx';
 import Dropdown from './Dropdown';
 import { getManga, errorMessage, syncChannel, access, type Manga } from './data';
 import { desktopAPI, type MangaDetailsDto } from './tauriBridge';
@@ -182,44 +183,7 @@ export default function MangaDetails() {
 
   return (
     <>
-      {!desktopAPI.isDesktop && (
-        <div className="header-wrap">
-          <header className="library-header">
-            <Link to="/" className="brand">
-              <BookOpen size={23} strokeWidth={1.5} />
-              <span>
-                Reader<span className="brand-period">.</span>
-              </span>
-            </Link>
-            <div className="header-actions">
-              <Link
-                className="btn icon manga-details-home-btn"
-                to="/"
-                aria-label="Home"
-                title="Home"
-              >
-                <Home size={19} />
-              </Link>
-              <Link
-                className="btn icon manga-details-bookmarks-btn"
-                to="/bookmarks"
-                aria-label="Bookmarks"
-                title="Bookmarks"
-              >
-                <BookMarked size={19} />
-              </Link>
-              <ThemeButton />
-              <IconButton
-                className="manga-details-settings-btn"
-                label="Settings"
-                onClick={openSettings}
-              >
-                <Settings size={19} />
-              </IconButton>
-            </div>
-          </header>
-        </div>
-      )}
+      <WebHeader page="manga-details" onOpenSettings={openSettings} />
       <main className="manga-details">
         <nav className="manga-details-nav" aria-label="Manga navigation">
           <Link to="/" className="btn secondary manga-not-found-library-btn">

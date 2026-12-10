@@ -1,9 +1,5 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import './style.css';
-import App from './App';
-import './updates';
+import { mountApp } from './mountApp';
 
 const basename = new URL(document.baseURI).pathname.replace(/\/$/, '') || '/';
 if (location.hash.startsWith('#/')) {
@@ -17,10 +13,4 @@ if (location.hash.startsWith('#/')) {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter basename={basename}>
-      <App />
-    </BrowserRouter>
-  </React.StrictMode>,
-);
+mountApp((app) => <BrowserRouter basename={basename}>{app}</BrowserRouter>);

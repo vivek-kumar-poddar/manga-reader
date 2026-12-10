@@ -146,6 +146,27 @@ pub fn generate_slug(name: &str) -> String {
     }
 }
 
+pub(crate) fn find_matching_page_index<T>(
+    pages: &[T],
+    target: Option<&str>,
+    path: impl Fn(&T) -> &str,
+    name: impl Fn(&T) -> &str,
+) -> Option<usize> {
+    let target = target?;
+    pages
+        .iter()
+        .position(|page| path(page) == target)
+        .or_else(|| {
+            let leaf = target.rsplit('/').next().unwrap_or(target);
+            let mut matches = pages
+                .iter()
+                .enumerate()
+                .filter(|(_, page)| name(page) == leaf);
+            let (index, _) = matches.next()?;
+            matches.next().is_none().then_some(index)
+        })
+}
+
 /// Resolves a reading position against a chapter's newly indexed pages list.
 pub fn matching_position(
     p: &PositionDto,
@@ -158,28 +179,10 @@ pub fn matching_position(
 
     let target_path = p
         .path
-        .clone()
-        .or_else(|| old_pages.get(p.page).map(|pg| pg.path.clone()));
+        .as_deref()
+        .or_else(|| old_pages.get(p.page).map(|pg| pg.path.as_str()));
 
-    let mut page_idx = target_path
-        .as_ref()
-        .and_then(|tp| pages.iter().position(|x| &x.path == tp));
-
-    // If path not found, try matching by leaf file name
-    if page_idx.is_none() {
-        if let Some(tp) = target_path.as_ref() {
-            let leaf = tp.rsplit('/').next().unwrap_or(tp);
-            let matches: Vec<usize> = pages
-                .iter()
-                .enumerate()
-                .filter(|(_, x)| x.name == leaf)
-                .map(|(i, _)| i)
-                .collect();
-            if matches.len() == 1 {
-                page_idx = Some(matches[0]);
-            }
-        }
-    }
+    let page_idx = find_matching_page_index(pages, target_path, |p| &p.path, |p| &p.name);
 
     // Fall back to clamping by index
     let valid_idx = page_idx.unwrap_or_else(|| p.page.min(pages.len().saturating_sub(1)));

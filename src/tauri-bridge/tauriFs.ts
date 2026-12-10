@@ -1,3 +1,4 @@
+import { toArrayBuffer } from './binaryResponse';
 import { listen } from '@tauri-apps/api/event';
 import { convertFileSrc as tauriConvertFileSrc } from '@tauri-apps/api/core';
 import { invokeCommand, isTauri } from './runtime';
@@ -109,35 +110,12 @@ export async function cancelScan(scanId: string): Promise<boolean> {
   }
 }
 
-function toArrayBuffer(response: unknown): ArrayBuffer | null {
-  if (response instanceof ArrayBuffer) {
-    return response;
-  }
-  if (response instanceof Uint8Array) {
-    if (
-      response.buffer instanceof ArrayBuffer &&
-      response.byteOffset === 0 &&
-      response.byteLength === response.buffer.byteLength
-    ) {
-      return response.buffer;
-    }
-    return response.buffer.slice(
-      response.byteOffset,
-      response.byteOffset + response.byteLength,
-    ) as ArrayBuffer;
-  }
-  if (Array.isArray(response)) {
-    return new Uint8Array(response).buffer;
-  }
-  return null;
-}
-
 export async function readFile(absolutePath: string): Promise<ArrayBuffer | null> {
   try {
     const response = await invokeCommand('read_file', {
       absolutePath,
     });
-    return toArrayBuffer(response);
+    return toArrayBuffer(response, true);
   } catch (err) {
     console.error('Tauri readFile failed for', absolutePath, parseFsError(err) ?? err);
     return null;
@@ -168,7 +146,7 @@ export async function storageReadMangaPage(
       relativePath,
       localPath,
     });
-    return toArrayBuffer(response);
+    return toArrayBuffer(response, true);
   } catch (err) {
     console.error('Tauri storageReadMangaPage failed for', relativePath, parseFsError(err) ?? err);
     return null;

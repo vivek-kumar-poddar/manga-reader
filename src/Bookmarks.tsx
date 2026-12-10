@@ -1,15 +1,9 @@
+import { WebHeader } from './app-tsx/WebHeader';
+import { observeThumbnail } from './observeThumbnail';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  BookOpen,
-  BookMarked,
-  ChevronLeft,
-  ChevronRight,
-  Home,
-  Settings,
-  Trash2,
-} from 'lucide-react';
-import { useApp, ThemeButton, IconButton } from './app-tsx';
+import { BookOpen, BookMarked, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { useApp } from './app-tsx';
 import Dropdown from './Dropdown';
 import { Modal } from './ImportDialogs';
 import {
@@ -80,48 +74,6 @@ const key = (b: Mark) =>
   (b.position.mangaBookmark ? 'manga' : b.position.path || b.position.page);
 const getChapterName = (mark: Mark): string =>
   mark.chapterName ?? mark.manga.chapters[mark.chapter]?.name ?? '';
-const bookmarkListeners = new Map<Element, () => void>();
-let sharedBookmarkObserver: IntersectionObserver | null = null;
-
-function disconnectEmptyBookmarkObserver(): void {
-  if (sharedBookmarkObserver && bookmarkListeners.size === 0) {
-    sharedBookmarkObserver.disconnect();
-    sharedBookmarkObserver = null;
-  }
-}
-
-function observeBookmarkVisibility(el: HTMLElement, callback: () => void): () => void {
-  if (typeof IntersectionObserver === 'undefined') {
-    callback();
-    return () => {};
-  }
-  if (!sharedBookmarkObserver) {
-    sharedBookmarkObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const cb = bookmarkListeners.get(entry.target);
-            if (cb) {
-              bookmarkListeners.delete(entry.target);
-              sharedBookmarkObserver?.unobserve(entry.target);
-              cb();
-            }
-          }
-        }
-        disconnectEmptyBookmarkObserver();
-      },
-      { rootMargin: '100px' },
-    );
-  }
-  bookmarkListeners.set(el, callback);
-  sharedBookmarkObserver.observe(el);
-  return () => {
-    bookmarkListeners.delete(el);
-    sharedBookmarkObserver?.unobserve(el);
-    disconnectEmptyBookmarkObserver();
-  };
-}
-
 function Thumbnail({ mark }: { mark: Mark }) {
   const host = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState('');
@@ -129,7 +81,7 @@ function Thumbnail({ mark }: { mark: Mark }) {
     let live = true,
       currentUrl = '';
     if (!host.current) return;
-    const unobserve = observeBookmarkVisibility(host.current, () => {
+    const unobserve = observeThumbnail(host.current, () => {
       void (async () => {
         if (desktopAPI.isDesktop) {
           const lp = mark.localPath ?? mark.manga.localPath;
@@ -796,31 +748,7 @@ export default function BookmarksPage() {
 
   return (
     <>
-      {!desktopAPI.isDesktop && (
-        <div className="header-wrap">
-          <header className="library-header">
-            <Link to="/" className="brand">
-              <BookOpen size={23} strokeWidth={1.5} />
-              <span>
-                Reader<span className="brand-period">.</span>
-              </span>
-            </Link>
-            <div className="header-actions">
-              <Link className="btn icon bookmarks-home-btn" to="/" aria-label="Home" title="Home">
-                <Home size={19} />
-              </Link>
-              <ThemeButton />
-              <IconButton
-                className="bookmarks-settings-btn"
-                label="Settings"
-                onClick={openSettings}
-              >
-                <Settings size={19} />
-              </IconButton>
-            </div>
-          </header>
-        </div>
-      )}
+      <WebHeader page="bookmarks" onOpenSettings={openSettings} />
       <main className={`library-main ${!hasBookmarks ? 'bookmarks-empty' : ''}`}>
         {hasBookmarks && (
           <div className="page-heading">

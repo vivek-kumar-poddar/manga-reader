@@ -24,23 +24,7 @@ pub async fn prepare_chapter_core(
     let scan_mgr = app.state::<crate::commands::fs::ScanManager>();
     let handle = job_id.map(|id| scan_mgr.register(id));
 
-    struct JobGuard<'a> {
-        mgr: &'a crate::commands::fs::ScanManager,
-        id: Option<&'a str>,
-    }
-    impl<'a> Drop for JobGuard<'a> {
-        fn drop(&mut self) {
-            if let Some(id) = self.id {
-                self.mgr.unregister(id);
-            }
-        }
-    }
-    let _guard = JobGuard {
-        mgr: &scan_mgr,
-        id: job_id,
-    };
-
-    let check_cancelled = |handle: Option<&crate::commands::fs::ScanHandle>,
+    let check_cancelled = |handle: Option<&crate::commands::fs::ScanHandle<'_>>,
                            ext: Option<&Arc<AtomicBool>>|
      -> Result<(), String> {
         if let Some(h) = handle {

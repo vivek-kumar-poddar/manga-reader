@@ -1,5 +1,7 @@
+import { parseSharedSettings } from '../settingsFields';
 import { defaults, type Manga, type Page, type Position, type Settings } from '../model';
 import { desktopAPI } from '../tauriBridge';
+import { findPageByPath, findUniquePageByName } from '../readingPosition';
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -15,20 +17,11 @@ export function matchingPosition(
 ): Position | undefined {
   if (!saved || !pages?.length) return undefined;
   if (saved.path) {
-    const exact = pages.findIndex((p) => p.path === saved.path);
-    if (exact >= 0) return { ...saved, page: exact };
-    const name = saved.path.split('/').at(-1);
-    const byName = name ? pages.filter((p) => p.name === name) : [];
-    if (byName.length === 1) {
-      return { ...saved, page: pages.indexOf(byName[0]), path: byName[0].path };
-    }
-    if (oldPages?.length) {
-      const old = oldPages[saved.page];
-      const byOld = old ? pages.filter((p) => p.name === old.name) : [];
-      if (byOld.length === 1) {
-        return { ...saved, page: pages.indexOf(byOld[0]), path: byOld[0].path };
-      }
-    }
+    const matched = findPageByPath(pages, saved.path);
+    if (matched >= 0) return { ...saved, page: matched, path: pages[matched].path };
+    const old = oldPages?.[saved.page];
+    const byOld = old ? findUniquePageByName(pages, old.name) : -1;
+    if (byOld >= 0) return { ...saved, page: byOld, path: pages[byOld].path };
   }
   if (Number.isInteger(saved.page) && saved.page >= 0 && saved.page < pages.length) {
     return { ...saved, path: pages[saved.page]?.path };
@@ -45,38 +38,19 @@ export function parseSettings(value: unknown): Settings {
     return { ...defaults };
   }
   const v = value as Record<string, unknown>;
-  const shelfSort =
-    v.shelfSort === 'recent' ||
-    v.shelfSort === 'title' ||
-    v.shelfSort === 'added' ||
-    v.shelfSort === 'progress'
-      ? v.shelfSort
-      : undefined;
   const fontSizeScale =
     typeof v.fontSizeScale === 'number' && Number.isFinite(v.fontSizeScale)
       ? Math.round(clamp(v.fontSizeScale, 0.8, 2.0, 1) * 10) / 10
       : defaults.fontSizeScale;
 
   return {
-    ...(shelfSort ? { shelfSort } : {}),
-    theme:
-      v.theme === 'light' || v.theme === 'dark' || v.theme === 'system' ? v.theme : defaults.theme,
+    ...parseSharedSettings(v),
     mode: v.mode === 'continuous' || v.mode === 'single' ? v.mode : defaults.mode,
-    layout:
-      v.layout === 'width' || v.layout === 'height' || v.layout === 'auto' || v.layout === 'max'
-        ? v.layout
-        : defaults.layout,
     maxWidth: Math.round(clamp(v.maxWidth, 320, 2400, defaults.maxWidth)),
     seconds: clamp(v.seconds, 0.2, 60, defaults.seconds),
-    advance: typeof v.advance === 'boolean' ? v.advance : defaults.advance,
-    reduced: typeof v.reduced === 'boolean' ? v.reduced : defaults.reduced,
-    lowQuality: typeof v.lowQuality === 'boolean' ? v.lowQuality : defaults.lowQuality,
     customSeconds: typeof v.customSeconds === 'boolean' ? v.customSeconds : defaults.customSeconds,
-    autoHideBars: typeof v.autoHideBars === 'boolean' ? v.autoHideBars : defaults.autoHideBars,
     resumeDelay: clamp(v.resumeDelay, 0, 30, defaults.resumeDelay),
     direction: v.direction === 'ltr' || v.direction === 'rtl' ? v.direction : defaults.direction,
-    spread: typeof v.spread === 'boolean' ? v.spread : defaults.spread,
-    singleCover: typeof v.singleCover === 'boolean' ? v.singleCover : defaults.singleCover,
     endAction:
       v.endAction === 'next' || v.endAction === 'stop' || v.endAction === 'replay'
         ? v.endAction
@@ -85,7 +59,6 @@ export function parseSettings(value: unknown): Settings {
     fontSizeUi: Math.round(clamp(v.fontSizeUi, 12, 48, defaults.fontSizeUi)),
     fontSizeButton: Math.round(clamp(v.fontSizeButton, 12, 48, defaults.fontSizeButton)),
     fontSizeScale,
-    confirmDelete: typeof v.confirmDelete === 'boolean' ? v.confirmDelete : defaults.confirmDelete,
   };
 }
 

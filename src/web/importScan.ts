@@ -1,4 +1,15 @@
+import { readSourceFile } from './readSourceFile';
+import { computeChapterIndexOrder } from './indexing/chapterOrder';
+import { chapterNameFromPath, isRootCover } from './indexing/chapterPaths';
 import { type Directory, type Page, type Manga } from '../model';
+import type {
+  ChapterPreview,
+  Issue,
+  PrepareChapterOptions,
+  ScanOptions as BaseScanOptions,
+  Source,
+  SourceFile,
+} from '../importTypes';
 import { matchingPosition } from './validation';
 import {
   limits,
@@ -27,10 +38,9 @@ import {
   invalidateBookmarkCache,
   clearDirHandleCache,
   broadcastSync,
-  type SourceFile,
 } from './storage';
 
-import { naturalOrder } from './indexing/ordering';
+import { chapterComparator, naturalOrder } from './indexing/ordering';
 import { planInWorker } from './indexing/workerClient';
 import { buildIndexPlan } from './indexing/plan';
 
@@ -44,8 +54,6 @@ function generateUUID(): string {
   const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
-
-const lexical = new Intl.Collator(undefined, { sensitivity: 'base' });
 
 export async function naturalSortPaths(paths: string[]): Promise<string[]> {
   if (paths.length <= 1) return paths;
@@ -111,56 +119,22 @@ function clearSessionDimensions(mangaId?: string): void {
   }
 }
 
-export interface Issue {
-  path: string;
-  reason: string;
-}
+export type {
+  ChapterPreview,
+  Issue,
+  PrepareChapterOptions,
+  ScanState,
+  Source,
+  SourceFile,
+} from '../importTypes';
 
-export interface ScanState {
-  phase: 'discover' | 'index';
-  done: number;
-  total: number;
-  title?: string;
-}
-
-export interface ScanOptions {
+export interface ScanOptions extends BaseScanOptions {
   folderRefresh?: 'hard' | 'startup';
-  signal?: AbortSignal;
-  update?: (state: ScanState) => void;
-}
-
-export interface PrepareChapterOptions {
-  signal?: AbortSignal;
-  update?: (state: ScanState) => void;
-}
-
-export interface ChapterPreview {
-  name: string;
-  pageCount: number;
 }
 
 function alive(signal?: AbortSignal) {
   signal?.throwIfAborted();
 }
-
-export type { SourceFile };
-
-export type Source = {
-  title: string;
-  handle?: Directory;
-  localPath?: string;
-  files: Map<string, SourceFile>;
-  issues: Issue[];
-  desktopCandidateCount?: number;
-  desktopChapters?: ChapterPreview[];
-};
-
-const readFile = (f: SourceFile) =>
-  withinTime(
-    f instanceof File ? Promise.resolve(f) : f.getFile(),
-    limits.ioTimeoutMs,
-    'Reading file',
-  );
 
 const scanned = new WeakMap<SourceFile, Promise<{ file: File; width: number; height: number }>>();
 
@@ -169,7 +143,7 @@ function scanImage(entry: SourceFile, signal?: AbortSignal) {
   if (!task) {
     task = (async () => {
       alive(signal);
-      const file = await readFile(entry);
+      const file = await readSourceFile(entry);
       if (!file.size) throw new Error('Empty file.');
       const size = await dimensions(file, signal);
       alive(signal);
@@ -196,18 +170,11 @@ export async function warmSources(
   for (const source of sources) {
     if (desktopAPI.isDesktop && source.localPath) continue;
     options.update?.({ phase: 'discover', done: source.files.size, total: 0, title: source.title });
-    const compare =
-      sort === 'name'
-        ? lexical.compare
-        : sort === 'reverse'
-          ? (a: string, b: string) => naturalOrder(b, a)
-          : naturalOrder;
+    const compare = chapterComparator(sort);
     const chapterKeys = [...chapterGroups(source).keys()];
     chapterKeys.sort(compare);
     const chapters = new Set(chapterKeys.slice(0, limits.warmChapters));
-    const entries = [...source.files].filter(([path]) =>
-      chapters.has(path.includes('/') ? path.split('/').slice(0, -1).join(' / ') : 'Root pages'),
-    );
+    const entries = [...source.files].filter(([path]) => chapters.has(chapterNameFromPath(path)));
     await pooled(
       entries,
       async ([, entry]) => {
@@ -292,9 +259,8 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
       'Image candidates per title',
     );
     source.files.set(path, entry);
-    const chapter = path.includes('/') ? path.split('/').slice(0, -1).join(' / ') : 'Root pages';
-    const isRootFile = !path.includes('/');
-    const isCover = isRootFile && /^(thumbnail|cover)\./i.test(path);
+    const chapter = chapterNameFromPath(path);
+    const isCover = isRootCover(path);
     if (!isCover && !chapterNames.has(chapter)) {
       chapterNames.add(chapter);
       assertAtMost(chapterNames.size, limits.chaptersPerTitle, 'Chapters per title');
@@ -349,7 +315,7 @@ export async function fromHandle(handle: Directory, options: ScanOptions = {}): 
           try {
             if (imageFile({ name: entry.name, type: '' })) add(path, entry as FileSystemFileHandle);
             else {
-              const file = await readFile(entry as FileSystemFileHandle);
+              const file = await readSourceFile(entry as FileSystemFileHandle);
               if (imageFile(file)) add(path, entry as FileSystemFileHandle);
             }
           } catch (e) {
@@ -621,9 +587,8 @@ export async function splitSource(source: Source): Promise<Source[]> {
 export function chapterGroups(source: Source) {
   const groups = new Map<string, number>();
   for (const path of source.files.keys()) {
-    const parts = path.split('/');
-    const name = parts.length === 1 ? 'Root pages' : parts.slice(0, -1).join(' / ');
-    if (parts.length === 1 && /^(thumbnail|cover)\./i.test(path) && source.files.size > 1) continue;
+    if (source.files.size > 1 && isRootCover(path)) continue;
+    const name = chapterNameFromPath(path);
     groups.set(name, (groups.get(name) || 0) + 1);
   }
   return groups;
@@ -855,7 +820,7 @@ export async function indexSource(
         const entry = source.files.get(page.path)!;
         const staged = scanned.get(entry);
         const measured = staged ? await staged : undefined;
-        const f = measured?.file || (await readFile(entry));
+        const f = measured?.file || (await readSourceFile(entry));
         alive(options.signal);
         if (!f.size) throw new Error('Empty file.');
         const cached = oldPages.get(page.path);
@@ -1004,7 +969,7 @@ export async function indexSource(
 
 async function cacheImportedCover(manga: Manga, candidates: SourceFile[]) {
   for (const entry of candidates) {
-    const cover = await readFile(entry)
+    const cover = await readSourceFile(entry)
       .then((file) => thumbnail(file))
       .catch(() => undefined);
     if (!cover) continue;
@@ -1227,33 +1192,6 @@ async function saveBackgroundDimensions(
   return true;
 }
 
-function computeChapterIndexOrder(chapterCount: number, priority?: number): number[] {
-  if (chapterCount <= 0) return [];
-  const order: number[] = [];
-  const visited = new Uint8Array(chapterCount);
-  if (priority !== undefined && priority >= 0 && priority < chapterCount) {
-    order.push(priority);
-    visited[priority] = 1;
-    for (let step = 1; step <= 10; step++) {
-      if (priority + step < chapterCount && !visited[priority + step]) {
-        order.push(priority + step);
-        visited[priority + step] = 1;
-      }
-      if (priority >= step && !visited[priority - step]) {
-        order.push(priority - step);
-        visited[priority - step] = 1;
-      }
-    }
-  }
-  for (let i = 0; i < chapterCount; i++) {
-    if (!visited[i]) {
-      order.push(i);
-      visited[i] = 1;
-    }
-  }
-  return order;
-}
-
 const backgroundJobs = new Map<string, BackgroundJob>();
 let backgroundRunning = false;
 let backgroundRetry: ReturnType<typeof setTimeout> | undefined;
@@ -1416,9 +1354,7 @@ async function reindexSavedFolder(manga: Manga, mode: 'hard' | 'startup') {
       manga.chapters.flatMap((chapter) => chapter.pages.map((page) => page.path)),
     );
     const hasNewPages = Array.from(source.files.keys()).some(
-      (path) =>
-        !oldPaths.has(path) &&
-        (source.files.size === 1 || path.includes('/') || !/^(thumbnail|cover)\./i.test(path)),
+      (path) => !oldPaths.has(path) && (source.files.size === 1 || !isRootCover(path)),
     );
     if (!hasNewPages) return manga;
   }

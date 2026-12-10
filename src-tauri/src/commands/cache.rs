@@ -61,48 +61,51 @@ pub fn hash_key(key: &str) -> String {
     format!("v_{:x}", hasher.finalize())
 }
 
-pub fn get_thumbnail_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+pub(crate) const THUMBNAIL_DIR: &str = "thumbnails";
+pub(crate) const VARIANT_DIR: &str = "variants";
+
+pub(crate) fn resolve_image_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map_err(|e| format!("Failed to resolve cache dir: {e}"))
+}
+
+fn ensure_cache_subdir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    let dir = resolve_image_cache_dir(app)?.join(name);
+    if !dir.exists() {
+        let _ = std::fs::create_dir_all(&dir);
+    }
+    Ok(dir)
+}
+
+pub(crate) fn normalize_thumbnail_size(size: u32) -> u32 {
+    match size {
+        768 | 1024 => size,
+        _ => 512,
+    }
+}
+
+pub(crate) fn thumbnail_filename(safe_id: &str, size: Option<u32>) -> String {
+    match size {
+        Some(size) => format!("{safe_id}_{size}.webp"),
+        None => format!("{safe_id}.webp"),
+    }
+}
+
+fn thumbnail_path(app: &AppHandle, id: &str, size: Option<u32>) -> Result<PathBuf, String> {
     if id.is_empty() {
         return Err("Thumbnail ID cannot be empty".into());
     }
-
     let safe_id = sanitize_id(id);
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("Failed to resolve cache dir: {e}"))?;
+    Ok(ensure_cache_subdir(app, THUMBNAIL_DIR)?.join(thumbnail_filename(&safe_id, size)))
+}
 
-    let thumb_dir = cache_dir.join("thumbnails");
-    if !thumb_dir.exists() {
-        let _ = std::fs::create_dir_all(&thumb_dir);
-    }
-
-    Ok(thumb_dir.join(format!("{}.webp", safe_id)))
+pub fn get_thumbnail_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    thumbnail_path(app, id, None)
 }
 
 pub fn get_sized_thumbnail_path(app: &AppHandle, id: &str, size: u32) -> Result<PathBuf, String> {
-    if id.is_empty() {
-        return Err("Thumbnail ID cannot be empty".into());
-    }
-
-    let safe_id = sanitize_id(id);
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("Failed to resolve cache dir: {e}"))?;
-
-    let thumb_dir = cache_dir.join("thumbnails");
-    if !thumb_dir.exists() {
-        let _ = std::fs::create_dir_all(&thumb_dir);
-    }
-
-    let norm_size = match size {
-        1024 => 1024,
-        768 => 768,
-        _ => 512,
-    };
-
-    Ok(thumb_dir.join(format!("{}_{}.webp", safe_id, norm_size)))
+    thumbnail_path(app, id, Some(normalize_thumbnail_size(size)))
 }
 
 pub fn get_variant_path(
@@ -112,17 +115,7 @@ pub fn get_variant_path(
     height: u32,
 ) -> Result<PathBuf, String> {
     let hash = hash_key(key);
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("Failed to resolve cache dir: {e}"))?;
-
-    let var_dir = cache_dir.join("variants");
-    if !var_dir.exists() {
-        let _ = std::fs::create_dir_all(&var_dir);
-    }
-
-    Ok(var_dir.join(format!("{}_{}x{}.webp", hash, width, height)))
+    Ok(ensure_cache_subdir(app, VARIANT_DIR)?.join(format!("{hash}_{width}x{height}.webp")))
 }
 
 #[tauri::command]
@@ -227,11 +220,8 @@ pub async fn get_thumbnail_url(
 
 /// Prunes image variants cache directory if size exceeds 500 MiB or 1,000 files.
 pub fn prune_cache(app: &AppHandle) -> Result<(), String> {
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("Failed to resolve cache dir: {e}"))?;
-    let var_dir = cache_dir.join("variants");
+    let cache_dir = resolve_image_cache_dir(app)?;
+    let var_dir = cache_dir.join(VARIANT_DIR);
     if !var_dir.exists() {
         return Ok(());
     }
@@ -283,16 +273,13 @@ pub fn delete_thumbnail_files_sync(app: &AppHandle, id: &str) {
 }
 
 pub fn clear_thumbnail_dirs_sync(app: &AppHandle) -> Result<(), String> {
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("Failed to resolve cache dir: {e}"))?;
+    let cache_dir = resolve_image_cache_dir(app)?;
 
-    let thumb_dir = cache_dir.join("thumbnails");
+    let thumb_dir = cache_dir.join(THUMBNAIL_DIR);
     if thumb_dir.exists() {
         let _ = std::fs::remove_dir_all(&thumb_dir);
     }
-    let var_dir = cache_dir.join("variants");
+    let var_dir = cache_dir.join(VARIANT_DIR);
     if var_dir.exists() {
         let _ = std::fs::remove_dir_all(&var_dir);
     }
@@ -357,8 +344,8 @@ pub async fn get_storage_stats(app: AppHandle) -> Result<StorageStats, String> {
 
         let mut cache_bytes = 0u64;
         if let Ok(cache_dir) = app.path().app_cache_dir() {
-            cache_bytes += dir_size(&cache_dir.join("thumbnails"));
-            cache_bytes += dir_size(&cache_dir.join("variants"));
+            cache_bytes += dir_size(&cache_dir.join(THUMBNAIL_DIR));
+            cache_bytes += dir_size(&cache_dir.join(VARIANT_DIR));
         }
 
         let total_bytes = db_bytes + cache_bytes;
@@ -597,6 +584,20 @@ mod tests {
 
         // Empty string returns empty
         assert_eq!(sanitize_id(""), "");
+    }
+
+    #[test]
+    fn test_thumbnail_cache_filenames() {
+        let id = sanitize_id("manga-1");
+        assert_eq!(thumbnail_filename(&id, None), format!("{id}.webp"));
+        for (requested, normalized) in [(320, 512), (512, 512), (768, 768), (1024, 1024)] {
+            assert_eq!(normalize_thumbnail_size(requested), normalized);
+            assert_eq!(
+                thumbnail_filename(&id, Some(normalize_thumbnail_size(requested))),
+                format!("{id}_{normalized}.webp")
+            );
+        }
+        assert_eq!(thumbnail_filename(&id, Some(320)), format!("{id}_320.webp"));
     }
 
     #[test]

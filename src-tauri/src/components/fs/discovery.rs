@@ -1,14 +1,17 @@
+use super::paths::{chapter_name_from_path, is_cover_filename};
 use super::roots::{AllowedRoots, save_persisted_roots};
-use super::scanner::{ScanHandle, ScanManager, parse_image_dimensions};
+use super::scanner::{
+    ScanHandle, ScanManager, collect_image_candidates, ignore_scan_directory,
+    parse_image_dimensions,
+};
 use super::sorting::natural_order;
 use super::types::{
     ALLOWED_IMAGE_EXTENSIONS, CandidateEntry, DiscoveredChapter, DiscoveredPage, DiscoveredTitle,
-    DiscoveryState, FsError, IGNORED_FOLDER_NAMES, LibraryDiscovery, MAX_DEPTH,
-    MAX_FILE_READ_BYTES, MAX_SCAN_FILES, SCAN_BATCH_SIZE, ScanProgressPayload,
+    DiscoveryState, FsError, LibraryDiscovery, MAX_FILE_READ_BYTES, SCAN_BATCH_SIZE,
+    ScanProgressPayload,
 };
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
@@ -111,23 +114,7 @@ pub async fn discover_library_core(
     let handle = scan_id.map(|id| scan_mgr.register(id));
     let cancel_flag = handle.as_ref().map(|h| std::sync::Arc::clone(&h.flag));
 
-    struct ScanGuard<'a> {
-        mgr: &'a ScanManager,
-        id: Option<&'a str>,
-    }
-    impl<'a> Drop for ScanGuard<'a> {
-        fn drop(&mut self) {
-            if let Some(id) = self.id {
-                self.mgr.unregister(id);
-            }
-        }
-    }
-    let _guard = ScanGuard {
-        mgr: &scan_mgr,
-        id: scan_id,
-    };
-
-    let check_cancelled = |handle: Option<&ScanHandle>| -> Result<(), FsError> {
+    let check_cancelled = |handle: Option<&ScanHandle<'_>>| -> Result<(), FsError> {
         if let Some(h) = handle {
             if h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow() {
                 return Err(FsError::Cancelled);
@@ -141,77 +128,13 @@ pub async fn discover_library_core(
     // Collect candidates off the main thread
     let root_clone = root.clone();
     let candidates = tauri::async_runtime::spawn_blocking(move || {
-        let mut list = Vec::new();
-        let walker = walkdir::WalkDir::new(&root_clone)
-            .max_depth(MAX_DEPTH)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|entry| {
-                if entry.depth() == 0 {
-                    return true;
-                }
-                let name = entry.file_name().to_string_lossy().to_lowercase();
-                if entry.file_type().is_dir() {
-                    if name.starts_with('.') || IGNORED_FOLDER_NAMES.contains(&name.as_str()) {
-                        return false;
-                    }
-                }
-                true
-            });
-
-        for entry_res in walker {
-            if let Some(ref cf) = cancel_flag {
-                if cf.load(std::sync::atomic::Ordering::Relaxed) {
-                    break;
-                }
-            }
-            if list.len() >= MAX_SCAN_FILES {
-                break;
-            }
-            let entry = match entry_res {
-                Ok(e) => e,
-                Err(_) => continue,
-            };
-
-            if !entry.file_type().is_file() {
-                continue;
-            }
-
-            let file_path = entry.path();
-            let ext = match file_path.extension() {
-                Some(e) => e.to_string_lossy().to_lowercase(),
-                None => continue,
-            };
-
-            if !ALLOWED_IMAGE_EXTENSIONS.contains(&ext.as_str()) {
-                continue;
-            }
-
-            let metadata = match entry.metadata() {
-                Ok(m) => m,
-                Err(_) => continue,
-            };
-
-            let rel_path = match file_path.strip_prefix(&root_clone) {
-                Ok(p) => p.to_string_lossy().replace('\\', "/"),
-                Err(_) => continue,
-            };
-
-            let modified = metadata
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as f64)
-                .unwrap_or(0.0);
-
-            list.push(CandidateEntry {
-                rel_path,
-                abs_path: file_path.to_path_buf(),
-                size: metadata.len(),
-                modified,
-            });
-        }
-        list
+        collect_image_candidates(
+            &root_clone,
+            cancel_flag.as_deref(),
+            ignore_scan_directory,
+            std::convert::identity,
+            |_| {},
+        )
     })
     .await
     .map_err(|e| FsError::Io(e.to_string()))?;
@@ -261,10 +184,8 @@ pub async fn discover_library_core(
                 {
                     return Err(FsError::Cancelled);
                 }
-                let (chapter, name) = match entry.rel_path.rsplit_once('/') {
-                    Some((parent, name)) => (parent.replace('/', " / "), name),
-                    None => ("Root pages".to_string(), entry.rel_path.as_str()),
-                };
+                let chapter = chapter_name_from_path(&entry.rel_path);
+                let name = entry.rel_path.rsplit('/').next().unwrap_or_default();
                 *counts.entry(chapter).or_insert(0) += 1;
                 pages.push(DiscoveredPage {
                     name: name.to_owned(),
@@ -359,30 +280,19 @@ pub async fn discover_library_core(
             (root_folder_name.clone(), entry.rel_path.clone())
         };
 
-        let title_parts: Vec<&str> = rel_to_title.split('/').collect();
-        let page_file_name = title_parts
-            .last()
-            .copied()
-            .unwrap_or(&rel_to_title)
-            .to_string();
-
-        let is_root_file = title_parts.len() == 1;
-        let is_cover_name = is_root_file
-            && (page_file_name.to_lowercase().starts_with("cover.")
-                || page_file_name.to_lowercase().starts_with("thumbnail."));
-
-        if is_cover_name {
+        let page_file_name = rel_to_title
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        if !rel_to_title.contains('/') && is_cover_filename(&page_file_name) {
             title_covers.insert(
                 title_name.clone(),
                 Some(entry.abs_path.to_string_lossy().to_string()),
             );
         }
 
-        let chapter_name = if is_root_file {
-            "Root pages".to_string()
-        } else {
-            title_parts[..title_parts.len() - 1].join(" / ")
-        };
+        let chapter_name = chapter_name_from_path(&rel_to_title);
 
         let page = DiscoveredPage {
             name: page_file_name,

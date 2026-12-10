@@ -19,6 +19,7 @@ pub mod protocol;
 pub mod repo;
 #[path = "components/storage/mod.rs"]
 pub mod storage;
+mod time;
 #[path = "components/validation/mod.rs"]
 pub mod validation;
 

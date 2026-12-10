@@ -3,6 +3,69 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 #[test]
+fn test_collect_image_candidates_filters_and_cancels() {
+    let temp = std::env::temp_dir().join(format!(
+        "manga_candidates_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let root = temp.join(".manga");
+    for (path, data) in [
+        ("01.JPG", b"root".as_slice()),
+        ("Chapter 1/02.png", b"nested".as_slice()),
+        (".hidden/03.jpg", b"x".as_slice()),
+        ("NODE_MODULES/04.png", b"x".as_slice()),
+        ("README.txt", b"x".as_slice()),
+    ] {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, data).unwrap();
+    }
+    for ignore in [
+        ignore_scan_directory as fn(&Path) -> bool,
+        is_ignored_directory,
+    ] {
+        let candidates =
+            collect_image_candidates(&root, None, ignore, std::convert::identity, |_| {
+                panic!("scan issue")
+            });
+        let mut found: Vec<_> = candidates
+            .iter()
+            .map(|entry| (entry.rel_path.as_str(), entry.size))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, [("01.JPG", 4), ("Chapter 1/02.png", 6)]);
+        assert!(candidates.iter().all(|entry| entry.modified > 0.0));
+    }
+    let cancel = std::sync::atomic::AtomicBool::new(true);
+    assert!(
+        collect_image_candidates(
+            &root,
+            Some(&cancel),
+            ignore_scan_directory,
+            std::convert::identity,
+            |_| panic!("scan issue"),
+        )
+        .is_empty()
+    );
+    let mut walked_error = false;
+    collect_image_candidates(
+        &root.join("missing"),
+        None,
+        ignore_scan_directory,
+        std::convert::identity,
+        |issue| {
+            walked_error = matches!(issue, CandidateScanIssue::Walk(_));
+        },
+    );
+    assert!(walked_error);
+    std::fs::remove_dir_all(temp).unwrap();
+}
+
+#[test]
 fn test_natural_order_chapters() {
     assert_eq!(natural_order("Chapter 1", "Chapter 2"), Ordering::Less);
     assert_eq!(natural_order("Chapter 2", "Chapter 10"), Ordering::Less);
@@ -324,7 +387,15 @@ fn test_scan_manager_atomic_cancellation() {
     assert!(*handle.receiver.borrow());
     assert!(mgr.is_cancelled("scan-123"));
 
-    mgr.unregister("scan-123");
+    drop(handle);
+    assert!(!mgr.cancel("scan-123"));
+
+    let old = mgr.register("scan-123");
+    let replacement = mgr.register("scan-123");
+    drop(old);
+    assert!(mgr.cancel("scan-123"));
+    assert!(*replacement.receiver.borrow());
+    drop(replacement);
     assert!(!mgr.cancel("scan-123"));
 }
 
