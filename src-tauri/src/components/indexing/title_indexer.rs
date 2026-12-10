@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::commands::fs::{
     AllowedRoots, CandidateScanIssue, MAX_SCAN_FILES, SCAN_BATCH_SIZE, chapter_name_from_path,
     collect_image_candidates, ignore_scan_directory, is_cover_filename, natural_order,
-    parse_image_dimensions, with_background_io,
+    parse_image_dimensions, scan_cancelled, with_background_io,
 };
 
 use super::background::BackgroundQueueState;
@@ -134,10 +134,10 @@ async fn index_title(
 
     let is_cancelled = || -> bool {
         if let Some((flag, rx)) = external_cancel {
-            return flag.load(Ordering::Relaxed) || *rx.borrow();
+            return scan_cancelled(flag, rx);
         }
         if let Some(ref h) = owned_handle {
-            return h.flag.load(Ordering::Relaxed) || *h.receiver.borrow();
+            return h.is_cancelled();
         }
         false
     };

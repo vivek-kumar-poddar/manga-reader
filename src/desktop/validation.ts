@@ -1,6 +1,5 @@
 import { parseSharedSettings } from '../settingsFields';
 import { defaults, type Manga, type Page, type Position, type Settings } from '../model';
-import { desktopAPI } from '../tauriBridge';
 import { findPageByPath, findUniquePageByName } from '../readingPosition';
 
 export class ValidationError extends Error {
@@ -78,21 +77,4 @@ export function validateBackup(value: unknown): { manga: Manga[]; settings: Sett
     manga: obj.manga as Manga[],
     settings: parseSettings(obj.settings),
   };
-}
-
-export async function validateBackupAsync(
-  value: unknown,
-): Promise<{ manga: Manga[]; settings: Settings }> {
-  const jsonStr = typeof value === 'string' ? value : JSON.stringify(value);
-  if (desktopAPI.validateBackup) {
-    const validated = (await desktopAPI.validateBackup(jsonStr)) as {
-      manga: Manga[];
-      settings: Settings;
-    };
-    return {
-      manga: validated.manga || [],
-      settings: parseSettings(validated.settings),
-    };
-  }
-  return validateBackup(value);
 }

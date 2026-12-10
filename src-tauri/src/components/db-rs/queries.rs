@@ -4,6 +4,9 @@ use super::models::{
     LibraryViewDto, MangaDetailsChapterDto, MangaDetailsDto, MangaRecord, OpenReaderRequest,
     PageDimensionUpdate, PageRecord, PositionRecord, SaveMangaResult, SummaryRecord,
 };
+use super::reading_rows::{
+    UPSERT_PROGRESS, bookmark_chapter_id, insert_bookmark, load_chapter_bookmarks,
+};
 use super::schema::insert_or_replace_manga;
 use crate::time::unix_time_millis;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -524,17 +527,7 @@ pub fn save_progress(
     let now = unix_time_millis() as f64;
 
     tx.execute(
-        r#"
-        INSERT INTO progress (manga_id, chapter_id, chapter_name, read, page, path, fraction, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-        ON CONFLICT(manga_id, chapter_id) DO UPDATE SET
-            chapter_name = excluded.chapter_name,
-            read = excluded.read,
-            page = excluded.page,
-            path = excluded.path,
-            fraction = excluded.fraction,
-            updated_at = excluded.updated_at
-        "#,
+        UPSERT_PROGRESS,
         params![
             manga_id,
             ch_id,
@@ -553,27 +546,7 @@ pub fn save_progress(
             params![manga_id, ch_id, ch_name],
         )?;
         for bm in bms {
-            let is_manga_bm = if bm.manga_bookmark.unwrap_or(false) {
-                1
-            } else {
-                0
-            };
-            tx.execute(
-                r#"
-                INSERT INTO bookmarks (manga_id, chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                "#,
-                params![
-                    manga_id,
-                    ch_id,
-                    ch_name,
-                    bm.page as i64,
-                    bm.path,
-                    bm.fraction,
-                    is_manga_bm,
-                    bm.timestamp.unwrap_or(now),
-                ],
-            )?;
+            insert_bookmark(&tx, manga_id, &ch_id, &ch_name, bm, now)?;
         }
     }
 
@@ -601,13 +574,7 @@ pub fn add_bookmark(
         0
     };
 
-    let chapter_id: String = tx
-        .query_row(
-            "SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND (name = ?2 OR chapter_id = ?2) LIMIT 1",
-            params![manga_id, chapter_name],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| chapter_name.to_string());
+    let chapter_id = bookmark_chapter_id(&tx, manga_id, chapter_name);
 
     let exists: bool = if is_manga_bm == 1 {
         tx.query_row(
@@ -634,45 +601,10 @@ pub fn add_bookmark(
 
     if !exists {
         let now = unix_time_millis() as f64;
-
-        tx.execute(
-            r#"
-            INSERT INTO bookmarks (manga_id, chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-            "#,
-            params![
-                manga_id,
-                chapter_id,
-                chapter_name,
-                position.page as i64,
-                position.path,
-                position.fraction,
-                is_manga_bm,
-                position.timestamp.unwrap_or(now),
-            ],
-        )?;
+        insert_bookmark(&tx, manga_id, &chapter_id, chapter_name, position, now)?;
     }
 
-    let mut result = Vec::new();
-    {
-        let mut stmt = tx.prepare(
-            "SELECT page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 AND (chapter_id = ?2 OR chapter_name = ?3) ORDER BY id ASC",
-        )?;
-        let rows = stmt.query_map(params![manga_id, chapter_id, chapter_name], |row| {
-            let is_mb: i64 = row.get(3)?;
-            Ok(PositionRecord {
-                page: row.get::<_, i64>(0)? as u32,
-                path: row.get(1)?,
-                fraction: row.get(2)?,
-                manga_bookmark: Some(is_mb == 1),
-                timestamp: Some(row.get(4)?),
-            })
-        })?;
-
-        for r in rows {
-            result.push(r?);
-        }
-    }
+    let result = load_chapter_bookmarks(&tx, manga_id, &chapter_id, chapter_name)?;
     tx.commit()?;
     Ok(result)
 }
@@ -690,13 +622,7 @@ pub fn remove_bookmark(
         0
     };
 
-    let chapter_id: String = tx
-        .query_row(
-            "SELECT chapter_id FROM chapters WHERE manga_id = ?1 AND (name = ?2 OR chapter_id = ?2) LIMIT 1",
-            params![manga_id, chapter_name],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| chapter_name.to_string());
+    let chapter_id = bookmark_chapter_id(&tx, manga_id, chapter_name);
 
     if is_manga_bm == 1 {
         tx.execute(
@@ -715,26 +641,7 @@ pub fn remove_bookmark(
         )?;
     }
 
-    let mut result = Vec::new();
-    {
-        let mut stmt = tx.prepare(
-            "SELECT page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 AND (chapter_id = ?2 OR chapter_name = ?3) ORDER BY id ASC",
-        )?;
-        let rows = stmt.query_map(params![manga_id, chapter_id, chapter_name], |row| {
-            let is_mb: i64 = row.get(3)?;
-            Ok(PositionRecord {
-                page: row.get::<_, i64>(0)? as u32,
-                path: row.get(1)?,
-                fraction: row.get(2)?,
-                manga_bookmark: Some(is_mb == 1),
-                timestamp: Some(row.get(4)?),
-            })
-        })?;
-
-        for r in rows {
-            result.push(r?);
-        }
-    }
+    let result = load_chapter_bookmarks(&tx, manga_id, &chapter_id, chapter_name)?;
     tx.commit()?;
     Ok(result)
 }

@@ -1,5 +1,6 @@
 use super::error::{DbError, DbResult};
 use super::models::{LegacyBackupPayload, MangaRecord, derive_chapter_id};
+use super::reading_rows::{INSERT_BOOKMARK, UPSERT_PROGRESS};
 use rusqlite::{Connection, Transaction, params};
 
 pub fn init_db(conn: &Connection) -> DbResult<()> {
@@ -388,19 +389,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
             }
         }
 
-        let mut upsert_progress_stmt = tx.prepare(
-            r#"
-            INSERT INTO progress (manga_id, chapter_id, chapter_name, read, page, path, fraction, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-            ON CONFLICT(manga_id, chapter_id) DO UPDATE SET
-                chapter_name = excluded.chapter_name,
-                read = excluded.read,
-                page = excluded.page,
-                path = excluded.path,
-                fraction = excluded.fraction,
-                updated_at = excluded.updated_at
-            "#,
-        )?;
+        let mut upsert_progress_stmt = tx.prepare(UPSERT_PROGRESS)?;
 
         for (c_idx, c) in m.chapters.iter().enumerate() {
             let ch_id = derive_chapter_id(&m.id, c, c_idx);
@@ -481,12 +470,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
 
         let mut delete_bm_chapter_stmt =
             tx.prepare("DELETE FROM bookmarks WHERE manga_id = ?1 AND chapter_id = ?2")?;
-        let mut insert_bm_stmt = tx.prepare(
-            r#"
-            INSERT INTO bookmarks (manga_id, chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-            "#,
-        )?;
+        let mut insert_bm_stmt = tx.prepare(INSERT_BOOKMARK)?;
 
         for ch_id in existing_bookmarks.keys() {
             if !current_chapter_ids.contains(ch_id.as_str()) {

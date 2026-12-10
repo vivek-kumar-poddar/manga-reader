@@ -1,4 +1,15 @@
-import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
+import {
+  maxPlaybackSeconds,
+  minPlaybackSeconds,
+  parsePlaybackInput,
+  selectPlaybackPreset,
+} from '../playbackSettings';
+import {
+  maxWidthOptions,
+  pageFittingOptions,
+  playbackSpeedOptions,
+  readingModeOptions,
+} from '../readerOptions';
 import Dropdown from '../Dropdown';
 import type { Settings } from '../data';
 
@@ -145,17 +156,11 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               onChange={(e) =>
                 setSettings({
                   ...s,
-                  customSeconds: e.target.value === 'custom',
-                  ...(e.target.value !== 'custom' ? { seconds: Number(e.target.value) } : {}),
+                  ...selectPlaybackPreset(e.target.value, s.seconds),
                 })
               }
             >
-              {[2, 3, 4, 5].map((n) => (
-                <option value={n} key={n}>
-                  {n} seconds
-                </option>
-              ))}
-              <option value="custom">Custom</option>
+              {playbackSpeedOptions(' seconds')}
             </Dropdown>
           </div>
         </div>
@@ -174,13 +179,11 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
                   s.mode === 'continuous' ? 'Custom seconds per screen' : 'Custom seconds per page'
                 }
                 type="number"
-                min="0.5"
-                max="120"
+                min={minPlaybackSeconds}
+                max={maxPlaybackSeconds}
                 step="0.5"
                 value={s.seconds}
-                onChange={(e) =>
-                  change('seconds', Math.min(120, Math.max(0.5, Number(e.target.value) || 3)))
-                }
+                onChange={(e) => change('seconds', parsePlaybackInput(e.target.value))}
               />
             </div>
           </div>

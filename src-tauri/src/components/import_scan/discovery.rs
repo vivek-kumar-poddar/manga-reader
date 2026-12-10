@@ -1,17 +1,12 @@
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
 use tauri::AppHandle;
 
 use crate::commands::config::record_opened_root_sync;
 use crate::commands::fs::{FsError, LibraryDiscovery, discover_library_core};
-use crate::commands::window::ImportProgress;
+use crate::commands::window::{ImportProgress, ImportProgressThrottle};
 use crate::import::ChapterPreviewDto;
 use crate::indexing::ScanProgress;
 
 use super::types::DesktopSourceDiscoveryDto;
-
-const DISCOVERY_PROGRESS_THROTTLE: Duration = Duration::from_millis(80);
 
 pub fn extract_folder_title(folder_path: &str) -> String {
     let trimmed = folder_path.trim().trim_end_matches(['/', '\\']);
@@ -67,30 +62,11 @@ pub async fn discover_desktop_source_core(
     let taskbar_progress = ImportProgress::start(app);
     let folder_title = extract_folder_title(folder_path);
 
-    let last_emit = Mutex::new(None::<Instant>);
+    let throttle = ImportProgressThrottle::default();
     let progress_cb = |done: usize, total: usize| -> Result<(), ()> {
-        let should_emit = {
-            let mut last = last_emit.lock().unwrap();
-            let now = Instant::now();
-            let at_boundary = done == 0 || (total > 0 && done >= total);
-            let elapsed = last
-                .map(|t| now.duration_since(t) >= DISCOVERY_PROGRESS_THROTTLE)
-                .unwrap_or(true);
-            if at_boundary || elapsed {
-                *last = Some(now);
-                true
-            } else {
-                false
-            }
-        };
-
-        if should_emit {
-            let taskbar = if total > 0 {
-                (done as f64 / total as f64).clamp(0.0, 1.0)
-            } else {
-                2.0
-            };
-            taskbar_progress.update(taskbar);
+        let at_boundary = done == 0 || (total > 0 && done >= total);
+        if throttle.should_emit("discover", at_boundary)? {
+            taskbar_progress.update_counts(done, total);
             on_progress(ScanProgress {
                 phase: "discover".to_string(),
                 done,

@@ -4,6 +4,7 @@ pub mod error;
 pub mod models;
 pub mod queries;
 mod reader_session;
+mod reading_rows;
 pub mod schema;
 pub mod state;
 

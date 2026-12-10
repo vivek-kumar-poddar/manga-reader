@@ -1,3 +1,4 @@
+import { subscribeStorageSync } from '../sync';
 import { WebHeader } from './WebHeader';
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -15,7 +16,6 @@ import {
   toggleMangaBookmark as toggleMangaBookmarkRepo,
   markAllChapters,
   access,
-  syncChannel,
   errorMessage,
   type Summary,
   type Settings,
@@ -143,13 +143,11 @@ export function Library({
     if (!desktopAPI.isDesktop) {
       updateBookmarkedIds();
     }
-    const onSync = (e: MessageEvent) => {
-      if (e.data?.type === 'progress' || e.data?.type === 'library') updateBookmarkedIds();
-    };
-    syncChannel?.addEventListener('message', onSync);
+
+    const unsubscribe = subscribeStorageSync(updateBookmarkedIds);
     return () => {
       live = false;
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [library]);
 

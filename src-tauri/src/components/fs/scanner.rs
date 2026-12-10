@@ -91,6 +91,19 @@ pub struct ScanHandle<'a> {
     pub flag: Arc<AtomicBool>,
 }
 
+pub(crate) fn scan_cancelled(
+    flag: &AtomicBool,
+    receiver: &tokio::sync::watch::Receiver<bool>,
+) -> bool {
+    flag.load(Ordering::Relaxed) || *receiver.borrow()
+}
+
+impl ScanHandle<'_> {
+    pub(crate) fn is_cancelled(&self) -> bool {
+        scan_cancelled(&self.flag, &self.receiver)
+    }
+}
+
 impl Drop for ScanHandle<'_> {
     fn drop(&mut self) {
         let mut scans = self.manager.active_scans.lock().unwrap();

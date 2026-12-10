@@ -27,15 +27,10 @@ pub async fn prepare_chapter_core(
     let check_cancelled = |handle: Option<&crate::commands::fs::ScanHandle<'_>>,
                            ext: Option<&Arc<AtomicBool>>|
      -> Result<(), String> {
-        if let Some(h) = handle {
-            if h.flag.load(Ordering::Relaxed) || *h.receiver.borrow() {
-                return Err("Indexing cancelled".to_string());
-            }
-        }
-        if let Some(flag) = ext {
-            if flag.load(Ordering::Relaxed) {
-                return Err("Indexing cancelled".to_string());
-            }
+        if handle.is_some_and(crate::commands::fs::ScanHandle::is_cancelled)
+            || ext.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        {
+            return Err("Indexing cancelled".to_string());
         }
         Ok(())
     };

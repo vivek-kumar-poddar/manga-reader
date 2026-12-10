@@ -1,4 +1,5 @@
 import type { Settings } from './model';
+import { playbackSpeedPresets } from './playbackSettings';
 
 const fittingChoices: [Settings['layout'], string][] = [
   ['max', 'Max-width'],
@@ -29,4 +30,18 @@ export function readingModeOptions(scrollLabel: string) {
       {label}
     </option>
   ));
+}
+
+export function playbackSpeedOptions(unit: 's' | ' seconds') {
+  return [
+    ...playbackSpeedPresets.map((seconds) => (
+      <option key={seconds} value={seconds}>
+        {seconds}
+        {unit}
+      </option>
+    )),
+    <option key="custom" value="custom">
+      Custom
+    </option>,
+  ];
 }

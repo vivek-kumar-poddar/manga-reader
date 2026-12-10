@@ -33,31 +33,26 @@ export interface StorageSyncMessage {
   removal?: 'title' | 'all';
 }
 
-export const syncChannel =
+const syncChannel =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('manga-reader:sync') : null;
 
-var _localSyncListeners: Set<(msg: StorageSyncMessage) => void> | undefined;
-function getLocalSyncListeners(): Set<(msg: StorageSyncMessage) => void> {
-  return (_localSyncListeners ??= new Set());
+export function subscribeStorageSync(listener: (message: StorageSyncMessage) => void): () => void {
+  const receive = ({ data }: MessageEvent<StorageSyncMessage>) => {
+    if (data?.type === 'library' || data?.type === 'progress') listener(data);
+  };
+  syncChannel?.addEventListener('message', receive);
+  return () => syncChannel?.removeEventListener('message', receive);
 }
 
-export function onStorageSync(listener: (msg: StorageSyncMessage) => void): () => void {
-  const listeners = getLocalSyncListeners();
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+export function isLocalProgress(message: StorageSyncMessage): boolean {
+  return message.sameWindow === true && message.type === 'progress';
+}
+
+export function isLocalProgressSave(message: StorageSyncMessage): boolean {
+  return message.sameWindow === true && message.origin === 'progress-save';
 }
 
 export function broadcastSync(msg: StorageSyncMessage): void {
-  for (const listener of getLocalSyncListeners()) {
-    try {
-      listener(msg);
-    } catch (e) {
-      console.warn('Error in local storage sync listener:', e);
-    }
-  }
-
   if (syncChannel && typeof MessageEvent !== 'undefined') {
     try {
       syncChannel.dispatchEvent(

@@ -1,3 +1,4 @@
+import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { downloadBlob } from './downloadBlob';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
@@ -15,7 +16,6 @@ import {
   getStoredSettings,
   saveStoredSettings,
   ensureLibraryMigrated,
-  syncChannel,
   defaults,
   parseSettings,
   fromHandle,
@@ -115,15 +115,15 @@ export default function App() {
       );
     window.addEventListener('reader-storage-blocked', blocked);
     let scheduled = false;
-    const onSync = (e: MessageEvent) => {
-      if (scheduled || (e.data?.sameWindow && e.data?.origin === 'progress-save')) return;
+
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (scheduled || isLocalProgressSave(data)) return;
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;
         void refresh().catch((error) => notify(errorMessage(error)));
       });
-    };
-    syncChannel?.addEventListener('message', onSync);
+    });
 
     const init = async () => {
       try {
@@ -149,7 +149,7 @@ export default function App() {
 
     return () => {
       window.removeEventListener('reader-storage-blocked', blocked);
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [refresh]);
 

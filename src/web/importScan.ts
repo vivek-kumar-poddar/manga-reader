@@ -1,3 +1,4 @@
+import { prepareNativeChapter } from '../tauri-bridge/prepareNativeChapter';
 import { readSourceFile } from './readSourceFile';
 import { computeChapterIndexOrder } from './indexing/chapterOrder';
 import { chapterNameFromPath, isRootCover } from './indexing/chapterPaths';
@@ -25,7 +26,6 @@ import { readImageHeader } from '../tauri-bridge/imageHeaders';
 import {
   db,
   getManga,
-  listLibrary,
   saveManga,
   getMangaIdb,
   saveMangaIdb,
@@ -1013,40 +1013,7 @@ export async function prepareChapter(m: Manga, index: number, options: PrepareCh
   }
 
   if (desktopAPI.isDesktop && desktopAPI.prepareChapter) {
-    const dto = await desktopAPI.prepareChapter(
-      m.id,
-      index,
-      (prog) => {
-        alive(options.signal);
-        options.update?.({
-          phase: 'index',
-          done: prog.done,
-          total: prog.total,
-          title: chapter.name,
-        });
-      },
-      options.signal,
-    );
-    alive(options.signal);
-    if (dto.pages.length > 0) {
-      m.chapters[index] = {
-        ...chapter,
-        pages: dto.pages.map((p) => ({
-          name: p.name,
-          path: p.path,
-          width: p.width,
-          height: p.height,
-          size: p.size,
-          modified: p.modified,
-          dimensionsPending: p.dimensionsPending,
-        })),
-      };
-    }
-    if (dto.updated) {
-      m.updatedAt = dto.updatedAt;
-      m.revision = dto.revision;
-    }
-    return dto.issues;
+    return prepareNativeChapter(m, index, chapter, options);
   }
 
   const issues = await measurePendingPages(m, chapter.name, pending, options);

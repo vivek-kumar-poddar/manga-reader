@@ -1,3 +1,4 @@
+import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { WebHeader } from './app-tsx/WebHeader';
 import { observeThumbnail } from './observeThumbnail';
 import { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,6 @@ import {
   fileFor,
   access,
   errorMessage,
-  syncChannel,
   type Manga,
   type Page,
   type Position,
@@ -243,15 +243,15 @@ export function BookmarkShelf({
       loadBookmarks(true);
     };
     loadBookmarks();
-    const onSync = (event: MessageEvent) => {
-      if (event.data?.sameWindow && event.data?.origin === 'progress-save') return;
-      if (event.data?.type === 'progress' || event.data?.type === 'library') loadBookmarks();
-    };
-    syncChannel?.addEventListener('message', onSync);
+
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (isLocalProgressSave(data)) return;
+      loadBookmarks();
+    });
     return () => {
       live = false;
       loadMore.current = () => {};
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [carousel, sortBy, tab]);
 
@@ -313,14 +313,14 @@ export function BookmarkShelf({
         });
     }
     loadBookmarks();
-    const onSync = (e: MessageEvent) => {
-      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
-      if (e.data?.type === 'progress' || e.data?.type === 'library') loadBookmarks();
-    };
-    syncChannel?.addEventListener('message', onSync);
+
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (isLocalProgressSave(data)) return;
+      loadBookmarks();
+    });
     return () => {
       live = false;
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [library]);
 
@@ -343,21 +343,11 @@ export function BookmarkShelf({
           return timeA - timeB;
         });
       case 'title-asc':
-        return list.sort((a, b) => {
-          const cmp = bookmarkCollator.compare(a.manga.title, b.manga.title);
-          if (cmp !== 0) return cmp;
-          return a.chapter - b.chapter || a.position.page - b.position.page;
-        });
       case 'title-desc':
-        return list.sort((a, b) => {
-          const cmp = bookmarkCollator.compare(b.manga.title, a.manga.title);
-          if (cmp !== 0) return cmp;
-          return a.chapter - b.chapter || a.position.page - b.position.page;
-        });
       case 'chapter':
         return list.sort((a, b) => {
           const cmp = bookmarkCollator.compare(a.manga.title, b.manga.title);
-          if (cmp !== 0) return cmp;
+          if (cmp !== 0) return sort === 'title-desc' ? -cmp : cmp;
           return a.chapter - b.chapter || a.position.page - b.position.page;
         });
       default:

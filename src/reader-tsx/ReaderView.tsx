@@ -1,3 +1,4 @@
+import { subscribeStorageSync, isLocalProgress } from '../sync';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronRight, X } from 'lucide-react';
@@ -12,7 +13,6 @@ import {
   access,
   accessCache,
   sessionFiles,
-  syncChannel,
   saveManga,
   addBookmark,
   removeBookmark,
@@ -246,17 +246,17 @@ export function ReaderView({
       clearTimeout(fallbackTimer);
       setAllowed(initialAllowed);
     }
-    const onSync = (e: MessageEvent) => {
-      if (e.data?.sameWindow && e.data?.type === 'progress') return;
-      if (!e.data?.id || e.data.id === manga.id) {
+
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (isLocalProgress(data)) return;
+      if (!data.id || data.id === manga.id) {
         void verify();
       }
-    };
-    syncChannel?.addEventListener('message', onSync);
+    });
     return () => {
       live = false;
       clearTimeout(fallbackTimer);
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [manga.id, manga.updatedAt, initialAllowed]);
 

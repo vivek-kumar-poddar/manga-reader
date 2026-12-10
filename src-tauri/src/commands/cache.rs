@@ -359,6 +359,43 @@ pub async fn get_storage_stats(app: AppHandle) -> Result<StorageStats, String> {
     .map_err(|e| e.to_string())?
 }
 
+fn export_extension_allowed(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extensions
+                .iter()
+                .any(|allowed| extension.eq_ignore_ascii_case(allowed))
+        })
+}
+
+async fn pick_export_destination(
+    app: AppHandle,
+    default_name: String,
+    extensions: &[&str],
+    extension_error: &str,
+) -> Result<Option<PathBuf>, String> {
+    let file = tokio::task::spawn_blocking(move || {
+        let mut builder = app.dialog().file();
+        if !default_name.is_empty() {
+            builder = builder.set_file_name(&default_name);
+        }
+        builder.blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog task join error: {e}"))?;
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file
+        .into_path()
+        .map_err(|e| format!("Invalid selected file path: {e}"))?;
+    if !export_extension_allowed(&path, extensions) {
+        return Err(extension_error.to_string());
+    }
+    Ok(Some(path))
+}
+
 #[tauri::command]
 pub async fn save_file_dialog(
     app: AppHandle,
@@ -381,43 +418,28 @@ pub async fn save_file_dialog(
         .unwrap_or("export.txt")
         .to_string();
 
-    let app_clone = app.clone();
-    let path_opt = tokio::task::spawn_blocking(move || {
-        let mut builder = app_clone.dialog().file();
-        if !safe_default.is_empty() {
-            builder = builder.set_file_name(&safe_default);
+    let Some(path) = pick_export_destination(
+        app,
+        safe_default,
+        &["json", "txt"],
+        "Only .json and .txt exports are permitted",
+    )
+    .await?
+    else {
+        return Ok(false);
+    };
+
+    tokio::task::spawn_blocking(move || {
+        if let Some(report) = report {
+            crate::commands::fs::write_atomic_with(&path, |file| report.write_to(file))
+        } else {
+            crate::commands::fs::write_atomic(&path, content.unwrap_or_default().as_bytes())
         }
-        builder.blocking_save_file()
     })
     .await
-    .map_err(|e| format!("Dialog task join error: {e}"))?;
-
-    if let Some(file_path) = path_opt {
-        let pb = file_path
-            .into_path()
-            .map_err(|e| format!("Invalid selected file path: {e}"))?;
-        let ext = pb
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase())
-            .unwrap_or_default();
-        if ext != "json" && ext != "txt" {
-            return Err("Only .json and .txt exports are permitted".to_string());
-        }
-        tokio::task::spawn_blocking(move || {
-            if let Some(report) = report {
-                crate::commands::fs::write_atomic_with(&pb, |file| report.write_to(file))
-            } else {
-                crate::commands::fs::write_atomic(&pb, content.unwrap_or_default().as_bytes())
-            }
-        })
-        .await
-        .map_err(|e| format!("Write task join error: {e}"))?
-        .map_err(|e| format!("Failed to write file: {e}"))?;
-        Ok(true)
-    } else {
-        Ok(false)
-    }
+    .map_err(|e| format!("Write task join error: {e}"))?
+    .map_err(|e| format!("Failed to write file: {e}"))?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -426,49 +448,34 @@ pub async fn export_backup_to_file(app: AppHandle) -> Result<bool, String> {
         .try_state::<crate::db::DbState>()
         .ok_or_else(|| "Database state not initialized".to_string())?;
 
-    let app_clone = app.clone();
-    let path_opt = tokio::task::spawn_blocking(move || {
-        app_clone
-            .dialog()
-            .file()
-            .set_file_name("manga-reader-backup.json")
-            .blocking_save_file()
+    let Some(path) = pick_export_destination(
+        app.clone(),
+        "manga-reader-backup.json".to_owned(),
+        &["json"],
+        "Only .json backup exports are permitted",
+    )
+    .await?
+    else {
+        return Ok(false);
+    };
+
+    static EXPORT_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let _permit = EXPORT_SLOT
+        .acquire()
+        .await
+        .map_err(|error| error.to_string())?;
+    db.read_isolated(move |conn| {
+        use std::io::Write;
+        crate::commands::fs::write_atomic_with(&path, |file| {
+            let mut writer = std::io::BufWriter::new(file);
+            crate::db::write_backup_json(conn, &mut writer).map_err(std::io::Error::other)?;
+            writer.flush()
+        })
+        .map_err(|e| crate::db::DbError::Io(e.to_string()))
     })
     .await
-    .map_err(|e| format!("Dialog task join error: {e}"))?;
-
-    if let Some(file_path) = path_opt {
-        let pb = file_path
-            .into_path()
-            .map_err(|e| format!("Invalid selected file path: {e}"))?;
-        let ext = pb
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase())
-            .unwrap_or_default();
-        if ext != "json" {
-            return Err("Only .json backup exports are permitted".to_string());
-        }
-        static EXPORT_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-        let _permit = EXPORT_SLOT
-            .acquire()
-            .await
-            .map_err(|error| error.to_string())?;
-        db.read_isolated(move |conn| {
-            use std::io::Write;
-            crate::commands::fs::write_atomic_with(&pb, |file| {
-                let mut writer = std::io::BufWriter::new(file);
-                crate::db::write_backup_json(conn, &mut writer).map_err(std::io::Error::other)?;
-                writer.flush()
-            })
-            .map_err(|e| crate::db::DbError::Io(e.to_string()))
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-        Ok(true)
-    } else {
-        Ok(false)
-    }
+    .map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 pub fn read_and_validate_backup_file(
@@ -622,6 +629,20 @@ mod tests {
             "Hash key must be 66-char prefixed SHA-256 string"
         );
         assert!(hash1[2..].chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn test_export_destination_extensions() {
+        let report = &["json", "txt"];
+        let backup = &["json"];
+        assert!(export_extension_allowed(Path::new("library.JSON"), backup));
+        assert!(export_extension_allowed(Path::new("report.TXT"), report));
+        assert!(!export_extension_allowed(Path::new("report.txt"), backup));
+        assert!(!export_extension_allowed(
+            Path::new("report.txt.exe"),
+            report
+        ));
+        assert!(!export_extension_allowed(Path::new("report"), report));
     }
 
     #[test]

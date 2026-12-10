@@ -16,20 +16,10 @@ const host = process.env.TAURI_DEV_HOST;
 
 const srcDir = path.resolve(__dirname, 'src');
 
-const platformModules = [
-  ['data', 'data.desktop.ts', 'data.web.ts'],
-  ['storage', 'desktop/storageClient.ts', 'web/storage.ts'],
-  ['importScan', 'desktop/importScanClient.ts', 'web/importScan.ts'],
-  ['validation', 'desktop/validation.ts', 'web/validation.ts'],
-].map(([name, desktop, web]) => ({
-  name,
-  replacement: path.resolve(srcDir, isDesktop ? desktop : web),
-}));
+const platformDataEntry = path.resolve(srcDir, isDesktop ? 'data.desktop.ts' : 'data.web.ts');
 
 function platformEntryPlugin(desktop: boolean): Plugin {
-  const activeMap = new Map(
-    platformModules.map(({ name, replacement }) => [path.resolve(srcDir, name), replacement]),
-  );
+  const dataRequest = path.resolve(srcDir, 'data');
   return {
     name: 'platform-entry',
     enforce: 'pre',
@@ -37,7 +27,7 @@ function platformEntryPlugin(desktop: boolean): Plugin {
       if (!importer || !source.startsWith('.')) return null;
       const cleanImporter = importer.split('?')[0];
       const resolved = path.resolve(path.dirname(cleanImporter), source).replace(/\.(ts|tsx)$/, '');
-      return activeMap.get(resolved) ?? null;
+      return resolved === dataRequest ? platformDataEntry : null;
     },
     transformIndexHtml(html) {
       const entry = desktop ? '/src/main.desktop.tsx' : '/src/main.web.tsx';
@@ -59,10 +49,7 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      ...platformModules.map(({ name, replacement }) => ({
-        find: new RegExp('^\\.\\/' + name + '$'),
-        replacement,
-      })),
+      { find: /^\.\/data$/, replacement: platformDataEntry },
       {
         find: /^@platform\/useImport$/,
         replacement: path.resolve(srcDir, isDesktop ? 'desktop/useImport.ts' : 'web/useImport.ts'),

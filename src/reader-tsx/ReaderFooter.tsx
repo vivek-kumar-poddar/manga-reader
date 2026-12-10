@@ -1,3 +1,10 @@
+import {
+  maxPlaybackSeconds,
+  minPlaybackSeconds,
+  parsePlaybackInput,
+  selectPlaybackPreset,
+} from '../playbackSettings';
+import { playbackSpeedOptions } from '../readerOptions';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -198,17 +205,11 @@ export function ReaderFooter({
                 onChange={(e) =>
                   onSetSettings({
                     ...s,
-                    customSeconds: e.target.value === 'custom',
-                    ...(e.target.value !== 'custom' ? { seconds: Number(e.target.value) } : {}),
+                    ...selectPlaybackPreset(e.target.value, s.seconds),
                   })
                 }
               >
-                {[2, 3, 4, 5].map((n) => (
-                  <option value={n} key={n}>
-                    {n}s
-                  </option>
-                ))}
-                <option value="custom">Custom</option>
+                {playbackSpeedOptions('s')}
               </Dropdown>
             </label>
             {s.customSeconds && (
@@ -222,14 +223,14 @@ export function ReaderFooter({
                       : 'Custom seconds per page'
                   }
                   type="number"
-                  min="0.5"
-                  max="120"
+                  min={minPlaybackSeconds}
+                  max={maxPlaybackSeconds}
                   step="0.5"
                   value={s.seconds}
                   onChange={(e) =>
                     onSetSettings({
                       ...s,
-                      seconds: Math.max(0.5, Math.min(120, Number(e.target.value) || 3)),
+                      seconds: parsePlaybackInput(e.target.value),
                     })
                   }
                 />

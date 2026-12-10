@@ -1034,3 +1034,9 @@ The Windows title bar now uses a shared 35 px height. Source review confirmed th
 - Targeted Rust tests covered native image candidate filtering and cancellation, manga metadata and linked-path lookup, database deletion and clearing, and cache filename and containment rules.
 - Chromium verified the shared header on all three routes, imported local images and opened the reader, exercised both sets of reading controls, and restored a backup with progress and bookmarks. The native backup dialog's completion, cancellation, and error paths used mocked IPC.
 - Both production builds, both TypeScript targets, six chapter-priority fixtures, Cargo formatting, Clippy with warnings denied, and all 104 Rust tests passed.
+
+## Shared code refactor, third pass
+
+- Targeted checks covered web repository forwarding, native chapter preparation with mocked IPC, SQLite progress and bookmarks, storage sync, export extension policy, import progress and cancellation, and matching baseline validation and sorting.
+- Chromium verified a second tab receiving a new manga after image import, opening the reader, and changing playback presets and custom speed. Rust tests covered the save-dialog extension rules and atomic writes.
+- Both production builds, strict TypeScript checks, six chapter-priority cases, Cargo formatting, Clippy with warnings denied, and all 106 Rust tests passed.

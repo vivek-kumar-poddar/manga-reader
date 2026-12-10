@@ -1,11 +1,8 @@
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
 use tauri::{AppHandle, Manager};
 
 use crate::commands::diagnostics::{DiagnosticInput, DiagnosticsState};
 use crate::commands::fs::{ScanHandle, ScanManager};
-use crate::commands::window::ImportProgress;
+use crate::commands::window::{ImportProgress, ImportProgressThrottle};
 use crate::indexing::{
     IndexOptions, ScanIssue, ScanProgress, TitleDto, enqueue_and_spawn_background, index_title_core,
 };
@@ -13,8 +10,6 @@ use crate::indexing::{
 use super::types::{
     BatchImportReportDto, BatchImportRetryPlanDto, DesktopImportPlanInput, ImportedTitleSummaryDto,
 };
-
-const PROGRESS_THROTTLE: Duration = Duration::from_millis(80);
 
 pub fn display_plan_title(plan: &DesktopImportPlanInput) -> String {
     if let Some(ref t) = plan.title {
@@ -150,28 +145,14 @@ async fn run_import_plan(
         job_id: None,
         title: confirmed_title,
     };
-    let last_emit = Mutex::new(None::<(Instant, String)>);
+    let throttle = ImportProgressThrottle::default();
     let progress_cb = |mut progress: ScanProgress| -> Result<(), ()> {
         progress.title.clone_from(&plan_title);
-        {
-            let mut last = last_emit.lock().map_err(|_| ())?;
-            let now = Instant::now();
-            let at_end = progress.total > 0 && progress.done >= progress.total;
-            if !at_end
-                && last.as_ref().is_some_and(|(time, phase)| {
-                    *phase == progress.phase && now.duration_since(*time) < PROGRESS_THROTTLE
-                })
-            {
-                return Ok(());
-            }
-            *last = Some((now, progress.phase.clone()));
+        let at_end = progress.total > 0 && progress.done >= progress.total;
+        if !throttle.should_emit(&progress.phase, at_end)? {
+            return Ok(());
         }
-        let fraction = if progress.total > 0 {
-            (progress.done as f64 / progress.total as f64).clamp(0.0, 1.0)
-        } else {
-            2.0
-        };
-        taskbar.update(fraction);
+        taskbar.update_counts(progress.done, progress.total);
         on_progress(progress)
     };
     let external_cancel = handle.map(|handle| (&handle.flag, &handle.receiver));
@@ -210,11 +191,7 @@ pub async fn run_desktop_import_core(
     };
 
     let handle = owned_handle.as_ref();
-    let cancelled = || {
-        handle.is_some_and(|h| {
-            h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow()
-        })
-    };
+    let cancelled = || handle.is_some_and(ScanHandle::is_cancelled);
     let mut remaining = plans.iter().enumerate();
     while let Some((first_index, first_plan)) = remaining.next() {
         if cancelled() {

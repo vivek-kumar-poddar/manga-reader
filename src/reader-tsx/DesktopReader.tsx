@@ -1,7 +1,8 @@
+import { subscribeStorageSync, isLocalProgress } from '../sync';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useApp } from '../app-tsx';
-import { errorMessage, syncChannel } from '../data';
+import { errorMessage } from '../data';
 import { mangaPath } from '../paths';
 import { desktopAPI, type OpenReaderRequest, type OpenReaderResponse } from '../tauriBridge';
 import { LoadingGate, NoPagesGate, NotFoundGate } from './ReaderGates';
@@ -119,21 +120,20 @@ export function DesktopReader({ importPending }: { importPending: boolean }) {
       load(true);
     }
 
-    const onSync = (event: MessageEvent) => {
-      if (event.data?.sameWindow && event.data?.type === 'progress') return;
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (isLocalProgress(data)) return;
       const activeSession = sessionRef.current;
       const id =
         (activeSession?.routeKey === routeKey && activeSession.response?.manga.id) || mangaId;
-      if (event.data?.id && (id ? event.data.id !== id : event.data.type !== 'library')) return;
+      if (data.id && (id ? data.id !== id : data.type !== 'library')) return;
       clearTimeout(prefetchTimer);
       nextChapter.current = undefined;
       load();
-    };
-    syncChannel?.addEventListener('message', onSync);
+    });
     return () => {
       live = false;
       clearTimeout(prefetchTimer);
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [routeKey, mangaId, slug, chapterSegment, location.search, resetChapter, notify]);
 

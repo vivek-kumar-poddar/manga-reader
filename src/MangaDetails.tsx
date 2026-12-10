@@ -1,10 +1,11 @@
+import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { WebHeader } from './app-tsx/WebHeader';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Search, FolderSync } from 'lucide-react';
 import { Cover, useApp } from './app-tsx';
 import Dropdown from './Dropdown';
-import { getManga, errorMessage, syncChannel, access, type Manga } from './data';
+import { getManga, errorMessage, access, type Manga } from './data';
 import { desktopAPI, type MangaDetailsDto } from './tauriBridge';
 import { folderSlug, mangaPath } from './paths';
 
@@ -128,23 +129,23 @@ export default function MangaDetails() {
         void checkFolderAccess();
       }
     };
-    const onSync = (e: MessageEvent) => {
-      if (e.data?.sameWindow && e.data?.origin === 'progress-save') return;
-      if (!e.data?.id || e.data.id === summaryId) {
-        void load();
-        void checkFolderAccess();
-      }
-    };
+
     void load();
     void checkFolderAccess();
     window.addEventListener('focus', visible);
     document.addEventListener('visibilitychange', visible);
-    syncChannel?.addEventListener('message', onSync);
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (isLocalProgressSave(data)) return;
+      if (!data.id || data.id === summaryId) {
+        void load();
+        void checkFolderAccess();
+      }
+    });
     return () => {
       live = false;
       window.removeEventListener('focus', visible);
       document.removeEventListener('visibilitychange', visible);
-      syncChannel?.removeEventListener('message', onSync);
+      unsubscribe();
     };
   }, [summaryId, retry, checkFolderAccess]);
 

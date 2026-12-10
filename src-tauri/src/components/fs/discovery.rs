@@ -115,10 +115,8 @@ pub async fn discover_library_core(
     let cancel_flag = handle.as_ref().map(|h| std::sync::Arc::clone(&h.flag));
 
     let check_cancelled = |handle: Option<&ScanHandle<'_>>| -> Result<(), FsError> {
-        if let Some(h) = handle {
-            if h.flag.load(std::sync::atomic::Ordering::Relaxed) || *h.receiver.borrow() {
-                return Err(FsError::Cancelled);
-            }
+        if handle.is_some_and(ScanHandle::is_cancelled) {
+            return Err(FsError::Cancelled);
         }
         Ok(())
     };

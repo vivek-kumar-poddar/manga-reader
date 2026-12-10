@@ -1,7 +1,8 @@
+import { subscribeStorageSync } from '../sync';
 import { observeThumbnail } from '../observeThumbnail';
 import { useState, useEffect, useRef, memo } from 'react';
 import { BookOpen } from 'lucide-react';
-import { getCover, onMangaDelete, syncChannel, type Summary } from '../data';
+import { getCover, onMangaDelete, type Summary } from '../data';
 import { ObjectUrlPool } from '../objectUrlPool';
 import { desktopAPI } from '../tauriBridge';
 
@@ -56,11 +57,11 @@ export const Cover = memo(function Cover({
 
   useEffect(() => {
     if (desktopAPI.isDesktop || url) return;
-    const onCoverSaved = ({ data }: MessageEvent) => {
-      if (data?.type === 'library' && data.id === m.id) setCoverRefresh((count) => count + 1);
-    };
-    syncChannel?.addEventListener('message', onCoverSaved);
-    return () => syncChannel?.removeEventListener('message', onCoverSaved);
+
+    const unsubscribe = subscribeStorageSync((data) => {
+      if (data.type === 'library' && data.id === m.id) setCoverRefresh((count) => count + 1);
+    });
+    return unsubscribe;
   }, [m.id, url]);
 
   useEffect(() => {

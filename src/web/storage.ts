@@ -61,15 +61,7 @@ export type { SourceFile } from '../importTypes';
 
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
-import {
-  type MangaDeleteListener,
-  onMangaDelete,
-  notifyDelete,
-  type StorageSyncMessage,
-  syncChannel,
-  onStorageSync,
-  broadcastSync,
-} from '../sync';
+import { onMangaDelete, notifyDelete, subscribeStorageSync, broadcastSync } from '../sync';
 import {
   type AccessCacheEntry,
   ACCESS_CACHE_TTL_MS,
@@ -85,12 +77,8 @@ import {
 } from '../dirCache';
 
 export {
-  type MangaDeleteListener,
   onMangaDelete,
   notifyDelete,
-  type StorageSyncMessage,
-  syncChannel,
-  onStorageSync,
   broadcastSync,
   type AccessCacheEntry,
   ACCESS_CACHE_TTL_MS,
@@ -125,14 +113,14 @@ export function invalidateBookmarkCache(): void {
   activeRepo?.invalidateCaches?.();
 }
 
-syncChannel?.addEventListener('message', (e: MessageEvent) => {
-  if (e.data?.sameWindow) return;
-  if (e.data?.removal === 'all') {
+subscribeStorageSync((message) => {
+  if (message.sameWindow) return;
+  if (message.removal === 'all') {
     sessionFiles.clear();
     notifyDelete();
-  } else if (e.data?.removal === 'title' && typeof e.data.id === 'string') {
-    sessionFiles.delete(e.data.id);
-    notifyDelete(e.data.id);
+  } else if (message.removal === 'title' && typeof message.id === 'string') {
+    sessionFiles.delete(message.id);
+    notifyDelete(message.id);
   }
   cachedSummaries = null;
   invalidateBookmarkCache();
@@ -922,39 +910,11 @@ export function getRepo(): LibraryRepo {
   return activeRepo;
 }
 
-export const repo: LibraryRepo = {
-  listLibrary: () => getRepo().listLibrary(),
-  getManga: (id) => getRepo().getManga(id),
-  getCover: (id) => getRepo().getCover(id),
-  allManga: () => getRepo().allManga(),
-  saveManga: (m) => getRepo().saveManga(m),
-  saveProgress: (m, index, position, read, bookmarks, updateLast) =>
-    getRepo().saveProgress(m, index, position, read, bookmarks, updateLast),
-  getBookmarkedMangaIds: () => getRepo().getBookmarkedMangaIds(),
-  getMangaBookmarkedIds: () => getRepo().getMangaBookmarkedIds(),
-  addBookmark: (mangaId, chapterName, position) =>
-    getRepo().addBookmark(mangaId, chapterName, position),
-  removeBookmark: (mangaId, chapterName, position) =>
-    getRepo().removeBookmark(mangaId, chapterName, position),
-  deleteManga: (id) => getRepo().deleteManga(id),
-  clearLibrary: () => getRepo().clearLibrary(),
-  resetProgress: () => getRepo().resetProgress(),
-  toggleMangaBookmark: (mangaId) => getRepo().toggleMangaBookmark(mangaId),
-  markAllChapters: (mangaId, read) => getRepo().markAllChapters(mangaId, read),
-  getStoredSettings: () => getRepo().getStoredSettings(),
-  saveStoredSettings: (s) => getRepo().saveStoredSettings(s),
-  exportBackup: () => (getRepo().exportBackup ? getRepo().exportBackup!() : Promise.resolve('')),
-  restoreBackup: (b) => getRepo().restoreBackup(b),
-  importBackupFromFile: () =>
-    getRepo().importBackupFromFile ? getRepo().importBackupFromFile!() : Promise.resolve(null),
-  invalidateCaches: () => getRepo().invalidateCaches?.(),
-};
-
-export const listLibrary = async (): Promise<Summary[]> => repo.listLibrary();
-export const getManga = async (id: string): Promise<Manga | undefined> => repo.getManga(id);
-export const getCover = async (id: string): Promise<Blob | undefined> => repo.getCover(id);
-export const allManga = async (): Promise<Manga[]> => repo.allManga();
-export const saveManga = async (m: Manga): Promise<void> => repo.saveManga(m);
+export const listLibrary = async (): Promise<Summary[]> => getRepo().listLibrary();
+export const getManga = async (id: string): Promise<Manga | undefined> => getRepo().getManga(id);
+export const getCover = async (id: string): Promise<Blob | undefined> => getRepo().getCover(id);
+export const allManga = async (): Promise<Manga[]> => getRepo().allManga();
+export const saveManga = async (m: Manga): Promise<void> => getRepo().saveManga(m);
 export const saveProgress = async (
   m: Manga,
   index: number,
@@ -963,30 +923,32 @@ export const saveProgress = async (
   bookmarks?: Position[],
   updateLast = true,
 ): Promise<SaveProgressResult> =>
-  repo.saveProgress(m, index, position, read, bookmarks, updateLast);
-export const getBookmarkedMangaIds = async (): Promise<Set<string>> => repo.getBookmarkedMangaIds();
-export const getMangaBookmarkedIds = async (): Promise<Set<string>> => repo.getMangaBookmarkedIds();
+  getRepo().saveProgress(m, index, position, read, bookmarks, updateLast);
+export const getBookmarkedMangaIds = async (): Promise<Set<string>> =>
+  getRepo().getBookmarkedMangaIds();
+export const getMangaBookmarkedIds = async (): Promise<Set<string>> =>
+  getRepo().getMangaBookmarkedIds();
 export const addBookmark = async (
   mangaId: string,
   chapterName: string,
   position: Position,
-): Promise<Position[]> => repo.addBookmark(mangaId, chapterName, position);
+): Promise<Position[]> => getRepo().addBookmark(mangaId, chapterName, position);
 export const removeBookmark = async (
   mangaId: string,
   chapterName: string,
   position: Position,
-): Promise<Position[]> => repo.removeBookmark(mangaId, chapterName, position);
-export const deleteManga = async (id: string): Promise<void> => repo.deleteManga(id);
-export const clearLibrary = async (): Promise<void> => repo.clearLibrary();
-export const resetProgress = async (): Promise<void> => repo.resetProgress();
+): Promise<Position[]> => getRepo().removeBookmark(mangaId, chapterName, position);
+export const deleteManga = async (id: string): Promise<void> => getRepo().deleteManga(id);
+export const clearLibrary = async (): Promise<void> => getRepo().clearLibrary();
+export const resetProgress = async (): Promise<void> => getRepo().resetProgress();
 export const toggleMangaBookmark = async (mangaId: string): Promise<boolean> =>
-  repo.toggleMangaBookmark(mangaId);
+  getRepo().toggleMangaBookmark(mangaId);
 export const markAllChapters = async (mangaId: string, read: boolean): Promise<void> =>
-  repo.markAllChapters(mangaId, read);
+  getRepo().markAllChapters(mangaId, read);
 export const getStoredSettings = async (): Promise<Settings | undefined> =>
-  repo.getStoredSettings();
+  getRepo().getStoredSettings();
 export const saveStoredSettings = async (settings: Settings): Promise<Settings> =>
-  repo.saveStoredSettings(settings);
+  getRepo().saveStoredSettings(settings);
 async function exportBackupIdbBlob(): Promise<Blob> {
   const parts: BlobPart[] = ['{"version":2,"manga":['];
   let first = true;
@@ -1007,13 +969,12 @@ export async function exportBackupBlob(): Promise<Blob> {
   return new Blob([(await active.exportBackup?.()) ?? ''], { type: 'application/json' });
 }
 
-export const exportBackup = async (): Promise<string> =>
-  repo.exportBackup ? repo.exportBackup() : '';
+export const exportBackup = async (): Promise<string> => (await getRepo().exportBackup?.()) ?? '';
 export const restoreBackup = async (
   backup: { manga: Manga[]; settings: Settings } | string,
-): Promise<Settings> => repo.restoreBackup(backup);
+): Promise<Settings> => getRepo().restoreBackup(backup);
 export const importBackupFromFile = async (): Promise<Settings | null> =>
-  repo.importBackupFromFile ? repo.importBackupFromFile() : Promise.resolve(null);
+  (await getRepo().importBackupFromFile?.()) ?? null;
 
 export async function ensureLibraryMigrated(): Promise<boolean> {
   return false;

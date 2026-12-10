@@ -1,3 +1,4 @@
+import { clampPlaybackSeconds, playbackSpeedPresets } from '../playbackSettings';
 import { parseSharedSettings } from '../settingsFields';
 import { limits, assertAtMost, assertPathLimits, assertImageDimensions } from '../limits';
 import {
@@ -294,6 +295,37 @@ export function parseChapter(value: unknown, chapterIndex: number, oldChapter?: 
   };
 }
 
+function nonEmptyText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function positiveTimestamp(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function readMangaMetadata(value: Record<string, unknown>, id: string, title: string, now: number) {
+  const name = title.trim();
+  const sort: Manga['sort'] =
+    value.sort === 'name' || value.sort === 'reverse' || value.sort === 'natural'
+      ? value.sort
+      : undefined;
+  const revision =
+    typeof value.revision === 'number' && Number.isFinite(value.revision) && value.revision >= 0
+      ? value.revision
+      : undefined;
+  const localPath = nonEmptyText(value.localPath) ? value.localPath.trim() : undefined;
+  return {
+    id: id.trim(),
+    title: name,
+    slug: nonEmptyText(value.slug) ? value.slug.trim() : folderSlug(name),
+    addedAt: positiveTimestamp(value.addedAt, now),
+    updatedAt: positiveTimestamp(value.updatedAt, now),
+    ...(revision !== undefined ? { revision } : {}),
+    ...(sort ? { sort } : {}),
+    localPath,
+  };
+}
+
 export function parseManga(
   value: unknown,
   oldManga?: Manga,
@@ -303,11 +335,11 @@ export function parseManga(
     throw new ValidationError('Manga record must be an object.');
   }
 
-  if (typeof value.id !== 'string' || !value.id.trim()) {
+  if (!nonEmptyText(value.id)) {
     throw new ValidationError('Manga ID must be a non-empty string.');
   }
 
-  if (typeof value.title !== 'string' || !value.title.trim()) {
+  if (!nonEmptyText(value.title)) {
     throw new ValidationError('Manga title must be a non-empty string.');
   }
 
@@ -331,37 +363,7 @@ export function parseManga(
       ? Math.max(0, Math.min(chapters.length - 1, value.lastChapter))
       : 0;
 
-  const now = Date.now();
-  const addedAt =
-    typeof value.addedAt === 'number' && Number.isFinite(value.addedAt) && value.addedAt > 0
-      ? value.addedAt
-      : now;
-
-  const updatedAt =
-    typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) && value.updatedAt > 0
-      ? value.updatedAt
-      : now;
-
-  const sort =
-    value.sort === 'name' || value.sort === 'reverse' || value.sort === 'natural'
-      ? value.sort
-      : undefined;
-
-  const revision =
-    typeof value.revision === 'number' && Number.isFinite(value.revision) && value.revision >= 0
-      ? value.revision
-      : 1;
-
-  const title = value.title.trim();
-  const slug =
-    typeof value.slug === 'string' && value.slug.trim() ? value.slug.trim() : folderSlug(title);
-
-  const localPath =
-    options.preserveHardwarePointers &&
-    typeof value.localPath === 'string' &&
-    value.localPath.trim()
-      ? value.localPath.trim()
-      : undefined;
+  const { localPath, ...metadata } = readMangaMetadata(value, value.id, value.title, Date.now());
 
   const handle =
     options.preserveHardwarePointers && value.handle && typeof value.handle === 'object'
@@ -372,17 +374,12 @@ export function parseManga(
     options.preserveHardwarePointers && value.cover instanceof Blob ? value.cover : undefined;
 
   return {
-    id: value.id.trim(),
-    title,
-    slug,
+    ...metadata,
     chapters,
     lastChapter,
-    addedAt,
-    updatedAt,
-    revision,
-    ...(sort ? { sort } : {}),
+    revision: metadata.revision ?? 1,
     handle,
-    localPath,
+    localPath: options.preserveHardwarePointers ? localPath : undefined,
     imageCount:
       typeof value.imageCount === 'number' &&
       Number.isSafeInteger(value.imageCount) &&
@@ -398,13 +395,8 @@ export function parseSummary(
   options: { preserveHardwarePointers?: boolean } = {},
 ): Summary | undefined {
   if (!isRecord(value)) return undefined;
-  if (typeof value.id !== 'string' || !value.id.trim()) return undefined;
-  if (typeof value.title !== 'string' || !value.title.trim()) return undefined;
-
-  const id = value.id.trim();
-  const title = value.title.trim();
-  const slug =
-    typeof value.slug === 'string' && value.slug.trim() ? value.slug.trim() : folderSlug(title);
+  if (!nonEmptyText(value.id)) return undefined;
+  if (!nonEmptyText(value.title)) return undefined;
 
   const chapterCount =
     typeof value.chapterCount === 'number' &&
@@ -431,57 +423,24 @@ export function parseSummary(
   const hasProgress = typeof value.hasProgress === 'boolean' ? value.hasProgress : false;
 
   const now = Date.now();
-  const indexedAt =
-    typeof value.indexedAt === 'number' && Number.isFinite(value.indexedAt) && value.indexedAt > 0
-      ? value.indexedAt
-      : now;
-
-  const addedAt =
-    typeof value.addedAt === 'number' && Number.isFinite(value.addedAt) && value.addedAt > 0
-      ? value.addedAt
-      : now;
-
-  const updatedAt =
-    typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) && value.updatedAt > 0
-      ? value.updatedAt
-      : now;
-
-  const revision =
-    typeof value.revision === 'number' && Number.isFinite(value.revision) && value.revision >= 0
-      ? value.revision
-      : undefined;
-
-  const localPath =
-    typeof value.localPath === 'string' && value.localPath.trim()
-      ? value.localPath.trim()
-      : undefined;
+  const { localPath, ...metadata } = readMangaMetadata(value, value.id, value.title, now);
+  const indexedAt = positiveTimestamp(value.indexedAt, now);
 
   const handle =
     options.preserveHardwarePointers && value.handle && typeof value.handle === 'object'
       ? (value.handle as Summary['handle'])
       : undefined;
 
-  const sort =
-    value.sort === 'name' || value.sort === 'reverse' || value.sort === 'natural'
-      ? value.sort
-      : undefined;
-
   return {
-    id,
-    title,
-    slug,
+    ...metadata,
     chapterCount,
     chaptersRead,
     lastChapter,
     lastChapterName,
     hasProgress,
     indexedAt,
-    addedAt,
-    updatedAt,
-    ...(revision !== undefined ? { revision } : {}),
     ...(localPath ? { localPath } : {}),
     ...(handle ? { handle } : {}),
-    ...(sort ? { sort } : {}),
   };
 }
 
@@ -501,11 +460,13 @@ export function parseSettings(value: unknown): Settings {
 
   const seconds =
     typeof s.seconds === 'number' && Number.isFinite(s.seconds)
-      ? Math.max(0.5, Math.min(120, s.seconds))
+      ? clampPlaybackSeconds(s.seconds)
       : defaults.seconds;
 
   const customSeconds =
-    typeof s.customSeconds === 'boolean' ? s.customSeconds : ![2, 3, 4, 5].includes(seconds);
+    typeof s.customSeconds === 'boolean'
+      ? s.customSeconds
+      : !playbackSpeedPresets.includes(seconds);
 
   const resumeDelay =
     typeof s.resumeDelay === 'number' && Number.isFinite(s.resumeDelay)

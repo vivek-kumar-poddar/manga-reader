@@ -14,16 +14,7 @@ import {
   setAccessCacheEntry,
   type AccessCacheEntry,
 } from '../dirCache';
-import {
-  broadcastSync,
-  notifyDelete,
-  onMangaDelete,
-  onStorageSync,
-  syncChannel,
-  type MangaDeleteListener,
-  type SaveProgressResult,
-  type StorageSyncMessage,
-} from '../sync';
+import { broadcastSync, notifyDelete, onMangaDelete, type SaveProgressResult } from '../sync';
 import { ensureLibraryMigrated } from './legacyMigration';
 
 export {
@@ -38,14 +29,10 @@ export {
   getAccessCacheEntry,
   notifyDelete,
   onMangaDelete,
-  onStorageSync,
   pruneExpiredAccessCache,
   setAccessCacheEntry,
-  syncChannel,
   type AccessCacheEntry,
-  type MangaDeleteListener,
   type SaveProgressResult,
-  type StorageSyncMessage,
 };
 
 export type { SourceFile } from '../importTypes';

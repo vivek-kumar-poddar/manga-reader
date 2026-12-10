@@ -1,3 +1,4 @@
+import { prepareNativeChapter } from '../tauri-bridge/prepareNativeChapter';
 import { type Directory, type Manga } from '../model';
 import { limits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
@@ -101,45 +102,7 @@ export async function prepareChapter(
   const chapter = m.chapters[index];
   if (!chapter) return [];
   if (!chapter.pages.some((p) => p.dimensionsPending)) return [];
-  if (!desktopAPI.prepareChapter) {
-    throw new Error('Desktop prepareChapter API is unavailable.');
-  }
-
-  const dto = await desktopAPI.prepareChapter(
-    m.id,
-    index,
-    (prog) => {
-      options.signal?.throwIfAborted();
-      options.update?.({
-        phase: 'index',
-        done: prog.done,
-        total: prog.total,
-        title: chapter.name,
-      });
-    },
-    options.signal,
-  );
-  options.signal?.throwIfAborted();
-
-  if (dto.pages.length > 0) {
-    m.chapters[index] = {
-      ...chapter,
-      pages: dto.pages.map((p) => ({
-        name: p.name,
-        path: p.path,
-        width: p.width,
-        height: p.height,
-        size: p.size,
-        modified: p.modified,
-        dimensionsPending: p.dimensionsPending,
-      })),
-    };
-  }
-  if (dto.updated) {
-    m.updatedAt = dto.updatedAt;
-    m.revision = dto.revision;
-  }
-  return dto.issues;
+  return prepareNativeChapter(m, index, chapter, options);
 }
 
 export function stopBackground(id: string): void {

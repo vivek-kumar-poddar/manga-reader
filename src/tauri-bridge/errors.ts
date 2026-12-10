@@ -1,4 +1,4 @@
-import type { FsErrorPayload, DbErrorPayload, TauriErrorPayload } from './types';
+import type { FsErrorPayload, TauriErrorPayload } from './types';
 
 export function parseFsError(err: unknown): FsErrorPayload | null {
   if (err && typeof err === 'object') {
@@ -20,20 +20,9 @@ export function parseFsError(err: unknown): FsErrorPayload | null {
 }
 
 export function parseTauriError(err: unknown): TauriErrorPayload {
-  const fsErr = parseFsError(err);
-  if (fsErr) return fsErr;
-  if (err && typeof err === 'object' && 'code' in err && typeof (err as any).code === 'string') {
-    return err as DbErrorPayload;
-  }
+  const structured = parseFsError(err);
+  if (structured) return structured;
   if (typeof err === 'string') {
-    try {
-      const parsed = JSON.parse(err);
-      if (parsed && typeof parsed === 'object' && 'code' in parsed) {
-        return parsed as DbErrorPayload;
-      }
-    } catch {
-      // not JSON
-    }
     return { code: 'Unknown', message: err };
   }
   if (err instanceof Error) {
