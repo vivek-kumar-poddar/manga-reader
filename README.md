@@ -4,12 +4,46 @@ A local-first reader for Windows and the web. Import image folders, read in cont
 
 ## Run and build
 
-| Target  | Development                       | Production                                                                                      |
-| ------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Web     | `npm ci` then `npm run dev`       | `npm run build`, then serve `dist/` over HTTPS or localhost                                     |
-| Windows | `npm ci` then `npm run tauri:dev` | `npm run tauri:build` produces the NSIS installer under `src-tauri/target/release/bundle/nsis/` |
+Install dependencies with `npm ci`. CI uses Node.js 22 and also runs the Rust checks on Windows.
 
-Windows builds require the Rust and Tauri toolchain. Check both TypeScript targets with `npm run typecheck`. See [the migration plan](migrate-to-rust.txt) and [verification notes](docs/verification.md) for development history and measured results.
+| Target  | Development         | Production                                                                                      |
+| ------- | ------------------- | ----------------------------------------------------------------------------------------------- |
+| Web     | `npm run dev`       | `npm run build`, then serve `dist/` over HTTPS or localhost                                     |
+| Windows | `npm run tauri:dev` | `npm run tauri:build` produces the NSIS installer under `src-tauri/target/release/bundle/nsis/` |
+
+Windows builds require Rust and the Tauri build prerequisites. `npm run build:desktop` builds the desktop frontend into `dist/`. `npm run tauri:build:signed` builds the installer with signed updater artifacts when a signing key is configured.
+
+## Code structure
+
+Vite selects `src/main.web.tsx` or `src/main.desktop.tsx`. Both call `src/mountApp.tsx` to mount the shared React app. Web uses `BrowserRouter` and the production service worker. Windows uses `HashRouter` in Tauri. The build resolves the shared `data` imports and `@platform/useImport` to the selected platform adapter.
+
+| Path                                                                                      | Responsibility                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/App.tsx`, `src/app-tsx/`, `src/settingspanel-tsx/`                                   | Routes, library, settings, the shared web header, and the Windows title bar                                                                                                            |
+| `src/Reader.tsx`, `src/reader-tsx/`                                                       | Reader sessions, viewport geometry, page rendering, and reader controls                                                                                                                |
+| `src/importTypes.ts`, `src/useImportDiscovery.ts`, `src/sync.ts`                          | Shared import contracts and preview state, plus same-window and cross-tab storage notifications                                                                                        |
+| `src/web/`                                                                                | Browser folder access, IndexedDB storage, validation, and workers for import planning and folder refresh. `mangaRecords.ts` prepares the records used by saves, migration, and restore |
+| `src/desktop/`, `src/tauri-bridge/`                                                       | Frontend adapters for native discovery, indexing, and storage. The bridge defines IPC types, decodes responses, and shares native chapter preparation                                  |
+| `src-tauri/src/lib.rs`                                                                    | Tauri setup, command registration, native window events, and the image protocol                                                                                                        |
+| `components/fs/`, `components/import_scan/`, `components/import/`, `components/indexing/` | Authorized folder scans, shared image candidate collection, import planning, and background indexing                                                                                   |
+| `components/db-rs/`, `components/storage/`, `components/repo/`, `components/validation/`  | SQLite schema, queries and backups, scoped reader sessions, repository operations, caching, and validation                                                                             |
+| `src-tauri/src/components/protocol/`, `src-tauri/src/commands/`                           | Native image URLs, disk cache files, save dialogs, window controls, and diagnostics                                                                                                    |
+| `src/style.css`, `src/styles/`                                                            | CSS layers for themes, controls, feature layouts, and responsive styles                                                                                                                |
+
+Paths beginning with `components/` are relative to `src-tauri/src/`. Within `components/db-rs/`, `reading_rows.rs` shares the SQLite statements used by progress saves, bookmark operations, and bulk writes. Frontend helpers such as `src/readingPosition.ts` and `src/playbackSettings.ts` share page matching and autoplay rules across their callers.
+
+## Verification
+
+```sh
+npm run typecheck
+node tests/chapter-order.test.mjs
+npm run format:check
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+The web and Rust chapter-order tests use the same fixtures. CI also builds both frontend targets. See [the migration plan](migrate-to-rust.txt), [verification notes](docs/verification.md), and [CI workflow](.github/workflows/ci.yml).
 
 ## How it works
 
@@ -19,8 +53,8 @@ In the diagrams, frontend paths start at `src/`. Rust paths starting with `compo
 
 ```mermaid
 flowchart TD
-    A["Choose or drop a folder<br/>App.tsx · pick / drop"] --> B{"Platform"}
-    B -->|Windows| C["Authorize and scan the root<br/>components/fs/discovery.rs · select_folder / discover_library_core<br/>components/import_scan/discovery.rs · discover_desktop_source_core"]
+    A["Choose or drop a folder<br/>App.tsx · pick / drop<br/>useImportDiscovery.ts · preview state"] --> B{"Platform"}
+    B -->|Windows| C["Scan the authorized root<br/>components/import_scan/discovery.rs · discover_desktop_source_core<br/>components/fs/scanner.rs · collect_image_candidates"]
     B -->|Web| D["Walk the directory handle or group selected files<br/>web/importScan.ts · fromHandle / fromFiles"]
     C --> E["Plan titles and chapter counts<br/>components/import/planner.rs · build_import_plans"]
     D --> F["Review title, grouping, sort, and save target<br/>ImportDialogs.tsx · ImportDialog"]
@@ -28,7 +62,7 @@ flowchart TD
     F -->|Cancel| G["Discard preview"]
     F -->|Confirm| H["App.tsx · confirmImport"]
     H --> I["Windows · batch index and commit to SQLite<br/>components/import/runner.rs · run_desktop_import_core<br/>components/indexing/title_indexer.rs · index_title_core"]
-    H --> J["Web · group and sort in planning worker, then commit to IndexedDB<br/>web/indexing/planWorker.ts<br/>web/importScan.ts · indexSource<br/>web/storage.ts · saveMangaIdb"]
+    H --> J["Web · plan in a worker, then commit to IndexedDB<br/>web/indexing/planWorker.ts / plan.ts<br/>web/importScan.ts · indexSource<br/>web/storage.ts · saveMangaIdb"]
     I --> K["Publish title and finish pending page dimensions in background<br/>components/indexing/background.rs / web/importScan.ts · scheduleBackground"]
     J --> K
 ```
@@ -47,9 +81,9 @@ flowchart TD
     D --> F["Run confirmed import against the saved title ID"]
     B -->|App startup| G["Check accessible folders for new page paths<br/>components/indexing/commands.rs · resume_background<br/>web/folderRefresh.ts · resumeBackground"]
     B -->|Card menu| H["Force a fresh scan and remeasure pages<br/>app-tsx/CardMenu.tsx · Refresh folder<br/>App.tsx · reindexFolder"]
-    G -->|New pages found| I["Refresh off the UI thread<br/>Windows · title_indexer.rs · refresh_title_in_background<br/>Web · folderRefreshWorker.ts"]
+    G -->|New pages found| I["Refresh off the UI thread<br/>components/indexing/title_indexer.rs · refresh_title_in_background<br/>web/folderRefreshWorker.ts"]
     H --> I
-    I --> K["Match saved chapters and page positions<br/>components/indexing/matching.rs · chapter_match / matching_position<br/>web/importScan.ts · chapterMatch<br/>web/validation.ts · matchingPosition"]
+    I --> K["Match saved chapters and page positions<br/>components/indexing/matching.rs<br/>web/importScan.ts · chapterMatch<br/>readingPosition.ts · shared page lookup"]
     F --> K
     K --> J["Commit refreshed index and notify library"]
 ```
@@ -65,7 +99,7 @@ flowchart TD
     C -->|Existing location accessible again| D["Reuse existing source and progress"]
     C -->|Folder moved or access still unavailable| E["Pick replacement folder for the same title<br/>App.tsx · pick"]
     E --> F["Preview replacement against saved title<br/>ImportDialogs.tsx · title and content mismatch checks"]
-    F -->|Confirm| I["Match chapters and remap positions and bookmarks<br/>components/indexing/matching.rs<br/>web/validation.ts · matchingPosition"]
+    F -->|Confirm| I["Match chapters and remap positions and bookmarks<br/>components/indexing/matching.rs<br/>readingPosition.ts · shared page lookup"]
     F -->|Cancel| H["Keep saved source"]
     I --> G["Save replacement path or handle under the existing title ID<br/>components/indexing/title_indexer.rs · index_title_core<br/>web/importScan.ts · indexSource"]
 ```
@@ -77,11 +111,11 @@ On Windows, selecting the replacement folder authorizes that root. In the browse
 ```mermaid
 flowchart TD
     A["Settings → Storage → Export<br/>settingspanel-tsx/SettingsPanel.tsx · exportData"] --> B{"Platform"}
-    B -->|Windows| C["Native save dialog<br/>commands/cache.rs · export_backup_to_file"]
+    B -->|Windows| C["Native save dialog<br/>commands/cache.rs · export_backup_to_file / pick_export_destination"]
     C --> D["Serialize one title at a time from a SQLite read transaction<br/>components/db-rs/backup.rs · write_backup_json"]
     D --> E["Publish the completed file atomically"]
     B -->|Web| F["Serialize one title at a time into JSON Blob parts<br/>web/storage.ts · exportBackupIdbBlob"]
-    F --> G["Download manga-reader-backup.json"]
+    F --> G["Download manga-reader-backup.json<br/>downloadBlob.ts · downloadBlob"]
 ```
 
 The JSON contains library metadata, progress, bookmarks, and settings. Windows metadata can contain local paths. Keep the manga image folders separately. Browser handles and filesystem grants are outside the backup.
@@ -92,10 +126,10 @@ The JSON contains library metadata, progress, bookmarks, and settings. Windows m
 flowchart TD
     A["Settings → Storage → Import<br/>settingspanel-tsx/SettingsPanel.tsx"] --> B{"Platform"}
     B -->|Windows| C["Native file picker and bounded validation<br/>commands/cache.rs · import_backup_from_file / read_and_validate_backup_file"]
-    B -->|Web| D["Read JSON and validate before writing<br/>SettingsPanel.tsx · importData<br/>web/validation.ts · validateBackup"]
+    B -->|Web| D["Read JSON and validate before writing<br/>settingspanel-tsx/SettingsPanel.tsx · importData<br/>web/validation.ts · validateBackup"]
     C --> E["Upsert titles and settings in one SQLite transaction<br/>components/db-rs/backup.rs · restore_backup_tx"]
     D --> F["Upsert library records, progress, and settings in one IndexedDB transaction<br/>web/storage.ts · restoreBackupIdb"]
-    E --> G["Apply settings and reload the library"]
+    E --> G["Apply settings and reload the library<br/>settingspanel-tsx/SettingsPanel.tsx · applyImportedBackup"]
     F --> G
     G --> H["Re-link folders that are unavailable"]
 ```
@@ -113,6 +147,7 @@ flowchart TD
     D --> E
     E --> F["Track page and offset<br/>useProgressSave.ts · useProgressSave"]
     F --> G["Save progress with a revision check<br/>components/db-rs/queries.rs · save_progress<br/>web/storage.ts · saveProgressIdb"]
+    G --> H["Notify other views and tabs<br/>sync.ts · broadcastSync / subscribeStorageSync"]
 ```
 
 ### Manage memory during reading and indexing
