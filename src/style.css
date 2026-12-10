@@ -2,6 +2,7 @@
 @import './styles/theme.css' layer(reader-base);
 @import './styles/base.css' layer(reader-base);
 @import './styles/controls.css' layer(reader-controls);
+@import './styles/desktop-titlebar.css' layer(reader-components);
 @import './styles/library.css' layer(reader-components);
 @import './styles/menus.css' layer(reader-components);
 @import './styles/bookmarks.css' layer(reader-components);

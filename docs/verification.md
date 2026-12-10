@@ -999,3 +999,26 @@ Open checks
 - A synthetic 10,004-page hard refresh finished with zero pending dimensions in both Windows WebView2 and the Chromium production web build. During refresh and the following 400 ms, animation-frame p95 was 16.8 ms on Windows and 16.7 ms on Chromium. Maximum intervals were 16.9 ms and 16.8 ms, respectively. The upload controls responded during each scan, and a reading position saved during the scan survived the index update.
 - The smaller folder replay covered startup additions, hard-refresh additions and removals, replacement image dimensions, and chapter, read flag, and bookmark retention on both platforms. The JPEG header check verified stored size, EXIF orientation, and short-prefix behavior. The web production build emitted a separate folder refresh worker asset.
 - `npm run build`, `npm run build:desktop`, `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings`, all 102 Rust library tests, and changed-source Prettier checks passed.
+
+## Step 108 Windows title bar
+
+- An isolated Windows WebView2 profile verified that the title-bar buttons open Settings, navigate to Bookmarks and back to the library, and toggle the app theme. The app surface changed to the dark palette and DWM reported the dark caption theme. The duplicate library and bookmarks headers were absent.
+- Native hit tests returned minimize, maximize/restore, and close for the three caption buttons after resizing, maximizing, and restoring. The WebView2 window region excluded the caption buttons and still covered the content below. The Snap Layouts flyout was outside this smoke check.
+- Chromium with the web production build retained the existing header, logo, and app controls. Both builds and TypeScript targets, Rust formatting, Clippy with warnings denied, all 102 Rust library tests, and changed-source formatting passed.
+
+## Step 109 title bar alignment
+
+- In Windows WebView2 at 100% display scaling, the React bar matched the visible caption height at 30 px restored and 22 px maximized. The app title preceded Settings, Bookmarks, and Theme with an 18 px gap. The drag region followed the controls.
+- Screen samples matched the idle native caption buttons in light mode and in active and inactive dark mode. The sampled fills were RGB 255/255/255, 24/24/27, and 67/67/70 respectively.
+- Both production builds, Clippy with warnings denied, all 102 Rust library tests, and changed-file formatting passed.
+
+## Step 110 taller Windows title bar
+
+- A Windows WebView2 smoke check measured a 50 px title bar and six 50 px buttons. All six icons were vertically centered and had visible hover feedback in light and dark themes, including a red Close hover. The title was separated from the left action group by 18 px.
+- The new window controls invoked native minimize, maximize, restore, and close. The bar stayed 50 px when maximized and restored. A local image-folder fixture rendered a page with the reader toolbar starting at the title bar's 50 px bottom edge.
+- The 50 px row uses app-drawn caption controls and retains the Windows resize frame. The native maximize-hover Snap Layouts flyout is outside the custom caption controls.
+- Both production builds, Cargo formatting, Clippy with warnings denied, 102 Rust library tests, and changed-file formatting passed.
+
+## Step 111 compact Windows title bar
+
+The Windows title bar now uses a shared 35 px height. Source review confirmed that the reader offsets use the same value and that the desktop controls are exempt from the 38 px base and 42 px narrow-screen minimum heights. The existing centering, hover, and focus styles still apply. This CSS-only adjustment did not run browser or native tests.

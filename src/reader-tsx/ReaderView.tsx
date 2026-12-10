@@ -331,7 +331,9 @@ export function ReaderView({
       }
     }
     const containerWidth = content.current?.clientWidth || window.innerWidth;
-    const viewportHeight = window.innerHeight;
+    const titleBarHeight =
+      document.querySelector('.desktop-titlebar')?.getBoundingClientRect().height ?? 0;
+    const viewportHeight = window.innerHeight - titleBarHeight;
     const measuredObj = Object.fromEntries(measuredHeights.current);
     offsets.current = computeOffsets(
       chapter.pages,
@@ -698,6 +700,8 @@ export function ReaderView({
   useEffect(() => {
     if (!ready) return;
     let frame = 0;
+    const topReveal =
+      60 + (document.querySelector('.desktop-titlebar')?.getBoundingClientRect().height ?? 0);
     const scroll = () => {
       if (restoring.current) return;
       if (!frame)
@@ -706,7 +710,7 @@ export function ReaderView({
           if (latest.current.s.autoHideBars) {
             const y = pointer.current;
             setBars((old) => {
-              const top = y >= 0 && y < 60,
+              const top = y >= 0 && y < topReveal,
                 bottom = y > innerHeight - 60;
               return old.top === top && old.bottom === bottom ? old : { top, bottom };
             });
@@ -722,8 +726,8 @@ export function ReaderView({
     const move = (e: PointerEvent) => {
       pointer.current = e.clientY;
       if (held.current.size) actions.current.pause();
-      if (e.clientY < 60 || e.clientY > innerHeight - 60)
-        setBars({ top: e.clientY < 60, bottom: e.clientY > innerHeight - 60 });
+      if (e.clientY < topReveal || e.clientY > innerHeight - 60)
+        setBars({ top: e.clientY < topReveal, bottom: e.clientY > innerHeight - 60 });
     };
     const down = (e: PointerEvent) => {
       held.current.add(e.pointerId);

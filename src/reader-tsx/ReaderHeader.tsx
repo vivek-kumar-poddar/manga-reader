@@ -1,3 +1,4 @@
+import { desktopAPI } from '../tauriBridge';
 import { Link, useNavigate } from 'react-router-dom';
 import { Home, Keyboard, Settings } from 'lucide-react';
 import { mangaDetailsPath } from '../paths';
@@ -118,10 +119,14 @@ export function ReaderHeader({
         >
           <Keyboard size={19} />
         </IconButton>
-        <ThemeButton />
-        <IconButton className="reader-settings-btn" label="Settings" onClick={onOpenSettings}>
-          <Settings size={19} />
-        </IconButton>
+        {!desktopAPI.isDesktop && (
+          <>
+            <ThemeButton />
+            <IconButton className="reader-settings-btn" label="Settings" onClick={onOpenSettings}>
+              <Settings size={19} />
+            </IconButton>
+          </>
+        )}
       </div>
     </header>
   );

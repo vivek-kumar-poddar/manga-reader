@@ -796,25 +796,31 @@ export default function BookmarksPage() {
 
   return (
     <>
-      <div className="header-wrap">
-        <header className="library-header">
-          <Link to="/" className="brand">
-            <BookOpen size={23} strokeWidth={1.5} />
-            <span>
-              Reader<span className="brand-period">.</span>
-            </span>
-          </Link>
-          <div className="header-actions">
-            <Link className="btn icon bookmarks-home-btn" to="/" aria-label="Home" title="Home">
-              <Home size={19} />
+      {!desktopAPI.isDesktop && (
+        <div className="header-wrap">
+          <header className="library-header">
+            <Link to="/" className="brand">
+              <BookOpen size={23} strokeWidth={1.5} />
+              <span>
+                Reader<span className="brand-period">.</span>
+              </span>
             </Link>
-            <ThemeButton />
-            <IconButton className="bookmarks-settings-btn" label="Settings" onClick={openSettings}>
-              <Settings size={19} />
-            </IconButton>
-          </div>
-        </header>
-      </div>
+            <div className="header-actions">
+              <Link className="btn icon bookmarks-home-btn" to="/" aria-label="Home" title="Home">
+                <Home size={19} />
+              </Link>
+              <ThemeButton />
+              <IconButton
+                className="bookmarks-settings-btn"
+                label="Settings"
+                onClick={openSettings}
+              >
+                <Settings size={19} />
+              </IconButton>
+            </div>
+          </header>
+        </div>
+      )}
       <main className={`library-main ${!hasBookmarks ? 'bookmarks-empty' : ''}`}>
         {hasBookmarks && (
           <div className="page-heading">

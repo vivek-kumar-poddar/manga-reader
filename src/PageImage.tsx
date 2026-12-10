@@ -328,7 +328,7 @@ function PageImage({
 
   const ratio = pageWidth && pageHeight ? pageWidth / pageHeight : 0.75;
   const nativeWidth = `${(pageWidth || 800) * zoom}px`;
-  const viewportHeightWidth = `${100 * ratio * zoom}dvh`;
+  const viewportHeightWidth = `calc((100dvh - var(--desktop-titlebar-height, 0px)) * ${ratio * zoom})`;
   const width =
     widthLimit === 'spread'
       ? `min(${50 * zoom}vw, ${viewportHeightWidth})`

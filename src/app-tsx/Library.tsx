@@ -233,30 +233,32 @@ export function Library({
 
   return (
     <>
-      <div className="header-wrap">
-        <header className="library-header">
-          <Link to="/" className="brand">
-            <BookOpen size={23} strokeWidth={1.5} />
-            <span>
-              Reader<span className="brand-period">.</span>
-            </span>
-          </Link>
-          <div className="header-actions">
-            <Link
-              className="btn icon library-bookmarks-btn"
-              to="/bookmarks"
-              aria-label="Bookmarks"
-              title="Bookmarks"
-            >
-              <BookMarked size={19} />
+      {!desktopAPI.isDesktop && (
+        <div className="header-wrap">
+          <header className="library-header">
+            <Link to="/" className="brand">
+              <BookOpen size={23} strokeWidth={1.5} />
+              <span>
+                Reader<span className="brand-period">.</span>
+              </span>
             </Link>
-            <ThemeButton />
-            <IconButton className="library-settings-btn" label="Settings" onClick={openSettings}>
-              <Gear size={19} />
-            </IconButton>
-          </div>
-        </header>
-      </div>
+            <div className="header-actions">
+              <Link
+                className="btn icon library-bookmarks-btn"
+                to="/bookmarks"
+                aria-label="Bookmarks"
+                title="Bookmarks"
+              >
+                <BookMarked size={19} />
+              </Link>
+              <ThemeButton />
+              <IconButton className="library-settings-btn" label="Settings" onClick={openSettings}>
+                <Gear size={19} />
+              </IconButton>
+            </div>
+          </header>
+        </div>
+      )}
       <main className="library-main">
         <div className="page-heading library-page-heading">
           <div>

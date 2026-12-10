@@ -359,7 +359,7 @@
     min-width: 0;
   }
 
-  .btn.icon {
+  .btn.icon:not(.desktop-titlebar .btn.icon) {
     min-height: 42px;
     width: 38px;
   }

@@ -1,0 +1,110 @@
+:root:has(.desktop-titlebar) {
+  --desktop-titlebar-height: 35px;
+}
+
+.desktop-titlebar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: var(--desktop-titlebar-height);
+  padding-inline-start: 10px;
+  --caption-background: light-dark(#fff, #18181b);
+  background: var(--caption-background);
+  box-shadow: 24px 0 var(--caption-background);
+  color: var(--text);
+  user-select: none;
+}
+
+.desktop-titlebar[data-inactive] {
+  --caption-background: light-dark(#fff, #434346);
+}
+
+.desktop-titlebar-home,
+.desktop-titlebar-actions {
+  display: flex;
+  align-items: center;
+}
+
+.desktop-titlebar-home {
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  font:
+    400 13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.desktop-titlebar-drag {
+  flex: 1;
+}
+
+.desktop-titlebar-actions {
+  gap: 4px;
+  margin-inline-start: 18px;
+}
+
+.desktop-titlebar-actions .btn.icon,
+.desktop-caption-controls .btn.icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.desktop-titlebar-actions .btn.icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.desktop-caption-controls {
+  display: flex;
+}
+
+.desktop-caption-controls .btn.icon {
+  width: 46px;
+  border-radius: 0;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+.desktop-caption-controls .btn.icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+:is(.desktop-titlebar-actions, .desktop-caption-controls) .btn.icon:hover {
+  background: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
+}
+
+:is(.desktop-titlebar-actions, .desktop-caption-controls) .btn.icon:active {
+  background: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 16%));
+}
+
+.desktop-caption-controls .btn.icon.desktop-caption-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.desktop-caption-controls .btn.icon.desktop-caption-close:active {
+  background: #a6261a;
+  color: #fff;
+}
+
+.desktop-titlebar :is(.btn.icon, .desktop-titlebar-home):focus-visible {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+:root.dark .desktop-titlebar-home img {
+  filter: invert(1);
+}

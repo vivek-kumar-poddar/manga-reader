@@ -35,6 +35,7 @@ import {
 } from './data';
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
+import { DesktopTitleBar } from './app-tsx/DesktopTitleBar';
 
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
@@ -395,6 +396,7 @@ export default function App() {
         openSettings: () => setSettingsOpen(true),
       }}
     >
+      {desktopAPI.isDesktop && <DesktopTitleBar />}
       <input
         className="manga-folder-input"
         hidden

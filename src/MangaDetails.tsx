@@ -182,37 +182,44 @@ export default function MangaDetails() {
 
   return (
     <>
-      <div className="header-wrap">
-        <header className="library-header">
-          <Link to="/" className="brand">
-            <BookOpen size={23} strokeWidth={1.5} />
-            <span>
-              Reader<span className="brand-period">.</span>
-            </span>
-          </Link>
-          <div className="header-actions">
-            <Link className="btn icon manga-details-home-btn" to="/" aria-label="Home" title="Home">
-              <Home size={19} />
+      {!desktopAPI.isDesktop && (
+        <div className="header-wrap">
+          <header className="library-header">
+            <Link to="/" className="brand">
+              <BookOpen size={23} strokeWidth={1.5} />
+              <span>
+                Reader<span className="brand-period">.</span>
+              </span>
             </Link>
-            <Link
-              className="btn icon manga-details-bookmarks-btn"
-              to="/bookmarks"
-              aria-label="Bookmarks"
-              title="Bookmarks"
-            >
-              <BookMarked size={19} />
-            </Link>
-            <ThemeButton />
-            <IconButton
-              className="manga-details-settings-btn"
-              label="Settings"
-              onClick={openSettings}
-            >
-              <Settings size={19} />
-            </IconButton>
-          </div>
-        </header>
-      </div>
+            <div className="header-actions">
+              <Link
+                className="btn icon manga-details-home-btn"
+                to="/"
+                aria-label="Home"
+                title="Home"
+              >
+                <Home size={19} />
+              </Link>
+              <Link
+                className="btn icon manga-details-bookmarks-btn"
+                to="/bookmarks"
+                aria-label="Bookmarks"
+                title="Bookmarks"
+              >
+                <BookMarked size={19} />
+              </Link>
+              <ThemeButton />
+              <IconButton
+                className="manga-details-settings-btn"
+                label="Settings"
+                onClick={openSettings}
+              >
+                <Settings size={19} />
+              </IconButton>
+            </div>
+          </header>
+        </div>
+      )}
       <main className="manga-details">
         <nav className="manga-details-nav" aria-label="Manga navigation">
           <Link to="/" className="btn secondary manga-not-found-library-btn">

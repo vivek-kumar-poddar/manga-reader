@@ -4,6 +4,8 @@
 pub mod commands;
 #[path = "components/db-rs/mod.rs"]
 pub mod db;
+#[cfg(windows)]
+mod desktop_titlebar;
 #[path = "components/import/mod.rs"]
 pub mod import;
 #[path = "components/import_scan/mod.rs"]
@@ -283,6 +285,9 @@ pub fn run() {
             let window = tauri::WebviewWindowBuilder::from_config(app, win_cfg)?
                 .initialization_script(commands::window::INIT_SCRIPT)
                 .build()?;
+
+            #[cfg(windows)]
+            desktop_titlebar::install(&window)?;
 
             // Reveal the window on frontend ready event (eliminates cold start white flash)
             let w_clone = window.clone();
