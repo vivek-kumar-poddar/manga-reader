@@ -12,7 +12,7 @@
   --box-shadow: 0 2px 5px rgb(0 0 0 / 8%);
   --transition:
     background-color 0.3s ease-in-out, border-color 0.3s ease-in-out, color 0.3s ease-in-out,
-    opacity 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+    opacity 0.3s ease-in-out, box-shadow 0.3s ease-in-out, transform 0.3s ease-in-out;
   background: var(--page);
   color: var(--text);
   font-size: var(--font-size-ui);
