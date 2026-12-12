@@ -222,6 +222,7 @@ pub struct BookmarkCardsQuery {
     pub sort: Option<String>,
     pub limit: Option<usize>,
     pub offset: Option<usize>,
+    pub title_ranks: Option<std::collections::HashMap<String, usize>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

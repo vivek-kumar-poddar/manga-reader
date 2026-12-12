@@ -1,6 +1,13 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, type Channel } from '@tauri-apps/api/core';
 import type { TauriCommands } from './types';
 import { parseTauriError } from './errors';
+
+export function releaseFailedChannel<T>(channel: Channel<T>): void {
+  // A rejection before dispatch never sends the SDK's channel end message.
+  const internals = window.__TAURI_INTERNALS__ as
+    { unregisterCallback?: (id: number) => void } | undefined;
+  internals?.unregisterCallback?.(channel.id);
+}
 
 // Detect Tauri runtime presence
 export const isTauri =

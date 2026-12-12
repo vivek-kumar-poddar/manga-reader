@@ -22,7 +22,6 @@ import {
 } from '../limits';
 import { desktopAPI } from '../tauri-bridge/api';
 import { dimensions, thumbnail, imageFile } from '../tauri-bridge/imageUtils';
-import { readImageHeader } from '../tauri-bridge/imageHeaders';
 import {
   db,
   getManga,
@@ -630,30 +629,6 @@ async function pooled<T>(
   if (failure?.status === 'rejected') throw failure.reason;
 }
 
-async function readBackgroundDimensions(file: File, signal?: AbortSignal) {
-  const prefixBytes = 4096;
-  const header = await withinTime(
-    readImageHeader(file, prefixBytes).then((size) =>
-      size || file.size <= prefixBytes ? size : readImageHeader(file),
-    ),
-    limits.ioTimeoutMs,
-    'Reading image header',
-    signal,
-  );
-  if (header) return { width: header[0], height: header[1] };
-  if (file.size > 100 * 1024 * 1024) throw new Error('Image exceeds the background decode limit.');
-  return withinTime(
-    createImageBitmap(file).then((bitmap) => {
-      const size = { width: bitmap.width, height: bitmap.height };
-      bitmap.close();
-      return size;
-    }),
-    limits.imageTimeoutMs,
-    'Reading image dimensions',
-    signal,
-  );
-}
-
 export async function indexSource(
   source: Source,
   options: ScanOptions = {},
@@ -825,7 +800,7 @@ export async function indexSource(
         if (!f.size) throw new Error('Empty file.');
         const cached = oldPages.get(page.path);
         let size;
-        if (options.folderRefresh) size = await readBackgroundDimensions(f, options.signal);
+        if (options.folderRefresh) size = await dimensions(f, options.signal);
         else if (measured) size = measured;
         else if (
           cached &&
@@ -854,7 +829,7 @@ export async function indexSource(
       done++;
       const now = performance.now();
       if (
-        !options.folderRefresh &&
+        (options.update || !options.folderRefresh) &&
         (done % 8 === 0 || done === initial.length || now - lastYield >= 10)
       ) {
         lastYield = now;
@@ -864,7 +839,7 @@ export async function indexSource(
           total: initial.length,
           title: source.title + ' · first ' + limits.warmChapters + ' chapters',
         });
-        await tick();
+        if (!options.folderRefresh) await tick();
       }
     },
     options.signal,
@@ -1081,9 +1056,7 @@ async function measurePendingPages(
         const file = await fileFor(m, page);
         alive(options.signal);
         if (!file.size) throw new Error('Empty file.');
-        const size = await (typeof window === 'undefined'
-          ? readBackgroundDimensions(file, options.signal)
-          : dimensions(file, options.signal));
+        const size = await dimensions(file, options.signal);
         assertImageDimensions(size.width, size.height);
         Object.assign(page, size, {
           size: file.size,
@@ -1310,9 +1283,13 @@ async function drainBackground() {
   }
 }
 
-async function reindexSavedFolder(manga: Manga, mode: 'hard' | 'startup') {
+async function reindexSavedFolder(
+  manga: Manga,
+  mode: 'hard' | 'startup',
+  update?: ScanOptions['update'],
+) {
   if (!manga.handle) throw new Error('The saved folder is unavailable.');
-  const source = await fromHandle(manga.handle);
+  const source = await fromHandle(manga.handle, { update });
   if (source.issues.length) {
     throw new Error(`Could not fully scan the folder. ${source.issues[0].reason}`);
   }
@@ -1327,7 +1304,7 @@ async function reindexSavedFolder(manga: Manga, mode: 'hard' | 'startup') {
   }
   const result = await indexSource(
     { ...source, title: manga.title },
-    { folderRefresh: mode },
+    { folderRefresh: mode, update },
     manga,
     manga.sort,
   );
@@ -1338,17 +1315,20 @@ export async function refreshSavedFolder(
   id: string,
   mode: 'hard' | 'startup',
   expectedHandle?: Directory,
+  update?: ScanOptions['update'],
 ) {
-  let manga = await getMangaIdb(id, false);
+  const manga = await getMangaIdb(id, false);
   if (mode === 'hard') {
     if (!expectedHandle || !manga?.handle || !(await manga.handle.isSameEntry(expectedHandle))) {
       throw new Error('The saved folder changed. Reopen the library and retry.');
     }
-    manga = await reindexSavedFolder(manga, mode);
-    return;
+    await reindexSavedFolder(manga, mode, update);
+    return false;
   }
-  if (!manga || !manga.handle || !(await access(manga))) return;
-  const previous = manga;
-  manga = await reindexSavedFolder(manga, mode);
-  if (manga === previous) scheduleBackground(manga);
+  if (!manga || !manga.handle || !(await access(manga))) return false;
+  const refreshed = await reindexSavedFolder(manga, mode, update);
+  return (
+    refreshed === manga &&
+    manga.chapters.some((chapter) => chapter.pages.some((page) => page.dimensionsPending))
+  );
 }

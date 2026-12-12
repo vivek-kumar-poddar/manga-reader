@@ -40,14 +40,18 @@ export type { SourceFile } from '../importTypes';
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
 const MAX_COVER_CACHE_ENTRIES = 64;
+const MAX_COVER_CACHE_BYTES = 32 * 1024 * 1024;
 const coverCache = new Map<string, Blob>();
 
 function setCoverCache(id: string, blob: Blob): void {
-  if (coverCache.has(id)) {
-    coverCache.delete(id);
-  } else if (coverCache.size >= MAX_COVER_CACHE_ENTRIES) {
-    const oldest = coverCache.keys().next().value;
-    if (oldest !== undefined) coverCache.delete(oldest);
+  coverCache.delete(id);
+  if (blob.size > MAX_COVER_CACHE_BYTES) return;
+  let bytes = blob.size;
+  for (const cached of coverCache.values()) bytes += cached.size;
+  for (const [oldestId, oldest] of coverCache) {
+    if (coverCache.size < MAX_COVER_CACHE_ENTRIES && bytes <= MAX_COVER_CACHE_BYTES) break;
+    coverCache.delete(oldestId);
+    bytes -= oldest.size;
   }
   coverCache.set(id, blob);
 }

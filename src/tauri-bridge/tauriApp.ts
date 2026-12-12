@@ -1,6 +1,6 @@
 import { Channel, Resource, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { invokeCommand } from './runtime';
+import { invokeCommand, releaseFailedChannel } from './runtime';
 import type {
   DesktopUpdateInfo,
   StorageStats,
@@ -116,11 +116,16 @@ export async function installUpdate(): Promise<void> {
   const update = await acquireUpdate();
   if (!update) return;
   const resource = new Resource(update.rid);
+  let onEvent: Channel | undefined;
   try {
+    onEvent = new Channel();
     await invoke('plugin:updater|download_and_install', {
       rid: resource.rid,
-      onEvent: new Channel(),
+      onEvent,
     });
+  } catch (error) {
+    if (onEvent) releaseFailedChannel(onEvent);
+    throw error;
   } finally {
     await resource.close();
   }

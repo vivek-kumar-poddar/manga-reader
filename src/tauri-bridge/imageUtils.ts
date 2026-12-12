@@ -54,6 +54,41 @@ export async function dimensions(
   file: File,
   signal?: AbortSignal,
 ): Promise<{ width: number; height: number }> {
+  signal?.throwIfAborted();
+  const prefixBytes = 4096;
+  const header = await withinTime(
+    readImageHeader(file, prefixBytes).then((size) =>
+      size || file.size <= prefixBytes ? size : readImageHeader(file),
+    ),
+    limits.ioTimeoutMs,
+    'Reading image header',
+    signal,
+  );
+  if (header && header[0] > 0 && header[1] > 0) {
+    const [width, height] = header;
+    assertImageDimensions(width, height);
+    return { width, height };
+  }
+
+  if (file.size > 100 * 1024 * 1024) throw new Error('Image exceeds the dimension probe limit.');
+
+  // Folder refresh can run in a worker, where HTMLImageElement is unavailable.
+  if (typeof Image === 'undefined') {
+    return withinTime(
+      createImageBitmap(file).then((bitmap) => {
+        try {
+          assertImageDimensions(bitmap.width, bitmap.height);
+          return { width: bitmap.width, height: bitmap.height };
+        } finally {
+          bitmap.close();
+        }
+      }),
+      limits.imageTimeoutMs,
+      'Reading image dimensions',
+      signal,
+    );
+  }
+
   return withBrowserImage(
     file,
     signal,

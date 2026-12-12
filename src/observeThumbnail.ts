@@ -1,4 +1,4 @@
-const listeners = new Map<Element, () => void>();
+const listeners = new Map<Element, (visible: boolean) => void>();
 let observer: IntersectionObserver | undefined;
 
 function disconnectIfEmpty() {
@@ -13,18 +13,27 @@ export function observeThumbnail(element: Element, callback: () => void): () => 
     callback();
     return () => {};
   }
+  const stop = observeThumbnailVisibility(element, (visible) => {
+    if (!visible) return;
+    stop();
+    callback();
+  });
+  return stop;
+}
 
+export function observeThumbnailVisibility(
+  element: Element,
+  callback: (visible: boolean) => void,
+): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    callback(true);
+    return () => {};
+  }
   observer ??= new IntersectionObserver(
-    (entries, source) => {
+    (entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const listener = listeners.get(entry.target);
-        if (!listener) continue;
-        listeners.delete(entry.target);
-        source.unobserve(entry.target);
-        listener();
+        listeners.get(entry.target)?.(entry.isIntersecting);
       }
-      disconnectIfEmpty();
     },
     { rootMargin: '100px 0px' },
   );

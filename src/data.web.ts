@@ -16,6 +16,7 @@ export {
   summary,
   listLibrary,
   getManga,
+  getMangaForBookmarks,
   getCover,
   saveManga,
   saveProgress,

@@ -1,7 +1,7 @@
 import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { WebHeader } from './app-tsx/WebHeader';
-import { observeThumbnail } from './observeThumbnail';
-import { useEffect, useRef, useState } from 'react';
+import { observeThumbnailVisibility } from './observeThumbnail';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, BookMarked, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useApp } from './app-tsx';
@@ -10,7 +10,7 @@ import { Modal } from './ImportDialogs';
 import {
   getBookmarkedMangaIds,
   removeBookmark,
-  getManga,
+  getMangaForBookmarks,
   getCover,
   fileFor,
   access,
@@ -78,10 +78,20 @@ function Thumbnail({ mark }: { mark: Mark }) {
   const host = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState('');
   useEffect(() => {
-    let live = true,
-      currentUrl = '';
+    let generation = 0;
+    let currentUrl = '';
     if (!host.current) return;
-    const unobserve = observeThumbnail(host.current, () => {
+    const releaseUrl = () => {
+      if (currentUrl.startsWith('blob:')) URL.revokeObjectURL(currentUrl);
+      currentUrl = '';
+    };
+    const unobserve = observeThumbnailVisibility(host.current, (visible) => {
+      const request = ++generation;
+      if (!visible) {
+        releaseUrl();
+        setUrl('');
+        return;
+      }
       void (async () => {
         if (desktopAPI.isDesktop) {
           const lp = mark.localPath ?? mark.manga.localPath;
@@ -96,11 +106,11 @@ function Thumbnail({ mark }: { mark: Mark }) {
               transform: 'fit_768x768',
               localPath: lp,
             });
-            if (live) setUrl(currentUrl);
+            setUrl(currentUrl);
             return;
           } else if (desktopAPI.getCoverImageUrl) {
             currentUrl = desktopAPI.getCoverImageUrl(mark.manga.id, mark.manga.updatedAt, 768);
-            if (live) setUrl(currentUrl);
+            setUrl(currentUrl);
             return;
           }
         }
@@ -116,19 +126,19 @@ function Thumbnail({ mark }: { mark: Mark }) {
         } catch {
           /* A saved cover remains available without folder permission. */
         }
-        if (live && !blob) {
+        if (request === generation && !blob) {
           blob = mark.manga.cover ?? (await getCover(mark.manga.id).catch(() => undefined));
         }
-        if (live && blob) {
+        if (request === generation && blob) {
           currentUrl = URL.createObjectURL(blob);
           setUrl(currentUrl);
         }
       })();
     });
     return () => {
-      live = false;
+      generation++;
       unobserve();
-      if (currentUrl && currentUrl.startsWith('blob:')) URL.revokeObjectURL(currentUrl);
+      releaseUrl();
     };
   }, [mark]);
   return (
@@ -164,7 +174,8 @@ export function BookmarkShelf({
   const [marks, setMarks] = useState<Mark[]>([]);
   const [nativeCounts, setNativeCounts] = useState<{ all: number; manga: number }>();
   const [hasMore, setHasMore] = useState(false);
-  const loadMore = useRef<() => void>(() => {});
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const changePage = useRef<(direction: number) => void>(() => {});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState('');
@@ -181,47 +192,67 @@ export function BookmarkShelf({
     onCountChangeRef.current = onCountChange;
   });
 
+  const titleRanks = useMemo(() => {
+    if (!desktopAPI.isDesktop || carousel || sortBy === 'newest' || sortBy === 'oldest') {
+      return undefined;
+    }
+    const direction = sortBy === 'title-desc' ? -1 : 1;
+    const ordered = [...library].sort(
+      (a, b) => direction * bookmarkCollator.compare(a.title, b.title),
+    );
+    let rank = 0;
+    return Object.fromEntries(
+      ordered.map((item, index) => {
+        if (index > 0 && bookmarkCollator.compare(item.title, ordered[index - 1].title) !== 0) {
+          rank++;
+        }
+        return [item.id, rank];
+      }),
+    );
+  }, [carousel, library, sortBy]);
+
   useEffect(() => {
     const query = desktopAPI.getBookmarkCards;
     if (!desktopAPI.isDesktop || !query) return;
+    const pageSize = 48;
     const sort = carousel ? 'newest' : sortBy;
-    const paginate = sort === 'newest' || sort === 'oldest';
     let live = true;
     let generation = 0;
     let offset = 0;
     let total = 0;
     let pending = false;
-    let scrollAfterAppend = false;
 
-    const loadBookmarks = (append = false) => {
+    const loadBookmarks = (nextOffset: number, direction = 0) => {
       const current = ++generation;
       pending = true;
-      if (!append) {
-        offset = 0;
-        scrollAfterAppend = false;
-        setLoading(true);
-        setHasMore(false);
-      }
-      const queryTab = carousel ? 'all' : tab;
-      void query({ tab: queryTab, sort, limit: paginate ? 48 : undefined, offset })
+      if (direction === 0) setLoading(true);
+      void query({
+        tab: carousel ? 'all' : tab,
+        sort,
+        titleRanks,
+        limit: pageSize,
+        offset: nextOffset,
+      })
         .then((result) => {
           if (!live || current !== generation) return;
-          const cards = result.cards.map(cardToMark);
           total = result.total;
-          offset += cards.length;
-          setHasMore(paginate && cards.length > 0 && offset < total);
+          if (nextOffset > 0 && nextOffset >= total) {
+            loadBookmarks(Math.floor(Math.max(0, total - 1) / pageSize) * pageSize);
+            return;
+          }
+          offset = nextOffset;
+          setHasPrevious(offset > 0);
+          setHasMore(offset + result.cards.length < total);
           if (result.allCount !== undefined && result.mangaCount !== undefined) {
             setNativeCounts({ all: result.allCount, manga: result.mangaCount });
           }
-          setMarks((previous) => (append ? [...previous, ...cards] : cards));
+          setMarks(result.cards.map(cardToMark));
           onCountChangeRef.current?.(result.allCount ?? result.total);
           setError('');
-          if (append && scrollAfterAppend) {
-            scrollAfterAppend = false;
+          if (carousel && direction !== 0) {
             requestAnimationFrame(() => {
-              if (!live || current !== generation) return;
-              const el = track.current;
-              el?.scrollBy({ left: el.clientWidth * 0.8 });
+              if (!live || current !== generation || !track.current) return;
+              track.current.scrollLeft = direction < 0 ? track.current.scrollWidth : 0;
             });
           }
         })
@@ -237,23 +268,22 @@ export function BookmarkShelf({
         });
     };
 
-    loadMore.current = () => {
-      if (!paginate || pending || offset >= total) return;
-      scrollAfterAppend = carousel;
-      loadBookmarks(true);
+    changePage.current = (direction) => {
+      const next = offset + direction * pageSize;
+      if (pending || next < 0 || next >= total) return;
+      loadBookmarks(next, direction);
     };
-    loadBookmarks();
+    loadBookmarks(0);
 
     const unsubscribe = subscribeStorageSync((data) => {
-      if (isLocalProgressSave(data)) return;
-      loadBookmarks();
+      if (!isLocalProgressSave(data)) loadBookmarks(offset);
     });
     return () => {
       live = false;
-      loadMore.current = () => {};
+      changePage.current = () => {};
       unsubscribe();
     };
-  }, [carousel, sortBy, tab]);
+  }, [carousel, sortBy, tab, titleRanks]);
 
   useEffect(() => {
     if (desktopAPI.isDesktop) return;
@@ -268,7 +298,7 @@ export function BookmarkShelf({
         for (const item of library) {
           if (!live || currentGen !== loadGen) return;
           if (!ids.has(item.id)) continue;
-          const manga = await getManga(item.id);
+          const manga = await getMangaForBookmarks(item.id);
           if (!manga) continue;
           const slimManga = {
             id: manga.id,
@@ -358,10 +388,9 @@ export function BookmarkShelf({
   const native = desktopAPI.isDesktop && !!desktopAPI.getBookmarkCards;
   const activeMarks =
     native || tab === 'all' ? marks : tab === 'manga' ? mangaMarks : individualMarks;
-  const displayMarks =
-    native && (carousel || sortBy === 'newest' || sortBy === 'oldest')
-      ? activeMarks
-      : getSortedMarks(activeMarks, carousel ? 'newest' : sortBy);
+  const displayMarks = native
+    ? activeMarks
+    : getSortedMarks(activeMarks, carousel ? 'newest' : sortBy);
 
   useEffect(() => {
     const el = track.current;
@@ -413,8 +442,8 @@ export function BookmarkShelf({
   }
 
   const move = (direction: number) => {
-    if (direction > 0 && edges.end && hasMore) {
-      loadMore.current();
+    if ((direction > 0 && edges.end && hasMore) || (direction < 0 && edges.start && hasPrevious)) {
+      changePage.current(direction);
       return;
     }
     const el = track.current;
@@ -554,7 +583,7 @@ export function BookmarkShelf({
               <button
                 className="btn icon previous-next-bookmark-btn"
                 aria-label="Previous bookmarks"
-                disabled={edges.start}
+                disabled={edges.start && !hasPrevious}
                 onClick={() => move(-1)}
               >
                 <ChevronLeft size={18} />
@@ -717,10 +746,23 @@ export function BookmarkShelf({
         ) : (
           <>
             <div className="bookmark-grid">{cards}</div>
-            {hasMore && (
-              <button className="btn secondary" onClick={() => loadMore.current()}>
-                Load more bookmarks
-              </button>
+            {(hasMore || hasPrevious) && (
+              <div className="bookmark-navigation">
+                <button
+                  className="btn secondary"
+                  disabled={!hasPrevious}
+                  onClick={() => changePage.current(-1)}
+                >
+                  Previous bookmarks
+                </button>
+                <button
+                  className="btn secondary"
+                  disabled={!hasMore}
+                  onClick={() => changePage.current(1)}
+                >
+                  Next bookmarks
+                </button>
+              </div>
             )}
           </>
         )}

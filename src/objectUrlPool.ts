@@ -2,6 +2,7 @@ interface PoolEntry {
   url: string;
   refCount: number;
   inCache: boolean;
+  bytes: number;
 }
 
 function revokeUrl(url: string): void {
@@ -14,9 +15,11 @@ export class ObjectUrlPool {
   private entries = new Map<string, PoolEntry>();
   private displacedPinned = new Map<string, PoolEntry[]>();
   private readonly maxEntries: number;
+  private readonly maxBytes: number;
 
-  constructor(maxEntries = 32) {
+  constructor(maxEntries = 32, maxBytes = Infinity) {
     this.maxEntries = Math.max(1, maxEntries);
+    this.maxBytes = maxBytes;
   }
 
   get size(): number {
@@ -54,9 +57,10 @@ export class ObjectUrlPool {
     }
   }
 
-  get(key: string): string | undefined {
+  get(key: string, includePinned = false): string | undefined {
     const entry = this.entries.get(key);
-    if (!entry || !entry.inCache) return undefined;
+    if (!entry) return undefined;
+    if (!entry.inCache) return includePinned && entry.refCount > 0 ? entry.url : undefined;
     this.entries.delete(key);
     this.entries.set(key, entry);
     return entry.url;
@@ -85,7 +89,7 @@ export class ObjectUrlPool {
     this.decrementAndMaybeRevoke(key, entry);
   }
 
-  set(key: string, url: string): void {
+  private insert(key: string, url: string, bytes: number): PoolEntry {
     const existing = this.entries.get(key);
     if (existing) {
       this.entries.delete(key);
@@ -104,22 +108,38 @@ export class ObjectUrlPool {
       }
     }
 
-    if (this.size >= this.maxEntries) {
+    const fitsCache = bytes <= this.maxBytes;
+    if (fitsCache) {
+      let count = this.size;
+      let totalBytes = bytes;
+      for (const entry of this.entries.values()) {
+        if (entry.inCache) totalBytes += entry.bytes;
+      }
       for (const [oldKey, oldEntry] of this.entries.entries()) {
-        if (oldEntry.inCache) {
-          oldEntry.inCache = false;
-          if (oldEntry.refCount <= 0) {
-            this.entries.delete(oldKey);
-            revokeUrl(oldEntry.url);
-          }
-          break;
-        }
+        if (count < this.maxEntries && totalBytes <= this.maxBytes) break;
+        if (!oldEntry.inCache) continue;
+        count--;
+        totalBytes -= oldEntry.bytes;
+        this.revoke(oldKey);
       }
     }
 
-    const entry = existing?.url === url ? existing : { url, refCount: 0, inCache: true };
-    entry.inCache = true;
+    const entry =
+      existing?.url === url ? existing : { url, bytes, refCount: 0, inCache: fitsCache };
+    entry.inCache = fitsCache;
+    entry.bytes = bytes;
     this.entries.set(key, entry);
+    return entry;
+  }
+
+  set(key: string, url: string, bytes = 0): void {
+    const entry = this.insert(key, url, bytes);
+    if (!entry.inCache) this.revoke(key);
+  }
+
+  setAndRetain(key: string, url: string, bytes: number): () => void {
+    this.insert(key, url, bytes);
+    return this.retain(key);
   }
 
   has(key: string): boolean {
@@ -173,14 +193,14 @@ function getAdaptivePoolSize(): number {
   return 40;
 }
 
-export const defaultObjectUrlPool = new ObjectUrlPool(getAdaptivePoolSize());
+export const defaultObjectUrlPool = new ObjectUrlPool(getAdaptivePoolSize(), 128 * 1024 * 1024);
 
-export function getObjectUrl(key: string): string | undefined {
-  return defaultObjectUrlPool.get(key);
+export function getObjectUrl(key: string, includePinned = false): string | undefined {
+  return defaultObjectUrlPool.get(key, includePinned);
 }
 
-export function storeObjectUrl(key: string, url: string): void {
-  defaultObjectUrlPool.set(key, url);
+export function storeObjectUrl(key: string, url: string, bytes: number): () => void {
+  return defaultObjectUrlPool.setAndRetain(key, url, bytes);
 }
 
 export function retainObjectUrl(key: string): () => void {

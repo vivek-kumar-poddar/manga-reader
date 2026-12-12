@@ -693,7 +693,26 @@ pub fn query_bookmark_cards(
         _ => all_count,
     };
 
+    let title_ranks = query.title_ranks.as_ref().filter(|_| {
+        matches!(
+            query.sort.as_deref(),
+            Some("title-asc" | "title-desc" | "chapter")
+        )
+    });
+    let (ranks_cte, ranks_join) = if title_ranks.is_some() {
+        (
+            "WITH title_ranks AS MATERIALIZED (SELECT key, value FROM json_each(?1))",
+            "LEFT JOIN title_ranks rank ON rank.key = m.id",
+        )
+    } else {
+        ("", "")
+    };
     let sort_clause = match query.sort.as_deref() {
+        _ if title_ranks.is_some() => {
+            "ORDER BY rank.value IS NULL, rank.value,
+                CASE WHEN rank.value IS NULL THEN m.title END COLLATE NOCASE ASC,
+                c.chapter_idx ASC, b.page ASC, b.id ASC"
+        }
         Some("newest") => {
             "ORDER BY COALESCE(NULLIF(b.timestamp, 0), NULLIF(m.updated_at, 0), 0) DESC, b.id DESC"
         }
@@ -715,7 +734,7 @@ pub fn query_bookmark_cards(
     };
 
     let mut select_sql = format!(
-        "SELECT
+        "{ranks_cte} SELECT
             b.manga_id,
             m.title,
             m.slug,
@@ -732,6 +751,7 @@ pub fn query_bookmark_cards(
         JOIN manga m ON b.manga_id = m.id
         LEFT JOIN chapters c ON b.manga_id = c.manga_id AND b.chapter_id = c.chapter_id
         LEFT JOIN pages p ON b.manga_id = p.manga_id AND c.chapter_id = p.chapter_id AND b.page = p.idx
+        {ranks_join}
         {}
         {}",
         where_clause,
@@ -744,7 +764,8 @@ pub fn query_bookmark_cards(
     }
 
     let mut stmt = conn.prepare(&select_sql)?;
-    let rows = stmt.query_map([], |row| {
+    let ranks_json = title_ranks.map(serde_json::to_string).transpose()?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(ranks_json.iter()), |row| {
         Ok(BookmarkCardDto {
             manga_id: row.get(0)?,
             manga_title: row.get(1)?,

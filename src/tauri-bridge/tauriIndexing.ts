@@ -1,5 +1,5 @@
 import { Channel } from '@tauri-apps/api/core';
-import { invokeCommand } from './runtime';
+import { invokeCommand, releaseFailedChannel } from './runtime';
 import { parseFsError } from './errors';
 import { cancelScan } from './tauriFs';
 import type {
@@ -66,6 +66,7 @@ async function invokeWithProgressChannel<T>(options: {
   try {
     return await invokeFn(channel, resolvedJobId);
   } catch (err) {
+    releaseFailedChannel(channel);
     const fsErr = parseFsError(err);
     if (
       fsErr?.code === 'Cancelled' ||

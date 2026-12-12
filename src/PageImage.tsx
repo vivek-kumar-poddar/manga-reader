@@ -256,9 +256,8 @@ function PageImage({
 
             if (live && wanted && !signal.aborted) {
               objectUrl = URL.createObjectURL(blob);
-              storeObjectUrl(taskKey, objectUrl);
               if (unpinTask) unpinTask();
-              unpinTask = retainObjectUrl(taskKey);
+              unpinTask = storeObjectUrl(taskKey, objectUrl, blob.size);
               setUrl(objectUrl);
               setError('');
             }
@@ -272,8 +271,8 @@ function PageImage({
         },
         onComplete: () => {
           if (!live || !wanted) return;
-          const cached = getObjectUrl(taskKey);
-          if (cached) {
+          const cached = getObjectUrl(taskKey, true);
+          if (cached && cached !== objectUrl) {
             if (unpinTask) unpinTask();
             unpinTask = retainObjectUrl(taskKey);
             objectUrl = cached;

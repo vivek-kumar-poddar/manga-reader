@@ -250,6 +250,7 @@ export interface SaveMangaResult {
 }
 
 export interface BookmarkCardsQuery {
+  titleRanks?: Record<string, number>;
   tab?: 'all' | 'manga' | 'individual' | string;
   sort?: 'newest' | 'oldest' | 'title-asc' | 'title-desc' | 'chapter' | string;
   limit?: number;

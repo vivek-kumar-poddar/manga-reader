@@ -25,7 +25,7 @@ pub mod validation;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Listener, Manager};
+use tauri::{Emitter, Manager};
 
 const MAX_BUFFERED_IMAGE_RESPONSES: usize = 2;
 
@@ -290,14 +290,7 @@ pub fn run() {
             #[cfg(windows)]
             desktop_titlebar::install(&window)?;
 
-            // Reveal the window on frontend ready event (eliminates cold start white flash)
-            let w_clone = window.clone();
-            window.once("app-ready", move |_| {
-                let _ = w_clone.show();
-                let _ = w_clone.set_focus();
-            });
-
-            // Fallback: reveal window after 4s if frontend event is delayed or in headless mode
+            // Fallback if the frontend's show_main_window command is delayed.
             let w_fallback = window.clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(4000)).await;

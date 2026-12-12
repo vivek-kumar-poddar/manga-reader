@@ -848,6 +848,29 @@ Verification battery:
 
 ## Memory audit evidence
 
+### Step 112 implementation
+
+- **Real folder follow-up.** In isolated profiles, WebView2 and Chromium imported _Myriad Realms Gatekeeper — Gatekeeper Of The Boundless World_. The selection contained 10,838 images and 1.84 GB on disk. Both retained 10,837 page images across 321 chapters, with one separate cover. Chromium rendered a reader page. The source folder was read-only for the test.
+- With 73 bookmarks on the imported title, WebView2 mounted 48 cards, then 25, then returned to 48. Chapter/page sorting also returned 48 then 25. The Rust query test checked that custom locale ranks take precedence over the SQLite title order across page boundaries.
+- Live Chromium held the folder-refresh Web Lock and accelerated the five-minute inactivity deadline. The watchdog stopped the stalled worker. After the lock was released, a replacement completed and terminated when idle. A separate attempt using an OPFS directory stored in IndexedDB hit a Chromium process exit. A standalone IndexedDB worker reproduced that exit without manga-reader code.
+- WebView2 completed 12 rounds of 36 concurrent full-image decodes, with approximately 411 million pixels per round. From rounds 3–12, settled process-tree private memory was 704.9–720.0 MiB and post-GC JavaScript heap was 8.4–8.7 MiB. The largest sampled working set was 1,552.9 MiB.
+- An encoded-only WebView2 run completed six rounds of 36 concurrent requests, transferring 69,248,837 bytes each round without creating image elements. Native app private memory was 36.3–44.6 MiB while active and returned to 15.3 MiB after each round. Settled whole-tree private memory leveled off at 718.3–718.5 MiB in rounds 3–6 following the preceding decode and bookmark runs. These short debug-build samples do not isolate WebView2 allocator and cache ownership or exercise 100 MiB single responses.
+- A1 mock IPC loop left zero live callbacks after 40 rejected chapter calls and 40 rejected updater calls. Normal progress, cancellation translation, and updater resource close also passed.
+- A2 Chromium read the dimensions of a valid 19,512-byte, 20-megapixel PNG without starting an image decoder. SVG fallback and pre-abort passed. The worker bitmap mock closed the bitmap on completion and after late resolution following cancellation.
+- A3 Chromium restored over a 10,000-page title, retaining its slug, path, and cover. The same run restored a legacy inline cover and a new title. A4 Chromium retained one bookmarked page from two 5,000-page chapters and reported observer entry and exit.
+- A5 Rust covered missing, valid, and oversized thumbnail files. Mock thumbnail IPC exercised LRU eviction under the 32 MiB cap. A6 mock Blob URL checks covered byte eviction, shared oversized pins, and 100 replace-and-clear cycles.
+- A7 mock worker checks covered reuse, per-request handler cleanup, idle termination, and error recovery. The real Chromium OPFS fixture closed before finishing on both the baseline and the changed refresh code. The production web build emitted the refresh worker. A8 retained the ready-command and timer paths and passed Rust compilation.
+- Both production builds, 107 Rust library tests, six chapter-order tests, Clippy with warnings denied, Rust formatting, changed-file Prettier, and the whitespace check passed.
+
+### Follow-up at source baseline `5f272b8`
+
+- Read all 311 tracked files and indexed 186 source files for functions and resource operations. The [consolidated audit](memory-audit.txt) lists every tracked path, the manual review scope, proposed fixes, and pending coverage. Checked 534 npm lock entries and 537 Rust dependency entries. The Windows Cargo graph resolved offline and the automated dependency scan read 19,883 source-like files.
+- The actual desktop bridge and pinned Tauri JS SDK retained 40 callbacks after 40 mocked pre-dispatch failures. A further 40 calls delivered native-style end messages and added zero callbacks. This reproduces callback ownership behavior without measuring live WebView2 memory.
+- Chromium accepted a 19,512-byte, 20-megapixel PNG through the dimension probe while its thumbnail path rejected the image. The object URL pool released all URLs after each of 100 pinned eviction and reinsertion cycles.
+- Chromium rendered every reader entry across 40 reader-to-library cycles in one document using an imported 12-page fixture. Post-GC JS heap samples were 11.68, 11.97, 13.00 and 12.13 MB. DOM node counts were 313, 313, 313 and 312.
+- Four Chromium cycles each imported two 5,000-page synthetic titles concurrently, then cleared the library. Each clear dropped all 10,000 session file entries and both IndexedDB titles. Post-GC JS heap started at 1.24 MB and measured 1.65, 1.67, 1.72 and 1.72 MB after the respective cycles.
+- `npm run typecheck` passed, `node --test tests/chapter-order.test.mjs` passed 6/6, and `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib` passed 106/106. Full manual dependency and function review, large concurrent import profiles, and live native working-set profiles remain pending under step 73.
+
 The [audit report](memory-audit.txt) records findings and proposed fixes at baseline `d9bbf96`. The inventory read 262 tracked files and indexed 534 npm and 537 Cargo dependency entries. The Windows Cargo dependency graph resolved with `cargo tree --manifest-path src-tauri/Cargo.toml --locked`.
 
 - `npm run typecheck` passed for web and desktop.

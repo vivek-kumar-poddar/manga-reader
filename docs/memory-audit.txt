@@ -1,4 +1,539 @@
 MANGA READER MEMORY AUDIT
+Current source baseline 5f272b8 | Windows | Step 73 remains in progress
+
+Implementation follow-up (step 112)
+- A1: Failed indexing and updater invocations now unregister their IPC
+  callback. The SDK still handles successful channel completion.
+- A2: Dimension probes read bounded headers before decoding in windows and
+  workers. Unrecognized headers keep the timed fallback under a 100 MiB
+  encoded-size ceiling. This ceiling does not bound decoded pixel memory.
+- A3: IndexedDB restore reads summaries and covers inside one transaction,
+  with a legacy title lookup when needed, and writes one title at a time.
+- A4: Web bookmark loads retain only bookmarked pages after the IndexedDB
+  read. Bookmark thumbnails release their URLs outside the viewport.
+  Desktop keeps at most 48 cards mounted per shelf. SQLite applies title
+  ranks from the frontend's numeric locale collator before paging, with
+  chapter/page order preserved within equal ranks.
+- A5: Thumbnail IPC checks the write size before copying and bounds reads
+  through the open descriptor. The desktop cover cache has a 32 MiB LRU budget.
+- A6: Unpinned page object URLs have a 128 MiB cache budget. Oversized resources
+  remain available to active consumers and release with their final pin.
+- A7: Refresh workers clear per-task handlers and stop after 15 idle seconds.
+  The shared background queue owns follow-up indexing. A five-minute
+  inactivity watchdog restarts on observed progress. Live Chromium verified
+  that a stalled worker releases the queue, its replacement completes, and
+  the idle worker terminates. The OPFS-specific test browser exits when a
+  worker reads a stored directory handle, including in a standalone IndexedDB
+  reproduction without application code.
+- A8: Removed the unused app-ready listener. The ready command and fallback
+  timer still reveal the window.
+- A9: Profiled with the user-provided manga in isolated WebView2. Native
+  private bytes returned to 15.3 MiB at the end of all six encoded-only
+  rounds, and settled process-tree private bytes leveled off after warm-up.
+  Twelve rounds of image decoding also leveled off after warm-up. The tested
+  workload did not justify changing the native response admission policy.
+  Larger individual files and longer runs remain general audit coverage.
+
+Coverage and verification
+- Read and inventoried all 311 tracked files: 186 source files, 115 other text
+  files, and 10 binary assets. The current inventory follows the findings.
+  Source indexing extracted 2,156 function-like nodes or Rust function
+  declarations and 1,489 ownership and async call sites. These are automated
+  counts. Manual execution tracing focused on page images and decode, native
+  protocol and Tauri IPC, updates, object URLs, discovery and imports,
+  bookmarks, backup, and worker teardown.
+- Checked 534 npm lock entries and 538 Cargo package entries (537
+  dependencies plus the app). The default Windows Cargo tree contains 312
+  distinct packages including the app. A separate Windows-filtered Cargo
+  metadata pass scanned 9,556 source-like files across 325 dependency roots.
+  It also scanned 10,327 source-like files across all 447 installed npm lock
+  entries. The 87 uninstalled npm entries are optional. There were no source
+  read errors. The automated dependency pass indexed ownership patterns.
+  Direct source checks covered pinned Tauri Channel, event, updater/resource,
+  and Wry WebView2 response paths. npm ls found three extraneous Playwright
+  packages used for verification, outside the production lock graph.
+- Manual review of every function and transitive library implementation, full
+  off-platform execution-path coverage, and sustained end-to-end heap and
+  working-set profiles remain pending. Generated build output, Tauri schemas,
+  local IDE and cache files, and dependency assets outside the source scan
+  are outside the current tracked inventory. File-level scan coverage only
+  establishes that the indexed files were read.
+- npm run typecheck passed. node --test tests/chapter-order.test.mjs passed 6/6.
+  cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib
+  passed 106/106. Focused Chromium and mock-IPC results are below.
+- Forty reader-to-library cycles in one Chromium document, using an imported
+  two-chapter, 12-page fixture, rendered a reader image on every entry. After
+  forced collection at cycles 10, 20, 30 and 40, used JS heap was 11.68, 11.97,
+  13.00 and 12.13 MB. DOM nodes were 313, 313, 313 and 312. Listener counts
+  were 1264, 1264, 1264 and 1245. This fixture showed no monotonic growth.
+  Browser process memory and large-library workloads were outside this run.
+- Four concurrent import/clear cycles in a fresh Chromium document each saved
+  two 5,000-page titles. The session map held 10,000 file entries before each
+  clear and zero after it. IndexedDB listed zero titles after each clear.
+  Post-GC JS heap was 1.24 MB before the first cycle and 1.65, 1.67, 1.72 and
+  1.72 MB after the four cycles. This tests session references and metadata
+  pressure with synthetic small files, with no native browser memory sample.
+- The original audit at this baseline proposed the fixes below. Implementation
+  status for this follow-up appears above.
+
+Confirmed resource leak
+
+A1. Medium | A progress Channel stays registered after pre-dispatch rejection
+    src/tauri-bridge/tauriIndexing.ts:40,63–84
+    src/tauri-bridge/tauriApp.ts:115–126 (shared Channel pattern)
+    node_modules/@tauri-apps/api/core.js:125–162
+    tauri 2.12.5 src/webview/mod.rs:2107 and src/ipc/channel.rs:219–224
+    Channel construction registers a JS callback retaining the Channel. Native
+    Drop normally supplies the end frame, but a rejected invocation before
+    the native argument is constructed produces no end frame. The progress
+    wrapper replaces the message handler in finally and leaves the callback
+    registered. The updater call has the same ownership gap when rejected
+    before dispatch. It separately releases its Update resource.
+    Reproduced by invoking the repository's prepareChapter with the real
+    pinned JS Channel and a mocked Tauri bridge. Forty rejected calls retained
+    40 callbacks. Forty normal end frames added zero callbacks. A live native
+    rejection frequency and per-callback heap cost were not measured.
+    Fix: add explicit invocation-level callback disposal for the pinned API
+    on pre-dispatch failure. Retain native end-frame cleanup for normal
+    execution and define who owns delayed progress on transport errors.
+    Validate reject-before-dispatch, native error, cancellation and normal end.
+
+Confirmed allocation paths and bounded retention
+
+A2. High | Browser dimension probes bypass the thumbnail pixel budget
+    src/tauri-bridge/imageUtils.ts:11–70,79–93
+    src/web/importScan.ts:148,633–654,838,1086
+    Foreground dimension probing assigns the source Blob to an Image before
+    reading its dimensions. The fallback background probe creates a full
+    bitmap under an encoded-byte cap. Neither path applies the 16M-pixel
+    thumbnail policy before handing the source to a decoder. Shutdown of
+    abort listeners, object URLs and late bitmaps is present.
+    Chromium verified that the actual dimensions() function accepted a valid
+    19,512-byte 8,000 x 2,500 PNG while thumbnail() declined it. This proves
+    the probe accepts a source above the thumbnail pixel cap. The browser's
+    decoded residency and allocation timing were not measured.
+    Fix: probe existing headers first, return valid dimensions without a
+    decode and bound unknown-format fallback work separately. Keep supported
+    formats, original-quality reading and the cancellation contract.
+
+A3. Medium | Web restore holds full records for overwritten titles
+    src/settingspanel-tsx/SettingsPanel.tsx:84–92
+    src/web/storage.ts:641–705
+    Restore retains validated incoming records. It independently loads and
+    holds full existing titles, including pages, progress and covers, for
+    every matching ID. Only handle, path, slug and cover survive from those
+    old records. Prepared records coexist with both sets until the atomic
+    write. The incoming 32 MiB limit does not bound the old records.
+    Fix: read retained fields from summaries and covers, or project and
+    immediately release each old title where legacy data requires a full read.
+    Produce singular write records inside the existing atomic transaction
+    where supported. Benchmark overwrite with large saved titles.
+
+A4. Medium | Bookmark browsing can load full metadata and retain growing UI
+    src/Bookmarks.tsx:184–216,258–295,327–364
+    src-tauri/src/components/db-rs/queries.rs:741–744
+    Web loads complete titles including page metadata for titles with
+    bookmarks, then projects each mark. On desktop, title and chapter sorting
+    request all matching rows. Chronological paging appends every loaded page
+    to React state, so the retained mark list and rendered cards grow as more
+    pages are loaded. The web loop's active-generation check limits stale
+    publication, while an already-started full-title read still completes.
+    Fix: add a web bookmark projection and bounded read concurrency. Preserve
+    the locale-aware desktop order with compact descriptors or sort keys and
+    virtualize visible cards so paging can keep all bookmarks reachable.
+
+A5. Medium | Thumbnail fallback reads have no byte ceiling
+    src-tauri/src/commands/cache.rs:6,122–170,188–199
+    src/desktop/storageClient.ts:42–54,102–114
+    The 10 MiB IPC write cap is applied after copying the body, and fallback
+    reads open the existing cache file through tokio::fs::read without any
+    cap. The latter remains exposed to oversized cache files carried forward
+    by the profile or altered on disk. Successful reads may additionally be
+    retained in a 64-entry Blob LRU with no byte budget. A normal generated
+    thumbnail is much smaller than the write limit.
+    Fix: reject oversized payloads before copying, bound the opened file
+    descriptor on reads, and give the fallback Blob LRU a byte budget.
+    Verify oversized and concurrently growing cache files.
+
+A6. Medium | Page Blob pool is count-bounded only
+    src/objectUrlPool.ts:14–18,88–123,165–176
+    src/PageImage.tsx:247–262,301–313
+    The page pool keeps up to 64 cached object URLs, plus entries pinned by
+    active consumers. Full original blobs and reduced blobs consume one
+    entry each. Pins release on viewport exit/unmount, but unpinned LRU
+    entries remain until eviction. Count bounds give no aggregate byte bound.
+    Chromium ran 100 pinned-eviction, reinsertion and clear cycles on the real
+    pool. At most two URLs were live and zero survived each clear. This
+    confirms the earlier capacity fix for the exercised sequence.
+    Fix: track retained Blob size and evict by byte budget as well as count.
+    Let currently displayed resources retain their exact pin until release.
+
+A7. Low | Refresh worker and idle resources stay allocated for the tab
+    src/web/folderRefresh.ts:10–38,49–54
+    src/web/folderRefreshWorker.ts:1–21
+    The first refresh creates a dedicated worker. Failure terminates it.
+    Successful jobs leave it rooted by the module, with its handlers and
+    loaded import/IndexedDB modules, including state they own. This is one
+    worker per tab and it is reused. A browser request that never returns
+    also prevents the promise queue from starting subsequent work.
+    Fix: clear per-job handlers when the job settles and recycle the worker
+    after it is idle. Ensure any scheduled background indexing drains or is
+    handed off before termination. Define cancellation for a stuck queue.
+
+A8. Low | Obsolete native startup listener retains a window handle
+    src-tauri/src/lib.rs:293–307
+    src-tauri/scripts/init.js:127–138
+    The once listener captures a WebviewWindow and removes itself when
+    app-ready arrives. Current startup uses show_main_window IPC and a
+    four-second fallback; the tracked app has no app-ready emitter. One
+    expected-to-be-transient registration therefore stays reachable for the
+    app lifetime. It does not accumulate during normal single-window use.
+    Fix: remove the obsolete listener or unregister it in the shared reveal
+    path, preserving ready IPC and timed fallback.
+
+Potential memory pressure, pending live confirmation
+
+A9. Medium | Image admission covers Rust buffers through Wry handoff
+    src-tauri/src/lib.rs:30–60
+    src-tauri/src/components/protocol/handler.rs:282–295,378–400
+    wry 0.57.1 src/webview2/mod.rs:1086–1110,1207–1229
+    The two-permit semaphore bounds application processing up to submission
+    of the WebView2 response. Wry builds an SHCreateMemStream stream, hands
+    the response to WebView2, and completes the deferral. The application
+    then releases its permit and has no accounting for streams still held
+    by the browser. Each waiting task also owns the request and responder.
+    This establishes the accounting boundary. Actual parallel stream
+    lifetime and queue growth under WebView2 scheduling are unmeasured.
+    Fix if profiled pressure warrants it: combine a pending queue bound with
+    response lifetime byte accounting or a streaming transport. Preserve
+    origin/path checks, byte caps, range support and response semantics.
+
+Residual verification
+- Run sustained reader navigation, image fallback and concurrent import
+  cycles with varied large images and native/WebView2 process memory samples.
+- Stress backup restore, cover/page fallbacks, worker cancellation and
+  repeated IPC failures on live desktop. Verify that existing user storage
+  and authorization semantics survive changes.
+- Complete per-function reviews for the remaining application and third-party
+  paths, including off-platform Rust branches. For private browser/OS
+  components, use public contracts and behavioral measurements.
+
+Current tracked-file inventory (311 baseline paths, all byte-read)
+  .github/workflows/ci.yml
+  .gitignore
+  .prettierignore
+  .prettierrc.json
+  AGENTS.md
+  README.md
+  docs/baseline/after-format/backup.json
+  docs/baseline/after-format/measurements.json
+  docs/baseline/before-format/backup.json
+  docs/baseline/before-format/measurements.json
+  docs/limits.md
+  docs/memory-audit.txt
+  docs/verification.md
+  fix-the-height-problem.png
+  index.html
+  logo/logo.png
+  migrate-to-rust.txt
+  package-lock.json
+  package.json
+  public/_headers
+  public/_redirects
+  scripts/tauri-build.mjs
+  src-tauri/.gitignore
+  src-tauri/Cargo.lock
+  src-tauri/Cargo.toml
+  src-tauri/build.rs
+  src-tauri/capabilities/default.json
+  src-tauri/icons/128x128.png
+  src-tauri/icons/128x128@2x.png
+  src-tauri/icons/32x32.png
+  src-tauri/icons/icon.ico
+  src-tauri/manifest.rc
+  src-tauri/manifest.xml
+  src-tauri/no-default-manifest.specs
+  src-tauri/permissions/autogenerated/cancel_scan.toml
+  src-tauri/permissions/autogenerated/check_access.toml
+  src-tauri/permissions/autogenerated/check_library_access.toml
+  src-tauri/permissions/autogenerated/clear_thumbnails.toml
+  src-tauri/permissions/autogenerated/compute_offsets.toml
+  src-tauri/permissions/autogenerated/delete_thumbnail.toml
+  src-tauri/permissions/autogenerated/discard_desktop_discovery.toml
+  src-tauri/permissions/autogenerated/discover_desktop_source.toml
+  src-tauri/permissions/autogenerated/discover_library.toml
+  src-tauri/permissions/autogenerated/export_backup_to_file.toml
+  src-tauri/permissions/autogenerated/export_library_backup.toml
+  src-tauri/permissions/autogenerated/generate_image_variant.toml
+  src-tauri/permissions/autogenerated/get_bookmark_cards.toml
+  src-tauri/permissions/autogenerated/get_diagnostics.toml
+  src-tauri/permissions/autogenerated/get_image_dimensions.toml
+  src-tauri/permissions/autogenerated/get_storage_stats.toml
+  src-tauri/permissions/autogenerated/get_thumbnail_url.toml
+  src-tauri/permissions/autogenerated/get_window_range.toml
+  src-tauri/permissions/autogenerated/import_backup_from_file.toml
+  src-tauri/permissions/autogenerated/import_legacy_library.toml
+  src-tauri/permissions/autogenerated/index_title.toml
+  src-tauri/permissions/autogenerated/is_library_migrated.toml
+  src-tauri/permissions/autogenerated/natural_sort_paths.toml
+  src-tauri/permissions/autogenerated/plan_desktop_import.toml
+  src-tauri/permissions/autogenerated/prepare_chapter.toml
+  src-tauri/permissions/autogenerated/read_file.toml
+  src-tauri/permissions/autogenerated/read_thumbnail.toml
+  src-tauri/permissions/autogenerated/record_diagnostic.toml
+  src-tauri/permissions/autogenerated/record_opened_root.toml
+  src-tauri/permissions/autogenerated/repo_clear_library.toml
+  src-tauri/permissions/autogenerated/repo_delete_manga.toml
+  src-tauri/permissions/autogenerated/repo_migrate_legacy_library.toml
+  src-tauri/permissions/autogenerated/resolve_manga_path.toml
+  src-tauri/permissions/autogenerated/restore_library_backup.toml
+  src-tauri/permissions/autogenerated/resume_background.toml
+  src-tauri/permissions/autogenerated/run_desktop_import.toml
+  src-tauri/permissions/autogenerated/save_file_dialog.toml
+  src-tauri/permissions/autogenerated/save_thumbnail.toml
+  src-tauri/permissions/autogenerated/schedule_background.toml
+  src-tauri/permissions/autogenerated/select_folder.toml
+  src-tauri/permissions/autogenerated/set_progress_bar.toml
+  src-tauri/permissions/autogenerated/show_main_window.toml
+  src-tauri/permissions/autogenerated/sort_library_entries.toml
+  src-tauri/permissions/autogenerated/sqlite_add_bookmark.toml
+  src-tauri/permissions/autogenerated/sqlite_clear_library.toml
+  src-tauri/permissions/autogenerated/sqlite_delete_manga.toml
+  src-tauri/permissions/autogenerated/sqlite_get_bookmarked_manga_ids.toml
+  src-tauri/permissions/autogenerated/sqlite_get_library_view.toml
+  src-tauri/permissions/autogenerated/sqlite_get_manga.toml
+  src-tauri/permissions/autogenerated/sqlite_get_manga_details.toml
+  src-tauri/permissions/autogenerated/sqlite_get_settings.toml
+  src-tauri/permissions/autogenerated/sqlite_list_library.toml
+  src-tauri/permissions/autogenerated/sqlite_mark_all_chapters.toml
+  src-tauri/permissions/autogenerated/sqlite_open_reader.toml
+  src-tauri/permissions/autogenerated/sqlite_remove_bookmark.toml
+  src-tauri/permissions/autogenerated/sqlite_reset_progress.toml
+  src-tauri/permissions/autogenerated/sqlite_save_manga.toml
+  src-tauri/permissions/autogenerated/sqlite_save_progress.toml
+  src-tauri/permissions/autogenerated/sqlite_save_settings.toml
+  src-tauri/permissions/autogenerated/sqlite_toggle_manga_bookmark.toml
+  src-tauri/permissions/autogenerated/sqlite_update_page_dimensions.toml
+  src-tauri/permissions/autogenerated/stop_all_background.toml
+  src-tauri/permissions/autogenerated/stop_background.toml
+  src-tauri/permissions/autogenerated/storage_check_access.toml
+  src-tauri/permissions/autogenerated/storage_get_bookmarked_manga_ids.toml
+  src-tauri/permissions/autogenerated/storage_get_settings.toml
+  src-tauri/permissions/autogenerated/storage_list_library.toml
+  src-tauri/permissions/autogenerated/storage_read_manga_page.toml
+  src-tauri/permissions/autogenerated/storage_save_settings.toml
+  src-tauri/permissions/autogenerated/validate_library_backup.toml
+  src-tauri/scripts/init.js
+  src-tauri/src/commands/cache.rs
+  src-tauri/src/commands/config.rs
+  src-tauri/src/commands/diagnostics.rs
+  src-tauri/src/commands/geometry.rs
+  src-tauri/src/commands/image.rs
+  src-tauri/src/commands/mod.rs
+  src-tauri/src/commands/sort.rs
+  src-tauri/src/commands/window.rs
+  src-tauri/src/components/db-rs/backup.rs
+  src-tauri/src/components/db-rs/commands.rs
+  src-tauri/src/components/db-rs/error.rs
+  src-tauri/src/components/db-rs/mod.rs
+  src-tauri/src/components/db-rs/models.rs
+  src-tauri/src/components/db-rs/queries.rs
+  src-tauri/src/components/db-rs/reader_session.rs
+  src-tauri/src/components/db-rs/reading_rows.rs
+  src-tauri/src/components/db-rs/schema.rs
+  src-tauri/src/components/db-rs/state.rs
+  src-tauri/src/components/db-rs/tests.rs
+  src-tauri/src/components/fs/atomic.rs
+  src-tauri/src/components/fs/discovery.rs
+  src-tauri/src/components/fs/mod.rs
+  src-tauri/src/components/fs/paths.rs
+  src-tauri/src/components/fs/roots.rs
+  src-tauri/src/components/fs/scanner.rs
+  src-tauri/src/components/fs/sorting.rs
+  src-tauri/src/components/fs/tests.rs
+  src-tauri/src/components/fs/types.rs
+  src-tauri/src/components/import/commands.rs
+  src-tauri/src/components/import/mod.rs
+  src-tauri/src/components/import/planner.rs
+  src-tauri/src/components/import/report.rs
+  src-tauri/src/components/import/runner.rs
+  src-tauri/src/components/import/tests.rs
+  src-tauri/src/components/import/types.rs
+  src-tauri/src/components/import_scan/commands.rs
+  src-tauri/src/components/import_scan/discovery.rs
+  src-tauri/src/components/import_scan/mod.rs
+  src-tauri/src/components/import_scan/tests.rs
+  src-tauri/src/components/import_scan/types.rs
+  src-tauri/src/components/indexing/background.rs
+  src-tauri/src/components/indexing/chapter_prep.rs
+  src-tauri/src/components/indexing/commands.rs
+  src-tauri/src/components/indexing/matching.rs
+  src-tauri/src/components/indexing/mod.rs
+  src-tauri/src/components/indexing/tests.rs
+  src-tauri/src/components/indexing/title_indexer.rs
+  src-tauri/src/components/indexing/types.rs
+  src-tauri/src/components/protocol/cache.rs
+  src-tauri/src/components/protocol/handler.rs
+  src-tauri/src/components/protocol/mod.rs
+  src-tauri/src/components/protocol/tests.rs
+  src-tauri/src/components/protocol/types.rs
+  src-tauri/src/components/protocol/urls.rs
+  src-tauri/src/components/repo/commands.rs
+  src-tauri/src/components/repo/lifecycle.rs
+  src-tauri/src/components/repo/limits.rs
+  src-tauri/src/components/repo/migration.rs
+  src-tauri/src/components/repo/mod.rs
+  src-tauri/src/components/repo/tests.rs
+  src-tauri/src/components/storage/access_cache.rs
+  src-tauri/src/components/storage/cache.rs
+  src-tauri/src/components/storage/commands.rs
+  src-tauri/src/components/storage/mod.rs
+  src-tauri/src/components/storage/page_io.rs
+  src-tauri/src/components/storage/tests.rs
+  src-tauri/src/components/validation/backup.rs
+  src-tauri/src/components/validation/mod.rs
+  src-tauri/src/components/validation/path.rs
+  src-tauri/src/components/validation/settings.rs
+  src-tauri/src/components/validation/tests.rs
+  src-tauri/src/components/validation/types.rs
+  src-tauri/src/components/validation/validators.rs
+  src-tauri/src/desktop_titlebar.rs
+  src-tauri/src/lib.rs
+  src-tauri/src/main.rs
+  src-tauri/src/migration.rs
+  src-tauri/src/time.rs
+  src-tauri/tauri.conf.json
+  src/App.tsx
+  src/Bookmarks.tsx
+  src/DailyWelcome.tsx
+  src/Dropdown.tsx
+  src/ImportComplete.tsx
+  src/ImportDialogs.tsx
+  src/MangaDetails.tsx
+  src/PageImage.tsx
+  src/Reader.tsx
+  src/app-tsx/AppContext.tsx
+  src/app-tsx/CardMenu.tsx
+  src/app-tsx/Cover.tsx
+  src/app-tsx/DateTooltip.tsx
+  src/app-tsx/DesktopTitleBar.tsx
+  src/app-tsx/IconButton.tsx
+  src/app-tsx/Icons.tsx
+  src/app-tsx/Library.tsx
+  src/app-tsx/ThemeButton.tsx
+  src/app-tsx/WebHeader.tsx
+  src/app-tsx/index.ts
+  src/data.desktop.ts
+  src/data.ts
+  src/data.web.ts
+  src/desktop/importScanClient.ts
+  src/desktop/legacyMigration.ts
+  src/desktop/storageClient.ts
+  src/desktop/useImport.ts
+  src/desktop/validation.ts
+  src/dirCache.ts
+  src/downloadBlob.ts
+  src/fonts/InstrumentSerif-Italic.ttf
+  src/fonts/InstrumentSerif-Regular.ttf
+  src/fonts/WantedSans-Regular.woff2
+  src/fonts/WantedSans-SemiBold.woff2
+  src/imageQueue.ts
+  src/importTypes.ts
+  src/limits.ts
+  src/main.desktop.tsx
+  src/main.tsx
+  src/main.web.tsx
+  src/model.ts
+  src/mountApp.tsx
+  src/objectUrlPool.ts
+  src/observeThumbnail.ts
+  src/paths.ts
+  src/playbackSettings.ts
+  src/reader-tsx/ChapterEnd.tsx
+  src/reader-tsx/DesktopReader.tsx
+  src/reader-tsx/PageProgressControl.tsx
+  src/reader-tsx/ReaderContent.tsx
+  src/reader-tsx/ReaderFooter.tsx
+  src/reader-tsx/ReaderGates.tsx
+  src/reader-tsx/ReaderHeader.tsx
+  src/reader-tsx/ReaderView.tsx
+  src/reader-tsx/ShortcutsModal.tsx
+  src/reader-tsx/geometry.ts
+  src/reader-tsx/index.ts
+  src/reader-tsx/pageStore.ts
+  src/readerOptions.tsx
+  src/readingPosition.ts
+  src/settingsFields.ts
+  src/settingspanel-tsx/AboutTab.tsx
+  src/settingspanel-tsx/AppearanceTab.tsx
+  src/settingspanel-tsx/ReadingTab.tsx
+  src/settingspanel-tsx/SettingsPanel.tsx
+  src/settingspanel-tsx/StorageTab.tsx
+  src/settingspanel-tsx/index.ts
+  src/settingspanel-tsx/types.ts
+  src/style.css
+  src/styles/accessibility.css
+  src/styles/base.css
+  src/styles/bookmarks.css
+  src/styles/controls.css
+  src/styles/desktop-titlebar.css
+  src/styles/destructive.css
+  src/styles/dialogs.css
+  src/styles/library.css
+  src/styles/manga-details.css
+  src/styles/menus.css
+  src/styles/reader.css
+  src/styles/responsive.css
+  src/styles/theme.css
+  src/sync.ts
+  src/tauri-bridge/TauriBridge.ts
+  src/tauri-bridge/WebBridge.ts
+  src/tauri-bridge/api.ts
+  src/tauri-bridge/binaryResponse.ts
+  src/tauri-bridge/errors.ts
+  src/tauri-bridge/imageHeaders.ts
+  src/tauri-bridge/imageUtils.ts
+  src/tauri-bridge/index.ts
+  src/tauri-bridge/prepareNativeChapter.ts
+  src/tauri-bridge/runtime.ts
+  src/tauri-bridge/tauriApp.ts
+  src/tauri-bridge/tauriDb.ts
+  src/tauri-bridge/tauriFs.ts
+  src/tauri-bridge/tauriImages.ts
+  src/tauri-bridge/tauriIndexing.ts
+  src/tauri-bridge/types.ts
+  src/tauri-bridge/urls.ts
+  src/tauriBridge.ts
+  src/updates.ts
+  src/useAutoplay.ts
+  src/useImportDiscovery.ts
+  src/useProgressSave.ts
+  src/useReaderKeys.ts
+  src/vite-env.d.ts
+  src/web/folderRefresh.ts
+  src/web/folderRefreshWorker.ts
+  src/web/importScan.ts
+  src/web/indexing/chapterOrder.ts
+  src/web/indexing/chapterPaths.ts
+  src/web/indexing/ordering.ts
+  src/web/indexing/plan.ts
+  src/web/indexing/planWorker.ts
+  src/web/indexing/workerClient.ts
+  src/web/mangaRecords.ts
+  src/web/readSourceFile.ts
+  src/web/storage.ts
+  src/web/useImport.ts
+  src/web/validation.ts
+  streamlining-pass-3.md
+  tests/chapter-order.test.mjs
+  tests/fixtures/chapter-order.json
+  tsconfig.desktop.json
+  tsconfig.json
+  vite.config.ts
+
+HISTORICAL BASELINE AND IMPLEMENTED STEP 74 FIXES
+
+MANGA READER MEMORY AUDIT
 Baseline d9bbf96 | Windows | Static inspection and one targeted reproduction
 
 Coverage

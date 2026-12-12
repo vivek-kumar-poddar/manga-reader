@@ -52,6 +52,7 @@ export {
 } from './desktop/storageClient';
 
 export { clearImageQueue } from './imageQueue';
+export { getManga as getMangaForBookmarks } from './desktop/storageClient';
 export { clearObjectUrlPool } from './objectUrlPool';
 
 export {

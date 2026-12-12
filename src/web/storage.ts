@@ -14,7 +14,14 @@ import {
   type LibraryRepo,
   defaults,
 } from '../model';
-import { parseSummary, parseManga, parsePosition, parseSettings, isRecord } from './validation';
+import {
+  parseChapter,
+  parseSummary,
+  parseManga,
+  parsePosition,
+  parseSettings,
+  isRecord,
+} from './validation';
 import {
   limits,
   LimitError,
@@ -297,6 +304,36 @@ export async function getMangaIdb(id: string, includeCover = true): Promise<Mang
     lastChapter: s && Number.isInteger(s.lastChapter) ? s.lastChapter : m.lastChapter,
     chapters: chaptersWithProgress(m.chapters, entries as Progress[]),
   };
+}
+
+export async function getMangaForBookmarks(id: string): Promise<Manga | undefined> {
+  const tx = (await db).transaction(['manga', 'progress', 'summaries'], 'readonly');
+  const [raw, progress, storedSummary] = await Promise.all([
+    tx.objectStore('manga').get(id),
+    tx.objectStore('progress').index('mangaId').getAll(id),
+    tx.objectStore('summaries').get(id),
+  ]);
+  if (!raw) return undefined;
+  const summary = parseSummary(storedSummary, { preserveHardwarePointers: true });
+  if (!summary || !Array.isArray(raw.chapters)) return getMangaIdb(id, false);
+
+  const saved = new Map(progress.map((entry) => [entry.chapter, entry]));
+  const chapters = raw.chapters.map((chapter, index): Chapter => {
+    const entry = saved.get(chapter.name);
+    if (!(entry?.bookmarks ?? chapter.bookmarks)?.length) {
+      return { ...chapter, pages: [], bookmarks: undefined };
+    }
+
+    const [loaded] = chaptersWithProgress([parseChapter(chapter, index)], entry ? [entry] : []);
+    const pages: Page[] = [];
+    for (const bookmark of loaded.bookmarks ?? []) {
+      if (!bookmark.mangaBookmark && loaded.pages[bookmark.page]) {
+        pages[bookmark.page] = loaded.pages[bookmark.page];
+      }
+    }
+    return { ...loaded, pages };
+  });
+  return { ...summary, updatedAt: raw.updatedAt, chapters };
 }
 
 function chaptersWithProgress(chapters: Chapter[], entries: Progress[]): Chapter[] {
@@ -661,45 +698,43 @@ export async function restoreBackupIdb(backup: {
     const usedSlugs = new Set<string>(
       existingSummaries.filter((s) => !backupIds.has(s.id) && Boolean(s.slug)).map((s) => s.slug!),
     );
-    const existingManga = new Map<string, Manga>();
-    for (const m of backup.manga) {
-      const existing = await getMangaIdb(m.id);
-      if (existing) {
-        existingManga.set(m.id, existing);
-      }
-    }
-
     const now = Date.now();
-    const preparedList: ReturnType<typeof mangaRecords>[] = [];
-
-    for (const raw of backup.manga) {
-      const old = existingManga.get(raw.id);
-      const handle = old?.handle;
-      const localPath = old?.localPath;
-      const coverBlob = old?.cover;
-
-      const slug =
-        old?.slug && !usedSlugs.has(old.slug) ? old.slug : uniqueSlug(raw.title, usedSlugs);
-      usedSlugs.add(slug);
-
-      preparedList.push(
-        mangaRecords({ ...raw, handle, localPath, slug, updatedAt: now, cover: coverBlob }, true),
-      );
-    }
-
+    const nativeCovers: [id: string, cover: Blob][] = [];
     const tx = database.transaction(
       ['manga', 'summaries', 'covers', 'progress', 'settings'],
       'readwrite',
     );
 
     try {
-      for (const item of preparedList) {
-        await tx.objectStore('manga').put(item.manga);
-        await tx.objectStore('summaries').put(item.summary);
+      const mangaStore = tx.objectStore('manga');
+      const summaries = tx.objectStore('summaries');
+      const covers = tx.objectStore('covers');
+      const progressStore = tx.objectStore('progress');
+      for (const raw of backup.manga) {
+        const oldSummary = parseSummary(await summaries.get(raw.id), {
+          preserveHardwarePointers: true,
+        });
+        const storedCover = await covers.get(raw.id);
+        // Older records can still have an inline cover or no summary.
+        const legacy =
+          oldSummary && storedCover
+            ? undefined
+            : ((await mangaStore.get(raw.id)) as Manga | undefined);
+        const old = oldSummary ?? legacy;
+        const cover = storedCover ?? legacy?.cover;
+        const slug =
+          old?.slug && !usedSlugs.has(old.slug) ? old.slug : uniqueSlug(raw.title, usedSlugs);
+        usedSlugs.add(slug);
+        const item = mangaRecords(
+          { ...raw, handle: old?.handle, localPath: old?.localPath, slug, updatedAt: now, cover },
+          true,
+        );
+        await mangaStore.put(item.manga);
+        await summaries.put(item.summary);
         if (item.cover) {
-          await tx.objectStore('covers').put(item.cover, item.manga.id);
+          await covers.put(item.cover, raw.id);
+          if (desktopAPI.isDesktop) nativeCovers.push([raw.id, item.cover]);
         }
-        const progressStore = tx.objectStore('progress');
         const oldKeys = await progressStore.index('mangaId').getAllKeys(item.manga.id);
         await Promise.all(oldKeys.map((k) => progressStore.delete(k)));
         await Promise.all(item.progress.map((p) => progressStore.put(p)));
@@ -712,17 +747,11 @@ export async function restoreBackupIdb(backup: {
       clearDirHandleCache();
 
       if (desktopAPI.isDesktop && desktopAPI.saveThumbnail) {
-        for (const item of preparedList) {
-          if (item.cover) {
-            try {
-              const buffer = await item.cover.arrayBuffer();
-              await desktopAPI.saveThumbnail(item.manga.id, buffer);
-            } catch (err) {
-              console.warn(
-                `[restoreBackup] Failed to cache thumbnail to disk for "${item.manga.id}":`,
-                err,
-              );
-            }
+        for (const [id, cover] of nativeCovers) {
+          try {
+            await desktopAPI.saveThumbnail(id, await cover.arrayBuffer());
+          } catch (err) {
+            console.warn(`[restoreBackup] Failed to cache thumbnail to disk for "${id}":`, err);
           }
         }
       }

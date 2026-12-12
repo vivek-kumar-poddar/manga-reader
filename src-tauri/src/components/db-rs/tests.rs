@@ -852,6 +852,7 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
             sort: Some("newest".into()),
             limit: Some(1),
             offset: Some(0),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -866,12 +867,30 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
             sort: Some("newest".into()),
             limit: Some(1),
             offset: Some(1),
+            ..Default::default()
         },
     )
     .unwrap();
     assert_eq!(ind_page2.total, 2);
     assert_eq!(ind_page2.cards.len(), 1);
     assert_eq!(ind_page2.cards[0].manga_id, "manga-bm-1");
+
+    for (offset, expected) in ["manga-bm-2", "manga-bm-1"].into_iter().enumerate() {
+        let page = query_bookmark_cards(
+            &conn,
+            &BookmarkCardsQuery {
+                tab: Some("individual".into()),
+                sort: Some("title-asc".into()),
+                title_ranks: Some([("manga-bm-2".into(), 0), ("manga-bm-1".into(), 1)].into()),
+                limit: Some(1),
+                offset: Some(offset),
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.cards.len(), 1);
+        assert_eq!(page.cards[0].manga_id, expected);
+    }
 }
 
 #[test]

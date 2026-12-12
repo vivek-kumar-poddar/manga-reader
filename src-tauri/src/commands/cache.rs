@@ -5,6 +5,15 @@ use tauri_plugin_dialog::DialogExt;
 
 const MAX_THUMBNAIL_BYTES: usize = 10 * 1024 * 1024; // 10 MiB safety cap
 
+fn validate_thumbnail_size(len: u64) -> Result<(), String> {
+    if len > MAX_THUMBNAIL_BYTES as u64 {
+        return Err(format!(
+            "Thumbnail exceeds maximum size of {MAX_THUMBNAIL_BYTES} bytes"
+        ));
+    }
+    Ok(())
+}
+
 pub fn percent_decode(input: &str) -> String {
     let mut bytes = Vec::with_capacity(input.len());
     let mut chars = input.bytes();
@@ -125,6 +134,7 @@ pub async fn save_thumbnail(
 ) -> Result<(), String> {
     let (id, bytes) = match request.body() {
         tauri::ipc::InvokeBody::Raw(raw_bytes) => {
+            validate_thumbnail_size(raw_bytes.len() as u64)?;
             let id_header = request
                 .headers()
                 .get("x-id")
@@ -139,6 +149,7 @@ pub async fn save_thumbnail(
                 .unwrap_or("")
                 .to_string();
             let bytes = if let Some(arr) = json.get("bytes").and_then(|v| v.as_array()) {
+                validate_thumbnail_size(arr.len() as u64)?;
                 let mut byte_vec = Vec::with_capacity(arr.len());
                 for (idx, item) in arr.iter().enumerate() {
                     let val = item.as_u64().ok_or_else(|| {
@@ -163,13 +174,6 @@ pub async fn save_thumbnail(
         return Err("Thumbnail ID cannot be empty".into());
     }
 
-    if bytes.len() > MAX_THUMBNAIL_BYTES {
-        return Err(format!(
-            "Thumbnail exceeds maximum size of {} bytes",
-            MAX_THUMBNAIL_BYTES
-        ));
-    }
-
     let path = get_thumbnail_path(&app, &id)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         crate::commands::fs::write_atomic(&path, &bytes).map_err(|e| format!("{e}"))?;
@@ -188,15 +192,38 @@ pub async fn save_thumbnail(
 #[tauri::command]
 pub async fn read_thumbnail(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
     let path = get_thumbnail_path(&app, &id)?;
-    if !path.exists() || !path.is_file() {
-        return Ok(tauri::ipc::Response::new(Vec::new()));
-    }
-
-    let bytes = tokio::fs::read(&path)
-        .await
-        .map_err(|e| format!("Failed to read thumbnail: {e}"))?;
+    let bytes = read_thumbnail_bytes(&path).await?;
 
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+async fn read_thumbnail_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    use tokio::io::AsyncReadExt;
+
+    let file = match tokio::fs::File::open(path).await {
+        Ok(file) => file,
+        Err(err)
+            if matches!(
+                err.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::IsADirectory
+            ) =>
+        {
+            return Ok(Vec::new());
+        }
+        Err(err) => return Err(format!("Failed to open thumbnail: {err}")),
+    };
+    let metadata = file.metadata().await.map_err(|err| err.to_string())?;
+    if !metadata.is_file() {
+        return Ok(Vec::new());
+    }
+    validate_thumbnail_size(metadata.len())?;
+    let mut bytes = Vec::new();
+    file.take(MAX_THUMBNAIL_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|err| format!("Failed to read thumbnail: {err}"))?;
+    validate_thumbnail_size(bytes.len() as u64)?;
+    Ok(bytes)
 }
 
 #[tauri::command]
@@ -605,6 +632,24 @@ mod tests {
             );
         }
         assert_eq!(thumbnail_filename(&id, Some(320)), format!("{id}_320.webp"));
+    }
+
+    #[tokio::test]
+    async fn thumbnail_reads_enforce_size_limit() {
+        let path = std::env::temp_dir().join(format!("manga-thumbnail-{}", uuid::Uuid::new_v4()));
+        assert!(read_thumbnail_bytes(&path).await.unwrap().is_empty());
+        tokio::fs::write(&path, b"cover").await.unwrap();
+        assert_eq!(read_thumbnail_bytes(&path).await.unwrap(), b"cover");
+        let file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .await
+            .unwrap();
+        file.set_len(MAX_THUMBNAIL_BYTES as u64 + 1).await.unwrap();
+        drop(file);
+        let error = read_thumbnail_bytes(&path).await.unwrap_err();
+        tokio::fs::remove_file(&path).await.unwrap();
+        assert!(error.contains("exceeds maximum size"));
     }
 
     #[test]
