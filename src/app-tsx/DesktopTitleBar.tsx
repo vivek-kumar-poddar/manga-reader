@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useMatch } from 'react-router-dom';
 import { BookMarked, Copy, Minus, Settings, Square, X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import appIcon from '../../src-tauri/icons/32x32.png';
@@ -7,9 +7,19 @@ import { useApp } from './AppContext';
 import { IconButton } from './IconButton';
 import { ThemeButton } from './ThemeButton';
 import { desktopAPI } from '../tauriBridge';
+import { folderSlug, libraryPath } from '../paths';
+import { Breadcrumbs } from './Breadcrumbs';
 
 export function DesktopTitleBar() {
-  const { openSettings, settings } = useApp();
+  const { library, openSettings, settings } = useApp();
+  const collection = useMatch(libraryPath);
+  const details = useMatch('/manga/:slug/info');
+  const title = useMatch('/:slug');
+  const slug = details?.params.slug ?? title?.params.slug;
+  const manga =
+    slug && !collection && slug !== 'bookmarks' && slug !== 'index.html'
+      ? library.find((item) => (item.slug || folderSlug(item.title)) === slug)
+      : undefined;
   const [focused, setFocused] = useState(true);
   const [maximized, setMaximized] = useState(false);
 
@@ -62,10 +72,14 @@ export function DesktopTitleBar() {
 
   return (
     <header className="desktop-titlebar" data-inactive={!focused || undefined}>
-      <Link to="/" className="desktop-titlebar-home" aria-label="Manga Reader home">
-        <img src={appIcon} alt="" width={16} height={16} />
-        Manga Reader
-      </Link>
+      {collection || manga || details ? (
+        <Breadcrumbs manga={manga} currentLibrary={Boolean(collection)} />
+      ) : (
+        <Link to="/" className="desktop-titlebar-home" aria-label="Manga Reader home">
+          <img src={appIcon} alt="" width={16} height={16} />
+          Manga Reader
+        </Link>
+      )}
       <nav className="desktop-titlebar-actions" aria-label="Manga Reader">
         <IconButton label="Settings" onClick={openSettings}>
           <Settings size={17} />

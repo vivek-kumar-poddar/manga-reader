@@ -1,6 +1,8 @@
 # Manga Reader 2.0.0
 
-A local-first reader for Windows and the web. Import image folders, read in continuous scroll or single-page mode with optional two-page spreads and RTL navigation, and save bookmarks and reading progress. Windows uses Tauri, Rust, and SQLite. The web app uses IndexedDB and can run offline after an initial production load.
+A local-first reader for Windows and the web. Import image folders, browse your Library, read in continuous scroll or single-page mode with optional two-page spreads and RTL navigation, and save bookmarks and reading progress. Your Stats tracks pages and reading time locally. Windows uses Tauri, Rust, and SQLite. The web app uses IndexedDB and can run offline after an initial production load.
+
+See the [app reference](docs/app-reference.md) for current routes, UI conventions, features, and storage ownership.
 
 ## Run and build
 

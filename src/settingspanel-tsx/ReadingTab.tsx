@@ -12,6 +12,7 @@ import {
 } from '../readerOptions';
 import Dropdown from '../Dropdown';
 import type { Settings } from '../data';
+import { setTrackerEnabled, useTrackerEnabled } from '../personalTracker';
 
 interface ReadingTabProps {
   settings: Settings;
@@ -20,8 +21,32 @@ interface ReadingTabProps {
 }
 
 export default function ReadingTab({ settings: s, setSettings, change }: ReadingTabProps) {
+  const trackerEnabled = useTrackerEnabled();
   return (
     <>
+      <section>
+        <h3>Personal Tracker</h3>
+        <div className="setting-row">
+          <div className="setting-info">
+            <label className="setting-title" htmlFor="setting-personal-tracker">
+              Enable Your Stats
+            </label>
+            <p className="setting-desc" id="personal-tracker-description">
+              Track pages and time on this device. Turning this off hides Your Stats and pauses
+              tracking.
+            </p>
+          </div>
+          <div className="setting-control">
+            <input
+              id="setting-personal-tracker"
+              type="checkbox"
+              aria-describedby="personal-tracker-description"
+              checked={trackerEnabled}
+              onChange={(e) => setTrackerEnabled(e.target.checked)}
+            />
+          </div>
+        </div>
+      </section>
       <section>
         <h3>Pages &amp; layout</h3>
         <div className="setting-row">

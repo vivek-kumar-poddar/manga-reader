@@ -48,6 +48,14 @@
   margin-inline-start: 18px;
 }
 
+.desktop-titlebar .navigation-breadcrumbs {
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+
+.desktop-titlebar .breadcrumb-home-btn,
 .desktop-titlebar-actions .btn.icon,
 .desktop-caption-controls .btn.icon {
   display: grid;
@@ -62,7 +70,7 @@
   box-shadow: none;
 }
 
-.desktop-titlebar-actions .btn.icon svg {
+:is(.desktop-titlebar-actions .btn.icon, .desktop-titlebar .breadcrumb-home-btn) svg {
   width: 17px;
   height: 17px;
 }
@@ -83,11 +91,13 @@
   height: 14px;
 }
 
-:is(.desktop-titlebar-actions, .desktop-caption-controls) .btn.icon:hover {
+:is(.desktop-titlebar-actions, .desktop-caption-controls, .desktop-titlebar .navigation-breadcrumbs)
+  .btn.icon:hover {
   background: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
 }
 
-:is(.desktop-titlebar-actions, .desktop-caption-controls) .btn.icon:active {
+:is(.desktop-titlebar-actions, .desktop-caption-controls, .desktop-titlebar .navigation-breadcrumbs)
+  .btn.icon:active {
   background: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 16%));
 }
 

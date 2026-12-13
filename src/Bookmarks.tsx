@@ -19,7 +19,7 @@ import {
   type Page,
   type Position,
 } from './data';
-import { mangaPath } from './paths';
+import { libraryPath, mangaPath } from './paths';
 import { APP_VERSION } from './updates';
 import { desktopAPI, type BookmarkCardDto } from './tauriBridge';
 
@@ -500,8 +500,13 @@ export function BookmarkShelf({
                 <span className="bookmark-page-number">Manga Bookmarked</span>
               ) : (
                 <>
-                  <p title={getChapterName(mark)}>{getChapterName(mark)}</p>
-                  <span className="bookmark-page-number">Page {mark.position.page + 1}</span>
+                  <p title={getChapterName(mark)}>
+                    {getChapterName(mark).replace(
+                      /^\s*(?:Chapter\b\.?\s*|(?=\d+(?:\.\d+)?\s*$))/i,
+                      'Ch. ',
+                    )}
+                  </p>
+                  <span className="bookmark-page-number">Pg. {mark.position.page + 1}</span>
                 </>
               )}
             </div>
@@ -739,7 +744,7 @@ export function BookmarkShelf({
                   ? 'Click the bookmark icon on any manga card on your shelf to bookmark the title.'
                   : 'Bookmark pages while reading in the reader to keep them here.'}
             </span>
-            <Link className="btn secondary no-bookmark-browse-btn" to="/">
+            <Link className="btn secondary no-bookmark-browse-btn" to={libraryPath}>
               Browse your library
             </Link>
           </div>
@@ -793,7 +798,7 @@ export default function BookmarksPage() {
         <BookmarkShelf onCountChange={setBookmarkCount} />
         <footer className="library-footer">
           <span>By Vivek Kr. Poddar · v{APP_VERSION}</span>
-          <Link className="bookmark-not-found-library-link" to="/">
+          <Link className="bookmark-not-found-library-link" to={libraryPath}>
             Back to your library
           </Link>
         </footer>

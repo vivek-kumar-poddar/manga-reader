@@ -1,4 +1,5 @@
 import { useReadingTime } from '../readingTime';
+import { useTrackReader } from '../personalTracker';
 import { subscribeStorageSync, isLocalProgress } from '../sync';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -98,6 +99,7 @@ export function ReaderView({
   const [prepared, setPrepared] = useState(ci);
   const [preparationAttempt, setPreparationAttempt] = useState(0);
   useReadingTime(manga.id, !!allowed && ready && prepared === ci);
+  useTrackReader(manga.id, manga.title, !!allowed && ready && prepared === ci);
   const retryPreparation = () => setPreparationAttempt((attempt) => attempt + 1);
 
   useEffect(() => {
@@ -1060,7 +1062,9 @@ export function ReaderView({
         onSetSettings={setSettings}
         onOpenSettings={openSettings}
         onOpenShortcuts={() => setShortcuts(true)}
-        onBeforeNavigate={handleBeforeNavigate}
+        onBeforeNavigate={() =>
+          handleBeforeNavigate().catch((error) => notify(errorMessage(error)))
+        }
         onFocusBars={() => setBars((v) => ({ ...v, top: true }))}
       />
 

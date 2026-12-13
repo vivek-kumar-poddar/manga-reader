@@ -184,13 +184,8 @@ export default function MangaDetails() {
 
   return (
     <>
-      <WebHeader page="manga-details" onOpenSettings={openSettings} />
+      <WebHeader page="manga-details" manga={summary} onOpenSettings={openSettings} />
       <main className="manga-details">
-        <nav className="manga-details-nav" aria-label="Manga navigation">
-          <Link to="/" className="btn secondary manga-not-found-library-btn">
-            ← Library
-          </Link>
-        </nav>
         {loading ? (
           <p role="status">Loading manga…</p>
         ) : failure ? (

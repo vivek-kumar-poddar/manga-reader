@@ -55,24 +55,28 @@ export function Modal({
   );
 }
 
-function Tabs({
+export function DialogTabs({
   names,
   value,
   onChange,
   id,
+  label,
+  className,
 }: {
   names: string[];
   value: number;
   onChange: (i: number) => void;
   id: string;
+  label: string;
+  className: string;
 }) {
   return (
-    <div className="bookmark-tabs example-tabs" role="tablist" aria-label="Folder examples">
+    <div className={`bookmark-tabs ${className}`} role="tablist" aria-label={label}>
       {names.map((n, i) => (
         <button
           key={n}
           type="button"
-          className="btn bookmark-tab-button import-tab-btn"
+          className="btn bookmark-tab-button"
           role="tab"
           id={id + '-' + i}
           aria-selected={value === i}
@@ -215,7 +219,9 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
   const example = examples[tab];
   return (
     <Modal open={open} onClose={onClose} className="supported-modal" title="What’s supported">
-      <Tabs
+      <DialogTabs
+        label="Folder examples"
+        className="example-tabs"
         names={examples.map((example) => example.label)}
         value={tab}
         onChange={setTab}

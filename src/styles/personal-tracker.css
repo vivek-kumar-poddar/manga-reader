@@ -1,0 +1,111 @@
+.tabbed-modal.stats-modal {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(46rem, calc(100% - 24px));
+  height: min(34rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
+}
+
+.stats-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.stats-reset-overlay {
+  z-index: 52;
+}
+
+.shortcuts-modal.stats-reset-modal {
+  z-index: 53;
+}
+
+.stats-tabs {
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  padding: 0.65rem 1.15rem;
+  overflow-x: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.stats-tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.stats-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 1rem;
+}
+
+.stats-metrics > div,
+.stats-manga-row {
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stats-metrics dt,
+.stats-note,
+.stats-manga-name span {
+  color: var(--muted);
+}
+
+.stats-metrics dd {
+  margin-top: 0.4rem;
+  font-size: 1.65rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-metrics + .stats-note {
+  margin-top: 1.15rem;
+}
+
+.stats-manga-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.stats-manga-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.stats-manga-row .cover {
+  width: 2.65rem;
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+
+.stats-manga-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.stats-manga-name strong,
+.stats-manga-name span {
+  display: block;
+}
+
+.stats-duration {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@container (width < 26rem) {
+  .stats-modal .dialog-heading {
+    gap: 0.5rem;
+  }
+
+  .stats-reset-btn svg {
+    display: none;
+  }
+
+  .stats-tabs {
+    padding-inline: 0.8rem;
+  }
+}

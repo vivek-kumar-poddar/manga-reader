@@ -1,8 +1,7 @@
 import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
 import { desktopAPI } from '../tauriBridge';
-import { Link, useNavigate } from 'react-router-dom';
-import { Home, Keyboard, Settings } from 'lucide-react';
-import { mangaDetailsPath } from '../paths';
+import { Keyboard, Settings } from 'lucide-react';
+import { Breadcrumbs } from '../app-tsx/Breadcrumbs';
 import Dropdown from '../Dropdown';
 import { IconButton, ThemeButton } from '../app-tsx';
 import type { Manga, Settings as AppSettings } from '../data';
@@ -28,7 +27,6 @@ export function ReaderHeader({
   onBeforeNavigate,
   onFocusBars,
 }: ReaderHeaderProps) {
-  const navigate = useNavigate();
   const barClass = visible || !s.autoHideBars ? '' : ' bar-hidden';
 
   return (
@@ -38,29 +36,11 @@ export function ReaderHeader({
       onPointerEnter={onFocusBars}
     >
       <div className="bar-left header-identity">
-        <Link
-          className="btn icon reader-home-btn"
-          to="/"
-          aria-label="Home"
-          title="Home"
-          onClick={() => {
-            void onBeforeNavigate();
-          }}
-        >
-          <Home size={19} />
-        </Link>
-        <Link
-          className="reader-title"
-          title={manga.title}
-          to={mangaDetailsPath(manga)}
-          onClick={async (event) => {
-            event.preventDefault();
-            await onBeforeNavigate();
-            navigate(mangaDetailsPath(manga));
-          }}
-        >
-          {manga.title}
-        </Link>
+        <Breadcrumbs
+          manga={manga}
+          homeClassName="reader-home-btn"
+          onBeforeNavigate={onBeforeNavigate}
+        />
       </div>
       <div
         className="bar-center header-selectors"

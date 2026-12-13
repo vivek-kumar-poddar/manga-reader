@@ -49,6 +49,10 @@ export function chapterIndex(segment: string | undefined, count: number, fallbac
   return Math.max(0, Math.min(count - 1, Number.isFinite(n) ? Math.floor(n) : 0));
 }
 
+export const libraryPath = '/library';
+
 export function mangaDetailsPath(m: { slug?: string; title: string }) {
-  return '/' + encodeURIComponent(m.slug || folderSlug(m.title)) + '/';
+  const slug = m.slug || folderSlug(m.title);
+  const segment = encodeURIComponent(slug);
+  return slug.toLowerCase() === 'library' ? `/manga/${segment}/info` : `/${segment}/`;
 }

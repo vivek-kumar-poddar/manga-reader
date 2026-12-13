@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { observeTrackedPage } from './personalTracker';
 import { fileFor, errorMessage, type Manga, type Page } from './data';
 import { limits, assertImageDimensions, canResizeImage } from './limits';
 import { enqueueImage, reprioritizeImage, type CancelHandle } from './imageQueue';
@@ -71,6 +72,12 @@ function PageImage({
     handle: mangaHandle,
     localPath: mangaLocalPath,
   } = m;
+  const trackImage = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image) return observeTrackedPage(image, mangaId, pagePath);
+    },
+    [mangaId, pagePath],
+  );
 
   useEffect(() => {
     if (!dimensionsPending) return;
@@ -356,6 +363,7 @@ function PageImage({
         </button>
       ) : url ? (
         <img
+          ref={trackImage}
           src={url}
           alt={`Page ${index + 1}: ${page.name}`}
           draggable={false}

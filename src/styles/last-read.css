@@ -4,7 +4,7 @@
   grid-template-areas: 'cover copy copy' 'cover meta meta' 'cover meter action';
   padding: clamp(1rem, 2.4cqi, 2rem);
   column-gap: clamp(1.4rem, 3.4cqi, 3rem);
-  row-gap: 0.85rem;
+  row-gap: 1rem;
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--box-shadow);
@@ -17,7 +17,6 @@
   aspect-ratio: 3/4;
 }
 .last-read .cover img {
-  object-fit: cover;
   object-position: center top;
 }
 .resume-copy {

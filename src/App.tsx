@@ -1,4 +1,5 @@
 import { subscribeStorageSync, isLocalProgressSave } from './sync';
+import { usePersonalTracker } from './personalTracker';
 import { downloadBlob } from './downloadBlob';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
@@ -37,12 +38,14 @@ import {
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 import { DesktopTitleBar } from './app-tsx/DesktopTitleBar';
+import { libraryPath } from './paths';
 
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
 const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
 
 export default function App() {
+  usePersonalTracker();
   const { pathname } = useLocation();
   const readerOpen =
     matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname);
@@ -290,14 +293,13 @@ export default function App() {
     });
   };
 
-  const libraryPage = (
-    <Library
-      discovery={importState.status === 'discovering' ? importState.scan : undefined}
-      indexing={importState.status === 'indexing'}
-      drop={drop}
-      cancel={cancel}
-    />
-  );
+  const libraryProps = {
+    discovery: importState.status === 'discovering' ? importState.scan : undefined,
+    indexing: importState.status === 'indexing',
+    drop,
+    cancel,
+  };
+  const home = <Library key="home" {...libraryProps} />;
 
   useEffect(() => {
     if (!desktopAPI.isDesktop || !desktopAPI.onDragDrop) return;
@@ -429,12 +431,17 @@ export default function App() {
         >
           <Routes>
             <Route path="/bookmarks" element={<BookmarksPage />} />
-            <Route path="/" element={libraryPage} />
-            <Route path="/index.html" element={libraryPage} />
+            <Route path="/" element={home} />
+            <Route path="/index.html" element={home} />
+            <Route
+              path={libraryPath}
+              element={<Library key="collection" {...libraryProps} collectionOnly />}
+            />
             <Route path="/read/:mangaId" element={<Reader importPending={busy} />} />
+            <Route path="/manga/:slug/info" element={<MangaDetails />} />
             <Route path="/:slug" element={<MangaDetails />} />
             <Route path="/:slug/:chapterSegment" element={<Reader importPending={busy} />} />
-            <Route path="*" element={libraryPage} />
+            <Route path="*" element={home} />
           </Routes>
         </Suspense>
       ) : (

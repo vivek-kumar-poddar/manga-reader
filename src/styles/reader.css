@@ -160,17 +160,6 @@
   padding: max(7px, env(safe-area-inset-top)) 14px 7px;
 }
 
-.reader-title {
-  font-size: 1.05rem;
-  font-weight: 500;
-  line-height: 1.35;
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .reader-bottom {
   bottom: 0.55rem;
   padding: 7px 20px max(7px, env(safe-area-inset-bottom));
@@ -230,10 +219,6 @@
 .organized-bar .header-identity {
   gap: 10px;
   overflow: hidden;
-}
-
-.organized-bar .reader-title {
-  flex: 1;
 }
 
 .organized-bar .header-selectors {
@@ -666,6 +651,13 @@ details.bar-popover.playback-menu {
     gap: 0.2rem;
   }
 }
+
+@container (width < 13rem) {
+  .reader-top.organized-bar {
+    grid-template-areas: 'identity identity' 'selectors selectors' '. actions';
+  }
+}
+
 .bar-popover:not([open]) .bar-popover-panel {
   display: none;
 }

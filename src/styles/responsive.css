@@ -100,7 +100,8 @@
     align-self: flex-end;
   }
 
-  .manga-details {
+  .manga-details,
+  .library-main.collection-page {
     padding: 16px 18px 40px;
   }
 
@@ -148,7 +149,7 @@
   }
 
   .bookmark-section {
-    margin: 2rem 0 0;
+    margin: 2.25rem 0 0;
   }
 
   .bookmark-section-heading {
@@ -168,7 +169,7 @@
   }
 
   .bookmark-track {
-    gap: 14px;
+    gap: 1.1rem;
   }
 
   .bookmark-track .bookmark-card {
@@ -177,7 +178,7 @@
 
   .bookmark-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: 1rem;
+    gap: 1.1rem;
   }
 
   .bookmarks-toolbar {

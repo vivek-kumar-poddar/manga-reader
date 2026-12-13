@@ -1,18 +1,18 @@
 /* Manga details */
 
-.manga-details {
+.manga-details,
+.library-main.collection-page {
   max-width: 1110px;
   margin: 0 auto;
   padding: 40px 20px 40px;
   width: 100%;
 }
 
-.manga-details-nav,
 .chapter-list-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1.15rem;
   margin-bottom: 28px;
 }
 
@@ -110,7 +110,7 @@
 .chapter-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: 1.35rem;
 }
 
 .chapter-card {

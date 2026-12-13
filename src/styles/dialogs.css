@@ -62,7 +62,7 @@
 }
 
 .settings-panel .setting-row + .setting-row {
-  margin-top: 16px;
+  margin-top: 1.3rem;
 }
 
 .settings-panel .setting-row.setting-row-actions {
@@ -531,7 +531,7 @@
   background: var(--page);
   box-shadow: none;
 }
-.example-tabs .import-tab-btn {
+.example-tabs .bookmark-tab-button {
   flex: 1 0 auto;
   white-space: nowrap;
 }
@@ -771,12 +771,6 @@
   align-items: center;
   justify-content: center;
   color: var(--muted);
-}
-
-.import-success-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .import-success-info h3 {

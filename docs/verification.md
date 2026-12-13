@@ -1088,3 +1088,17 @@ The Windows title bar now uses a shared 35 px height. Source review confirmed th
 
 - Chrome at 1280×620 light and 390×620 dark checked the computed divider and thin scrollbar colors in Settings and What’s supported. Settings scrolled internally at both widths and the narrow supported panel scrolled internally.
 - Checked screenshots of both zoom themes and verified ArrowRight at 100% gives 105%, End gives 300%, Home gives 50%, and Reset gives 100%. Progress values matched the thumb position with no focus outline or shadow. Both TypeScript targets and targeted Prettier passed.
+
+## 117. Personal Tracker and shared spacing
+
+- `npm run build`, `npm run build:desktop -- --outDir <temporary desktop output>`, both TypeScript targets, changed-source Prettier, and `git diff --check` passed. Live UI verification used Chrome.
+- In a fresh browser profile, imported a two-chapter manga. Continuous reading recorded visible decoded pages and reading time. After reset, opening a two-page spread counted two pages. Opening the same spread again kept the count at two. Confirmed per-title stats, persisted settings, paused tracking while disabled, and reset cancellation and confirmation. The library title stayed present after reset.
+- Checked the empty library and toolbar order at 1280px in light mode. At 320×568 in dark mode, a 25-title stats list scrolled inside the capped modal with a thin scrollbar. The modal was 510px high with a 1px header divider. The library trigger and its 110px scroll offset stayed fixed through opening and closing. Keyboard tabs, Escape, focus restoration, and the card image's 105% hover scale passed.
+- A simulated six-minute foreground session without input recorded about one minute of idle time. A hidden interval also counted as idle. Concurrent writes from two browser tabs merged time and deduplicated a shared page. Reset invalidated a queued write from the old generation.
+
+## 118. Library page, breadcrumbs, and bookmark labels
+
+- Web and desktop production builds passed, including both TypeScript targets. Changed-source Prettier and `git diff --check` passed.
+- Chrome checked direct entry to an empty Library, keyboard navigation from Collection, matching title cards on Home and Library, shared sorting, title bookmarking, and Info for a title with the reserved Library route name. A page bookmark for Chapter 001, page 14 displayed `Ch. 001` and `Pg. 14` and opened the reader. A title bookmark retained its caption.
+- In Chrome at 1280, 480, and 320px, Manga Info and the reader kept long breadcrumb titles inside the bar and under 15% of its width. At 320px with a 30px root font, the reader used three toolbar rows and the title was 41.8px wide inside a 293px bar. Home and Library links reached their respective pages.
+- Rendered the desktop title-bar component in Chrome at 480px. The breadcrumb kept the 35px row and all three window buttons. Native window actions were outside this check.
