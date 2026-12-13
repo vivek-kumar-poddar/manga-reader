@@ -29,8 +29,8 @@
 }
 
 .card-menu summary.manga-menu-toggle-btn:focus-visible,
-.card-menu[open] > summary.manga-menu-toggle-btn,
-.card-menu[open] > summary.manga-menu-toggle-btn:hover {
+.card-menu[open]>summary.manga-menu-toggle-btn,
+.card-menu[open]>summary.manga-menu-toggle-btn:hover {
   background-color: transparent;
   box-shadow: none;
 }
@@ -96,12 +96,12 @@
   box-shadow: none;
 }
 
-.manga-menu-action-btn + .manga-menu-action-btn {
+.manga-menu-action-btn+.manga-menu-action-btn {
   border-top: 1px solid var(--border);
 }
 
 .manga-menu-action-btn:not(:disabled):hover,
-.manga-menu-action-btn:not(:disabled):hover + .manga-menu-action-btn {
+.manga-menu-action-btn:not(:disabled):hover+.manga-menu-action-btn {
   border-top-color: transparent;
 }
 
@@ -111,8 +111,8 @@
 }
 
 .bar-popover-panel button.secondary:not(:disabled):hover {
-  background-color: light-dark(var(--control), color-mix(in srgb, var(--control) 92%, white));
-  color: light-dark(black, var(--text));
+  background-color: light-dark(color-mix(in srgb, var(--control) 10%, black), color-mix(in srgb, var(--control) 92%, white));
+  color: light-dark(var(--surface), var(--text));
 }
 
 .space-tooltip {

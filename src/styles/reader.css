@@ -181,7 +181,7 @@
   gap: 7px;
 }
 
-.reader-top > select {
+.reader-top>select {
   max-width: 220px;
 }
 
@@ -388,29 +388,27 @@
   gap: 3px;
 }
 
-.control-divider {
-  width: 1px;
-  margin: 0 5px;
-  flex-shrink: 0;
-}
-
 .bar-popover {
   position: relative;
   flex-shrink: 0;
 }
 
-.bar-popover > summary {
+details.bar-popover.playback-menu {
+  margin: 0 0 0 10px;
+}
+
+.bar-popover>summary {
   list-style: none;
   cursor: pointer;
   user-select: none;
 }
 
-.bar-popover > summary::-webkit-details-marker {
+.bar-popover>summary::-webkit-details-marker {
   display: none;
 }
 
 .zoom-trigger,
-.bar-popover.zoom-menu > summary {
+.bar-popover.zoom-menu>summary {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -431,14 +429,14 @@
 }
 
 .zoom-trigger .zoom-value,
-.bar-popover.zoom-menu > summary .zoom-value {
+.bar-popover.zoom-menu>summary .zoom-value {
   flex: 1 1 auto;
   text-align: left;
   white-space: nowrap;
 }
 
 .zoom-trigger svg,
-.bar-popover.zoom-menu > summary svg {
+.bar-popover.zoom-menu>summary svg {
   flex-shrink: 0;
   margin-left: auto;
   width: calc(0.933rem * 0.85);
@@ -448,7 +446,7 @@
 .bar-popover-panel {
   position: absolute;
   bottom: calc(100% + 14px);
-  right: 0;
+  left: 0;
   width: 272px;
   display: flex;
   flex-direction: column;
@@ -476,7 +474,7 @@
 }
 
 .bar-popover-panel label select,
-.bar-popover-panel label > .dropdown-trigger {
+.bar-popover-panel label>.dropdown-trigger {
   width: 128px;
   min-width: 112px;
   max-width: 140px;
@@ -568,7 +566,7 @@
   contain: layout paint;
 }
 
-.edge-progress > span {
+.edge-progress>span {
   display: block;
   height: 100%;
   background: var(--text);
@@ -576,10 +574,7 @@
   width: 0;
 }
 
-.reader:has(.reader-top.bar-hidden):has(.reader-bottom.bar-hidden):not(
-    :has(.reader-bar:focus-within, .reader-bar details[open], .dropdown-trigger[data-state='open'])
-  )
-  .edge-progress {
+.reader:has(.reader-top.bar-hidden):has(.reader-bottom.bar-hidden):not( :has(.reader-bar:focus-within, .reader-bar details[open], .dropdown-trigger[data-state='open'])) .edge-progress {
   opacity: 1;
 }
 
@@ -618,7 +613,7 @@
   align-items: center;
 }
 
-.page-progress-track > * {
+.page-progress-track>* {
   grid-area: 1 / 1;
 }
 
@@ -647,5 +642,5 @@
 
 .completion-button.completed,
 .playback-button.active {
-  box-shadow: inset 0 -3px color-mix(in srgb, currentColor 72%, transparent);
+  box-shadow: none;
 }

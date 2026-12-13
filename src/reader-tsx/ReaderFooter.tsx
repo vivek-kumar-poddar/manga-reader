@@ -95,45 +95,7 @@ export function ReaderFooter({
       onFocus={onFocusBars}
       onPointerEnter={onFocusBars}
     >
-      <div className="bar-left chapter-navigation" role="group" aria-label="Chapter navigation">
-        <button
-          className="btn icon prev-chapter-btn previous-next-chapter-btn"
-          disabled={ci === 0}
-          aria-label="Previous chapter"
-          title="Previous chapter"
-          onClick={() => onGoChapter(ci - 1)}
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <Dropdown
-          className="chapter-select"
-          aria-label="Chapter"
-          title={chapter.name}
-          value={ci}
-          onChange={(e) => onGoChapter(Number(e.target.value))}
-        >
-          {manga.chapters.map((c, i) => (
-            <option key={c.id || `${i}:${c.name}`} value={i} title={c.name}>
-              {`Ch. ${extractChapterNumber(c.name, i)}`}
-            </option>
-          ))}
-        </Dropdown>
-        <button
-          className="btn icon next-chapter-btn previous-next-chapter-btn"
-          disabled={ci === manga.chapters.length - 1}
-          aria-label="Next chapter"
-          title="Complete this chapter and open the next"
-          onClick={() => onGoChapter(ci + 1)}
-        >
-          <ChevronRight size={20} />
-        </button>
-      </div>
-      <PageProgressControl
-        totalPages={chapter.pages.length}
-        store={pageStore}
-        onGoPage={onGoPage}
-      />
-      <div className="bar-right reading-actions" role="group" aria-label="Reading controls">
+      <div className="bar-left reading-actions" role="group" aria-label="Reading controls">
         <button
           className={'btn icon completion-button ' + (complete ? 'completed' : '')}
           title={complete ? 'Chapter completed' : 'Mark chapter completed'}
@@ -143,7 +105,6 @@ export function ReaderFooter({
         >
           <Check size={18} />
         </button>
-        <span className="control-divider" aria-hidden="true" />
         <details className="bar-popover zoom-menu" name="reader-controls">
           <summary className="zoom-trigger" aria-label="Image zoom" title="Image zoom">
             <span className="zoom-value">{Math.round(zoom * 100)}%</span>
@@ -173,7 +134,6 @@ export function ReaderFooter({
             />
           </div>
         </details>
-        <span className="control-divider" aria-hidden="true" />
         <button
           className={'btn icon playback-button ' + (playing ? 'active' : '')}
           title={playing ? 'Pause autoplay' : 'Start autoplay'}
@@ -297,6 +257,44 @@ export function ReaderFooter({
             </div>
           </div>
         </details>
+      </div>
+      <PageProgressControl
+        totalPages={chapter.pages.length}
+        store={pageStore}
+        onGoPage={onGoPage}
+      />
+      <div className="bar-right chapter-navigation" role="group" aria-label="Chapter navigation">
+        <button
+          className="btn icon prev-chapter-btn previous-next-chapter-btn"
+          disabled={ci === 0}
+          aria-label="Previous chapter"
+          title="Previous chapter"
+          onClick={() => onGoChapter(ci - 1)}
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <Dropdown
+          className="chapter-select"
+          aria-label="Chapter"
+          title={chapter.name}
+          value={ci}
+          onChange={(e) => onGoChapter(Number(e.target.value))}
+        >
+          {manga.chapters.map((c, i) => (
+            <option key={c.id || `${i}:${c.name}`} value={i} title={c.name}>
+              {`Ch. ${extractChapterNumber(c.name, i)}`}
+            </option>
+          ))}
+        </Dropdown>
+        <button
+          className="btn icon next-chapter-btn previous-next-chapter-btn"
+          disabled={ci === manga.chapters.length - 1}
+          aria-label="Next chapter"
+          title="Complete this chapter and open the next"
+          onClick={() => onGoChapter(ci + 1)}
+        >
+          <ChevronRight size={20} />
+        </button>
       </div>
     </footer>
   );

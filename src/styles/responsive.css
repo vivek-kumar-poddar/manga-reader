@@ -62,10 +62,6 @@
   .page-progress-control {
     gap: 7px;
   }
-
-  .control-divider {
-    margin: 0 2px;
-  }
 }
 
 @media (max-width: 1000px) {
@@ -146,20 +142,17 @@
     gap: 8px;
   }
 
-  .organized-bar .chapter-navigation {
+  .organized-bar .reading-actions {
     flex: 1 0 auto;
     gap: 4px;
     min-width: 0;
   }
 
-  .organized-bar .reading-actions {
+  .organized-bar .chapter-navigation {
     flex: 1 0 auto;
     gap: 4px;
     justify-content: flex-end;
-  }
-
-  .control-divider {
-    display: none;
+    min-width: 0;
   }
 
   .organized-bar .chapter-navigation .chapter-select {
@@ -201,7 +194,8 @@
 
   .reader-bottom .bar-popover-panel {
     bottom: calc(100% + 10px);
-    right: 10px;
+    left: 10px;
+    right: auto;
     width: min(300px, calc(100vw - 20px));
     max-height: calc(100dvh - 150px);
     overflow: auto;
