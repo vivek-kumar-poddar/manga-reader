@@ -1,18 +1,18 @@
 :root {
   color-scheme: light;
-  --page: light-dark(#f7f7f8, #151518);
-  --surface: light-dark(#fff, #222226);
-  --text: light-dark(#26262c, #f0f0f2);
-  --muted: light-dark(#61616b, #b4b4bd);
-  --control: light-dark(#e2e2e2, #303036);
-  --primary: light-dark(#1447e6, #1447e6);
+  --page: light-dark(#f3f5f8, #111419);
+  --surface: light-dark(#fff, #1b2028);
+  --text: light-dark(#19202c, #f2f4f8);
+  --muted: light-dark(#576274, #aab6c8);
+  --control: light-dark(#e5eaf1, #2b3340);
+  --primary: #225bdb;
   --danger: light-dark(#a51d2d, #ff9ca4);
-  --border: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 12%));
+  --radius: min(7px, calc(1rem * 0.46));
   --font-size-ui: 15px;
-  --box-shadow: 0 2px 5px rgb(0 0 0 / 8%);
+  --box-shadow: 0 2px 8px rgb(10 20 35 / 7%);
   --transition:
-    background-color 0.3s ease-in-out, border-color 0.3s ease-in-out, color 0.3s ease-in-out,
-    opacity 0.3s ease-in-out, box-shadow 0.3s ease-in-out, transform 0.3s ease-in-out;
+    background-color 0.3s ease-in-out, color 0.3s ease-in-out, opacity 0.3s ease-in-out,
+    box-shadow 0.3s ease-in-out, transform 0.3s ease-in-out;
   background: var(--page);
   color: var(--text);
   font-size: var(--font-size-ui);

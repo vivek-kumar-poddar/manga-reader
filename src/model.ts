@@ -66,6 +66,7 @@ export type Summary = Omit<Manga, 'chapters' | 'cover'> & {
   chaptersRead: number;
   lastChapterName: string;
   hasProgress: boolean;
+  pageProgress?: { page: number; total: number };
   indexedAt: number;
   revision?: number;
 };

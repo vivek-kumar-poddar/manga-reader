@@ -472,7 +472,7 @@ export default function App() {
           onRetry={() => confirmImport(importState.report.retry)}
         />
       ) : null}
-      {updateReady && (
+      {updateReady && !readerOpen && (
         <div className="update-banner" role="status">
           A new Reader version is ready.{' '}
           <button

@@ -1,3 +1,4 @@
+import { popupPadding } from './floating';
 import { Children, isValidElement, type ReactNode, type SelectHTMLAttributes } from 'react';
 import * as Select from '@radix-ui/react-select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
@@ -69,7 +70,7 @@ export default function Dropdown({
           className="dropdown-content"
           position="popper"
           sideOffset={6}
-          collisionPadding={10}
+          collisionPadding={popupPadding()}
         >
           <Select.ScrollUpButton className="dropdown-scroll">
             <ChevronUp size={14} />

@@ -143,7 +143,7 @@ export default function ImportComplete(
           </div>
           <footer className="import-review-actions import-success-actions">
             <Dialog.Close asChild>
-              <button className="btn blue import-success-ok">OK</button>
+              <button className="btn delete import-success-ok">OK</button>
             </Dialog.Close>
           </footer>
         </Dialog.Content>

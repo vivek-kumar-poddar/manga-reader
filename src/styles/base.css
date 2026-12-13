@@ -27,26 +27,13 @@
 @font-face {
   font-family: 'WantedSans';
   src: url('../fonts/WantedSans-SemiBold.woff2') format('woff2');
-  font-weight: 500;
+  font-weight: 500 700;
   font-style: normal;
   font-display: swap;
 }
 h1,
 h2,
-h3,
-p {
-  margin: 0;
-}
-
-h1,
-h2,
-h3,
-.brand,
-.page-heading h1,
-.manga-info h3,
-.manga-card h3,
-.manga-overview-info h1,
-.bookmark-card h3 {
+.brand {
   font-family: 'Instrument Serif', Georgia, serif;
   font-weight: 400;
 }
@@ -57,7 +44,7 @@ h3,
 }
 
 h1 {
-  font-size: 3.333rem;
+  font-size: clamp(2.4rem, 4vw, 3.2rem);
   letter-spacing: -0.5px;
   line-height: 1.1;
 }
@@ -68,7 +55,8 @@ h2 {
 }
 
 h3 {
-  font-size: 1.6rem;
+  font-weight: 500;
+  font-size: 1.15rem;
 }
 
 p {

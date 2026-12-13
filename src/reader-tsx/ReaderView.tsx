@@ -1,3 +1,4 @@
+import { useReadingTime } from '../readingTime';
 import { subscribeStorageSync, isLocalProgress } from '../sync';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -96,6 +97,7 @@ export function ReaderView({
 
   const [prepared, setPrepared] = useState(ci);
   const [preparationAttempt, setPreparationAttempt] = useState(0);
+  useReadingTime(manga.id, !!allowed && ready && prepared === ci);
   const retryPreparation = () => setPreparationAttempt((attempt) => attempt + 1);
 
   useEffect(() => {
@@ -699,6 +701,11 @@ export function ReaderView({
 
   useEffect(() => {
     if (!ready) return;
+    const footer = document.querySelector<HTMLElement>('.reader-bottom');
+    const resize = new ResizeObserver(() =>
+      footer?.parentElement?.style.setProperty('--footer-height', footer.offsetHeight + 'px'),
+    );
+    if (footer) resize.observe(footer);
     let frame = 0;
     const topReveal =
       60 + (document.querySelector('.desktop-titlebar')?.getBoundingClientRect().height ?? 0);
@@ -723,7 +730,19 @@ export function ReaderView({
           }
         });
     };
+    let hideTimer: number;
+    const scheduleHide = () => {
+      clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => {
+        if (latest.current.s.autoHideBars && !held.current.size)
+          setBars({ top: false, bottom: false });
+      }, 2400);
+    };
+    scheduleHide();
     const move = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && (e.target as Element).closest?.('.reader-bar'))
+        clearTimeout(hideTimer);
+      else scheduleHide();
       pointer.current = e.clientY;
       if (held.current.size) actions.current.pause();
       if (e.clientY < topReveal || e.clientY > innerHeight - 60)
@@ -734,6 +753,7 @@ export function ReaderView({
       actions.current.pause();
     };
     const up = (e: PointerEvent) => {
+      scheduleHide();
       held.current.delete(e.pointerId);
       actions.current.pause();
     };
@@ -774,6 +794,8 @@ export function ReaderView({
     const captureFrame = requestAnimationFrame(() => actions.current.capture());
 
     return () => {
+      resize.disconnect();
+      clearTimeout(hideTimer);
       clearInterval(interval);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(captureFrame);
@@ -838,7 +860,11 @@ export function ReaderView({
         if (!panel.contains(e.target as Node)) panel.open = false;
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape')
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !(e.target as Element).closest?.('[data-reader-dropdown]')
+      )
         for (const panel of document.querySelectorAll<HTMLDetailsElement>(
           '.reader-bar details[open]',
         ))
@@ -983,7 +1009,10 @@ export function ReaderView({
           y: t.clientY,
           multi: e.touches.length > 1 || (window.visualViewport?.scale || 1) > 1.01 || zoom > 1,
         };
-        if (t.clientY < 65 || t.clientY > innerHeight - 65)
+        if (
+          !(e.target as Element).closest('.reader-bar') &&
+          (t.clientY < 65 || t.clientY > innerHeight - 65)
+        )
           setBars({ top: t.clientY < 65, bottom: t.clientY > innerHeight - 65 });
       }}
       onTouchMove={(e) => {
@@ -994,6 +1023,18 @@ export function ReaderView({
         const start = touch.current;
         if (e.touches.length) return;
         touch.current = null;
+        if (
+          start &&
+          !start.multi &&
+          s.autoHideBars &&
+          start.y >= 65 &&
+          start.y < innerHeight - 65 &&
+          !(e.target as Element).closest('.reader-bar,button,a,input') &&
+          Math.hypot(e.changedTouches[0].clientX - start.x, e.changedTouches[0].clientY - start.y) <
+            8
+        ) {
+          setBars((old) => ({ top: !old.top && !old.bottom, bottom: !old.top && !old.bottom }));
+        }
         if (
           !start ||
           start.multi ||
@@ -1069,7 +1110,7 @@ export function ReaderView({
 
       {hasNextChapter && (
         <div
-          className={`next-chapter-toast ${showNextChapterNotification ? 'visible' : ''} ${bars.bottom ? '' : 'bar-hidden'}`}
+          className={`next-chapter-toast ${showNextChapterNotification ? 'visible' : ''} ${bars.bottom || !s.autoHideBars ? '' : 'bar-hidden'}`}
           aria-hidden={!showNextChapterNotification}
         >
           <button

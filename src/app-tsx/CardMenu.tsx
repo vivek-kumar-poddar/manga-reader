@@ -1,11 +1,5 @@
-import {
-  useState,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useCallback,
-  type CSSProperties,
-} from 'react';
+import { anchorPanel } from '../floating';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, X, FolderSync, Check, BookOpen, Trash2 } from 'lucide-react';
 
@@ -27,63 +21,17 @@ export function CardMenu({
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [placement, setPlacement] = useState<'top' | 'bottom'>('bottom');
-  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({});
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const updatePosition = useCallback(() => {
-    const trigger = summaryRef.current || detailsRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const popoverEl = popoverRef.current;
-    const popoverHeight =
-      popoverEl?.offsetHeight || 160 + (needsRelink ? 40 : 0) + (onRefreshFolder ? 40 : 0);
-    const popoverWidth = popoverEl?.offsetWidth || 190;
-    const gap = 6;
-    const margin = 10;
-
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const placeTop = spaceBelow < popoverHeight + gap + margin && spaceAbove > spaceBelow;
-
-    setPlacement(placeTop ? 'top' : 'bottom');
-
-    let left = rect.right - popoverWidth;
-    if (left < margin) {
-      left = Math.min(rect.left, window.innerWidth - popoverWidth - margin);
-    }
-    left = Math.max(margin, left);
-
-    if (placeTop) {
-      setPopoverStyle({
-        position: 'fixed',
-        top: 'auto',
-        bottom: `${Math.max(margin, window.innerHeight - rect.top + gap)}px`,
-        left: `${left}px`,
-        right: 'auto',
-        zIndex: 9999,
-      });
-    } else {
-      setPopoverStyle({
-        position: 'fixed',
-        top: `${Math.min(window.innerHeight - popoverHeight - margin, rect.bottom + gap)}px`,
-        bottom: 'auto',
-        left: `${left}px`,
-        right: 'auto',
-        zIndex: 9999,
-      });
-    }
-  }, [needsRelink, onRefreshFolder]);
-
   useLayoutEffect(() => {
-    if (!open) return;
-    updatePosition();
-    const raf = requestAnimationFrame(updatePosition);
-    return () => cancelAnimationFrame(raf);
-  }, [open, updatePosition]);
-
+    if (!open || !summaryRef.current || !popoverRef.current) return;
+    const menu = popoverRef.current;
+    return anchorPanel(summaryRef.current, menu, 'bottom-end', () =>
+      menu.querySelector('button')?.focus({ preventScroll: true }),
+    );
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     function handleOutside(event: MouseEvent | PointerEvent) {
@@ -95,6 +43,16 @@ export function CardMenu({
       setOpen(false);
     }
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Tab') {
+        const items = popoverRef.current?.querySelectorAll('button');
+        if (
+          items &&
+          (event.shiftKey ? items[0] : items[items.length - 1]) === document.activeElement
+        ) {
+          summaryRef.current?.focus({ preventScroll: true });
+          setOpen(false);
+        }
+      }
       if (event.key === 'Escape') {
         event.stopPropagation();
         setOpen(false);
@@ -104,22 +62,18 @@ export function CardMenu({
     document.addEventListener('pointerdown', handleOutside, true);
     document.addEventListener('click', handleOutside, true);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
     return () => {
       document.removeEventListener('pointerdown', handleOutside, true);
       document.removeEventListener('click', handleOutside, true);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, updatePosition]);
+  }, [open]);
 
   const menuContent = (
     <div
       ref={popoverRef}
       className="menu-popover"
-      style={popoverStyle}
+
       onClick={(event) => {
         if ((event.target as Element).closest('button')) {
           setOpen(false);
@@ -173,7 +127,7 @@ export function CardMenu({
     <details
       ref={detailsRef}
       open={open}
-      className={`card-menu${placement === 'top' ? ' popover-top' : ''}`}
+      className="card-menu"
       onToggle={(e) => {
         const nextOpen = e.currentTarget.open;
         if (nextOpen !== open) {
@@ -186,7 +140,6 @@ export function CardMenu({
         ref={summaryRef}
         aria-label={'Options for ' + title}
         aria-expanded={open}
-        aria-haspopup="menu"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();

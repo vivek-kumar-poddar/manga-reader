@@ -1,41 +1,17 @@
 /* Destructive actions and dismissals */
 .destructive-text,
-.destructive-confirm .dialog-heading h2,
-.destructive-confirm > p,
-.dismiss-icon {
+.desktop-caption-close:not(:hover, :active),
+.manga-bookmark-btn[aria-pressed='true'] {
   color: var(--danger);
 }
 
-:is(
-  .btn.delete,
-  .close-btn,
-  .btn.blue.is-open,
-  .card-menu[open] > summary:not(.manga-menu-toggle-btn)
-) {
+:is(.btn.delete, .btn.close-btn, .card-menu[open] > summary) {
   color: var(--danger);
-  background-color: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  background-color: color-mix(in srgb, var(--danger) 9%, var(--surface));
 }
-
-:is(
-    .btn.delete,
-    .close-btn,
-    .btn.blue.is-open,
-    .card-menu[open] > summary:not(.manga-menu-toggle-btn)
-  ):not(:disabled):hover {
+:is(.btn.delete, .btn.close-btn, .card-menu[open] > summary):not(:disabled):hover {
   background-color: color-mix(in srgb, var(--danger) 17%, var(--surface));
 }
-
-.menu-popover .manga-menu-action-btn.btn.delete {
-  background-color: transparent;
-}
-
-.menu-popover .manga-menu-action-btn.btn.delete:not(:disabled):hover {
-  background-color: light-dark(transparent, color-mix(in srgb, var(--danger) 17%, var(--surface)));
-}
-
-.bar-popover-panel .btn.delete:not(:disabled):hover {
-  background-color: light-dark(
-    color-mix(in srgb, var(--danger) 8%, var(--surface)),
-    color-mix(in srgb, var(--danger) 17%, var(--surface))
-  );
+:is(.btn.delete, .btn.close-btn, .card-menu[open] > summary):not(:disabled):active {
+  background-color: color-mix(in srgb, var(--danger) 23%, var(--surface));
 }

@@ -558,10 +558,10 @@ export function BookmarkShelf({
             }
           }}
         >
-          Remove bookmark
+          <Trash2 /> Remove bookmark
         </button>
         <button
-          className="btn secondary cancel-remove-bookmark-btn"
+          className="btn delete cancel-remove-bookmark-btn"
           onClick={() => setConfirmMark(null)}
         >
           Cancel

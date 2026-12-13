@@ -1,7 +1,8 @@
+import { clearReadingTime } from '../readingTime';
 import { downloadBlob } from '../downloadBlob';
 import { useState, useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { BookOpen, Palette, HardDrive, Info, X } from 'lucide-react';
 import { useApp } from '../app-tsx';
 import { limits, assertAtMost, withinTime } from '../limits';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
@@ -103,6 +104,7 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
     try {
       if (confirmAction === 'progress') {
         await resetProgress();
+        clearReadingTime();
       } else {
         await clearLibrary();
       }
@@ -142,6 +144,8 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                 key={name}
                 type="button"
                 role="tab"
+                aria-label={name}
+                title={name}
                 className="btn settings-tab-btn"
                 id={'settings-tab-' + name}
                 aria-controls={'settings-panel-' + name}
@@ -150,8 +154,9 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                 onClick={() => setTab(name)}
                 onKeyDown={(e) => {
                   let next = i;
-                  if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
-                  else if (e.key === 'ArrowLeft') next = (i + tabs.length - 1) % tabs.length;
+                  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % tabs.length;
+                  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+                    next = (i + tabs.length - 1) % tabs.length;
                   else if (e.key === 'Home') next = 0;
                   else if (e.key === 'End') next = tabs.length - 1;
                   else return;
@@ -160,11 +165,20 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                   document.getElementById('settings-tab-' + tabs[next])?.focus();
                 }}
               >
-                {name}
+                {
+                  {
+                    Reading: <BookOpen />,
+                    Appearance: <Palette />,
+                    Storage: <HardDrive />,
+                    About: <Info />,
+                  }[name]
+                }{' '}
+                <span>{name}</span>
               </button>
             ))}
           </div>
           <div
+            key={tab}
             className="settings-tab-body"
             role="tabpanel"
             id={'settings-panel-' + tab}

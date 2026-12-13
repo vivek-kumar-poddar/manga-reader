@@ -27,7 +27,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   className?: string;
 }) {
@@ -36,6 +36,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
+          {...(!description && { 'aria-describedby': undefined })}
           className={`shortcuts-modal import-modal${className ? ` ${className}` : ''}`}
         >
           <div className="dialog-heading">
@@ -46,7 +47,7 @@ export function Modal({
               </button>
             </Dialog.Close>
           </div>
-          <Dialog.Description>{description}</Dialog.Description>
+          {description && <Dialog.Description>{description}</Dialog.Description>}
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -66,12 +67,12 @@ function Tabs({
   id: string;
 }) {
   return (
-    <div className="settings-tabs example-tabs" role="tablist" aria-label={id}>
+    <div className="bookmark-tabs example-tabs" role="tablist" aria-label="Folder examples">
       {names.map((n, i) => (
         <button
           key={n}
           type="button"
-          className="btn import-tab-btn"
+          className="btn bookmark-tab-button import-tab-btn"
           role="tab"
           id={id + '-' + i}
           aria-selected={value === i}
@@ -103,8 +104,9 @@ function Tabs({
 }
 
 type Node = { name: string; children?: Node[] };
-const examples: { title: string; tree: Node[]; text: string }[] = [
+const examples: { label: string; title: string; tree: Node[]; text: string }[] = [
   {
+    label: 'Pages',
     title: 'Pages in one folder',
     tree: [
       {
@@ -115,6 +117,7 @@ const examples: { title: string; tree: Node[]; text: string }[] = [
     text: 'Select My manga. Choose One title in the import preview. All images become one chapter called Root pages. You can also select individual images.',
   },
   {
+    label: 'Chapters',
     title: 'One folder per chapter',
     tree: [
       {
@@ -129,6 +132,7 @@ const examples: { title: string; tree: Node[]; text: string }[] = [
     text: 'Select My manga and keep One title. Each image-containing folder becomes a chapter. A root thumbnail or cover image supplies the cover preview.',
   },
   {
+    label: 'Volumes',
     title: 'Volumes containing chapters',
     tree: [
       {
@@ -148,6 +152,7 @@ const examples: { title: string; tree: Node[]; text: string }[] = [
     text: 'Select My manga and keep One title. Chapter labels retain their complete group path, such as Volume 1 / Chapter 1. Choose natural, filename, or reverse ordering in the preview.',
   },
   {
+    label: 'Collection',
     title: 'A parent folder with several manga',
     tree: [
       {
@@ -161,6 +166,7 @@ const examples: { title: string; tree: Node[]; text: string }[] = [
     text: 'Select My collection, then choose Multiple titles in the import preview. Each immediate subfolder becomes a separate title. You can review every title before importing.',
   },
   {
+    label: 'Mixed',
     title: 'Mixed folder depths',
     tree: [
       {
@@ -178,6 +184,7 @@ const examples: { title: string; tree: Node[]; text: string }[] = [
     text: 'Choose One title. Root pages, Chapter 1, Chapter 1 / Extras, and Chapter 2 become separate chapters. Images are never silently merged across folders. The preview shows the grouping.',
   },
   {
+    label: 'Batch',
     title: 'Multiple dropped folders or selected images',
     tree: [
       { name: 'Manga A', children: [{ name: '001.jpg' }, { name: '002.jpg' }] },
@@ -207,38 +214,43 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
   const [tab, setTab] = useState(0);
   const example = examples[tab];
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="What’s supported"
-      description="Choose the arrangement that matches your files. Your folders and originals stay unchanged."
-    >
+    <Modal open={open} onClose={onClose} className="supported-modal" title="What’s supported">
       <Tabs
-        names={examples.map((_, i) => 'Ex ' + (i + 1))}
+        names={examples.map((example) => example.label)}
         value={tab}
         onChange={setTab}
         id="folder-examples"
       />
-      <div
-        id="folder-examples-panel"
-        role="tabpanel"
-        aria-labelledby={'folder-examples-' + tab}
-        className="example-body"
-      >
-        <h3>{example.title}</h3>
-        <Tree nodes={example.tree} />
-        <p>{example.text}</p>
-      </div>
-      <div className="support-note">
-        <p>
-          JPG, PNG, WebP, GIF, AVIF, BMP, SVG, and other image formats are accepted when your
-          browser can decode them. HEIC and TIFF support depends on the browser. Unsupported or
-          unreadable files appear in the import report.
-        </p>
-        <p>
-          Hidden/system files are ignored. Folder discovery supports up to 64 nested levels.
-          Standard file selection requires re-linking after reloading; your saved progress remains.
-        </p>
+      <div className="support-content" key={tab}>
+        <div
+          id="folder-examples-panel"
+          tabIndex={0}
+          role="tabpanel"
+          aria-labelledby={'folder-examples-' + tab}
+          className="example-body"
+        >
+          <div className="example-copy">
+            <h3>{example.title}</h3>
+            <p>{example.text}</p>
+          </div>
+          <Tree nodes={example.tree} />
+        </div>
+        <div className="support-note">
+          <section>
+            <h3>Image formats</h3>
+            <p>
+              JPG, PNG, WebP, GIF, AVIF, BMP and SVG are supported. HEIC, TIFF and other formats
+              depend on your browser’s image support. The import report lists unreadable files.
+            </p>
+          </section>
+          <section>
+            <h3>Folder access</h3>
+            <p>
+              Reader skips hidden and system files and scans up to 64 folder levels. If you select
+              files directly, link them again after reloading. Your progress stays saved.
+            </p>
+          </section>
+        </div>
       </div>
     </Modal>
   );

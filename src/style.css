@@ -4,6 +4,7 @@
 @import './styles/controls.css' layer(reader-controls);
 @import './styles/desktop-titlebar.css' layer(reader-components);
 @import './styles/library.css' layer(reader-components);
+@import './styles/last-read.css' layer(reader-components);
 @import './styles/menus.css' layer(reader-components);
 @import './styles/bookmarks.css' layer(reader-components);
 @import './styles/manga-details.css' layer(reader-components);

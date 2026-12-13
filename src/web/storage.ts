@@ -1,6 +1,6 @@
 import { readSourceFile } from './readSourceFile';
 import type { SourceFile } from '../importTypes';
-import { mangaRecords } from './mangaRecords';
+import { mangaRecords, pageProgress } from './mangaRecords';
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { uniqueSlug } from '../paths';
 import {
@@ -465,16 +465,18 @@ export async function saveProgressIdb(
     position,
     bookmarks: bookmarks ?? old?.bookmarks ?? [],
   });
+  const lastUpdate = updateLast
+    ? {
+        lastChapter: index,
+        lastChapterName: chapter.name,
+        hasProgress: true,
+        updatedAt: Date.now(),
+        pageProgress: pageProgress(m.chapters, index, position.page),
+      }
+    : {};
   await tx.objectStore('summaries').put({
     ...s,
-    ...(updateLast
-      ? {
-          lastChapter: index,
-          lastChapterName: chapter.name,
-          hasProgress: true,
-          updatedAt: Date.now(),
-        }
-      : {}),
+    ...lastUpdate,
     chaptersRead: s.chaptersRead + (!old?.read && isRead ? 1 : 0),
   });
   await tx.done;
@@ -484,14 +486,7 @@ export async function saveProgressIdb(
       const cur = cachedSummaries[idx];
       cachedSummaries[idx] = {
         ...cur,
-        ...(updateLast
-          ? {
-              lastChapter: index,
-              lastChapterName: chapter.name,
-              hasProgress: true,
-              updatedAt: Date.now(),
-            }
-          : {}),
+        ...lastUpdate,
         chaptersRead: cur.chaptersRead + (!old?.read && isRead ? 1 : 0),
       };
       cachedSummaries.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -794,6 +789,7 @@ export async function resetProgressIdb(): Promise<void> {
         chaptersRead: 0,
         lastChapter: 0,
         hasProgress: false,
+        pageProgress: undefined,
       });
       sCursor = await sCursor.continue();
     }

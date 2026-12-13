@@ -1063,3 +1063,28 @@ The Windows title bar now uses a shared 35 px height. Source review confirmed th
 - Targeted checks covered web repository forwarding, native chapter preparation with mocked IPC, SQLite progress and bookmarks, storage sync, export extension policy, import progress and cancellation, and matching baseline validation and sorting.
 - Chromium verified a second tab receiving a new manga after image import, opening the reader, and changing playback presets and custom speed. Rust tests covered the save-dialog extension rules and atomic writes.
 - Both production builds, strict TypeScript checks, six chapter-priority cases, Cargo formatting, Clippy with warnings denied, and all 106 Rust tests passed.
+
+## 113. Library, settings and reader redesign
+
+- Ran `npm run build`, `npm run typecheck`, `npm run build:desktop -- --outDir <temporary desktop output>`, changed-source Prettier and `git diff --check`. The standard `cargo build --locked --manifest-path src-tauri/Cargo.toml --bin manga-reader` restored the normal debug identifier after isolated testing.
+- Tested the production PWA in Chrome with a temporary three-chapter, 72-page folder. Both light and dark passed at 1280×850, 390×740, 320×568 and 844×390 at 100%, 768×540 at 80%, 1024×768 at 160%, and 480×600 and 320×568 at 200%. The matrix applied the corresponding root UI sizes. Additional keyboard checks changed the actual Appearance scale to 200% and back at 1280 and 390.
+- Exercised the upload fold, title bookmark, Last Read, card actions, all four settings categories, nested selector Escape handling, reader navigation, zoom and playback panels. Checked horizontal bounds, popup placement and keyboard focus. With two titles the sort trigger stayed at x=1038.5 and scrollY=607 through open and close. After idle both reader bars faded to zero opacity and a touch tap revealed both without changing scrollY, document height or page width. Verified page 3 of 72, then chapter starts at 25 and 49, and a nonzero reading time.
+- An early production run encountered an update banner over the zoom trigger. Update notifications now wait for reader exit and flow with the page. A separate fast click once left the import receipt visible. Eight fresh browser-context retries dismissed it and showed one title each.
+- Used an isolated Windows WebView2 debug build with a separate identifier and synthetic SQLite title. Checked the library, bookmarks, page 3 of 7, settings tabs, 35px caption, and independently mounted reader header, footer and zoom popup at 480 and 1280 logical pixels in both themes. The complete file import and reading flow was exercised in Chrome. Physical monitor DPI changes, native end-to-end import and additional browser engines were not tested in this pass.
+- Time counts only focused, visible reader sessions outside dialogs. It is local to the profile, excluded from backups and cleared with progress or library removal. Older records without tracked time use the most recently updated title with saved progress until the next reading session. Web summaries without page totals fall back to the existing title loader. SQLite uses the chapter overview query.
+
+## 114. Dialog titles and supported examples
+
+- Both TypeScript targets and Prettier for src/ImportDialogs.tsx and src/styles/dialogs.css passed.
+- Chrome at 390×720 and 1280×720 in light and dark mode confirmed that the supported dialog heading matches the body font. Home and ArrowRight reached all six selected states on one row with no dialog-level horizontal overflow. Selected colors were compared after the 0.3s transition.
+
+## 115. Modal headers and supported layouts
+
+- Both TypeScript targets, changed-source Prettier and git diff checks passed.
+- Chrome checked all six folder examples in light and dark themes at 1280px with 15px UI, 390px with 12px UI and 320px with 30px UI. Verified red close controls, the 1px header divider, UI font, 17px minimum title and 14px minimum text, horizontal keyboard navigation and no dialog or content width overflow. Reviewed screenshots at each size.
+- Reviewed cancel, close, remove and dismiss call sites. The Windows close control keeps its native-style red hover fill and uses red at rest.
+
+## 116. Modal separators, scrollbars and zoom
+
+- Chrome at 1280×620 light and 390×620 dark checked the computed divider and thin scrollbar colors in Settings and What’s supported. Settings scrolled internally at both widths and the narrow supported panel scrolled internally.
+- Checked screenshots of both zoom themes and verified ArrowRight at 100% gives 105%, End gives 300%, Home gives 50%, and Reset gives 100%. Progress values matched the thumb position with no focus outline or shadow. Both TypeScript targets and targeted Prettier passed.

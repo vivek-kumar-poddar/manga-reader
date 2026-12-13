@@ -1,3 +1,5 @@
+import { anchorPanel } from '../floating';
+import { createPortal } from 'react-dom';
 import { useState, useRef, type ReactNode } from 'react';
 
 export function formatAddedDate(timestamp?: number): string {
@@ -24,19 +26,8 @@ export function formatWholeDate(timestamp?: number): string {
 
 export function DateTooltip({ timestamp, children }: { timestamp?: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
-  const [align, setAlign] = useState<'left' | 'right'>('left');
   const badgeRef = useRef<HTMLDivElement>(null);
-
-  const showTooltip = () => {
-    if (badgeRef.current) {
-      const rect = badgeRef.current.getBoundingClientRect();
-      setPlacement(rect.top < 44 ? 'bottom' : 'top');
-      setAlign(rect.left + 260 > window.innerWidth ? 'right' : 'left');
-    }
-    setOpen(true);
-  };
-
+  const showTooltip = () => setOpen(true);
   const hideTooltip = () => setOpen(false);
   const wholeDate = formatWholeDate(timestamp);
 
@@ -48,17 +39,29 @@ export function DateTooltip({ timestamp, children }: { timestamp?: number; child
       onPointerLeave={hideTooltip}
       onFocus={showTooltip}
       onBlur={hideTooltip}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') hideTooltip();
+      }}
       onClick={(e) => e.stopPropagation()}
       tabIndex={0}
       role="note"
       aria-label={wholeDate ? `Manga was added on ${wholeDate}` : undefined}
     >
       {children}
-      {open && wholeDate && (
-        <div className={`space-tooltip tooltip-${placement} tooltip-align-${align}`} role="tooltip">
-          Manga was added on {wholeDate}
-        </div>
-      )}
+      {open &&
+        wholeDate &&
+        createPortal(
+          <div
+            ref={(node) => {
+              if (node && badgeRef.current) return anchorPanel(badgeRef.current, node, 'top-start');
+            }}
+            className="space-tooltip"
+            role="tooltip"
+          >
+            Added {wholeDate}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

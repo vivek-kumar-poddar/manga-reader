@@ -11,7 +11,7 @@
   input[type='checkbox'],
   select
 ) {
-  border-radius: min(6px, 0.36em);
+  border-radius: min(7px, calc(2.5rem / 6));
   color: var(--text);
   background-color: var(--control);
   transition: var(--transition);
@@ -30,12 +30,10 @@
   font-size: 0.933rem;
   font-weight: 500;
   line-height: 1.35;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   user-select: none;
-}
-
-:where(.btn, button):has(svg) {
-  justify-content: space-between;
 }
 
 :where(.btn, button) svg {
@@ -63,11 +61,8 @@
 .dropdown-trigger[data-state='open'],
 .bar-popover[open] > summary,
 .chapter-search:is(:hover, :focus-within) {
-  background-color: light-dark(
-    color-mix(in srgb, var(--control) 10%, black),
-    color-mix(in srgb, var(--control) 92%, white)
-  );
-  color: light-dark(var(--surface), var(--text));
+  background-color: color-mix(in srgb, var(--control) 90%, var(--text));
+  color: var(--text);
 }
 
 summary {
@@ -75,11 +70,12 @@ summary {
 }
 
 :is(.btn.blue, .next-chapter-toast-btn) {
-  color: light-dark(var(--surface), var(--text));
+  color: white;
   background-color: var(--primary);
 }
 
 :is(.btn.blue, .next-chapter-toast-btn):not(:disabled):hover {
+  color: white;
   background-color: color-mix(in srgb, var(--primary) 85%, black);
 }
 
@@ -114,6 +110,7 @@ a.secondary.no-bookmark-browse-btn {
   max-width: 100%;
   padding: 7px 10px;
   text-align: left;
+  white-space: nowrap;
 }
 
 .dropdown-trigger > span:first-child {
@@ -137,20 +134,20 @@ a.secondary.no-bookmark-browse-btn {
 
 .dropdown-content {
   z-index: 110;
-  min-width: var(--radix-select-trigger-width);
-  max-width: min(420px, calc(100vw - 20px));
-  max-height: min(320px, var(--radix-select-content-available-height));
+  min-width: min(var(--radix-select-trigger-width), calc(100vw - 20px));
+  max-width: min(28rem, calc(100vw - 20px));
+  max-height: min(22rem, var(--radix-select-content-available-height));
   background: var(--surface);
   color: var(--text);
   border-radius: min(6px, 0.5em);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
+  box-shadow: var(--box-shadow);
   overflow: hidden;
 }
 
 .dropdown-viewport {
   isolation: isolate;
   padding: 0;
-  max-height: 300px;
+  max-height: inherit;
   overscroll-behavior: contain;
 }
 
@@ -166,9 +163,7 @@ a.secondary.no-bookmark-browse-btn {
 }
 
 .dropdown-highlight-moving {
-  transition:
-    transform 150ms ease-out,
-    opacity 100ms ease-out;
+  transition: var(--transition);
 }
 
 .dropdown-viewport:has(.dropdown-item:focus) > .dropdown-highlight {
@@ -180,7 +175,7 @@ a.secondary.no-bookmark-browse-btn {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 2.3em;
+  min-height: max(38px, 2.5em);
   padding: 9px 32px 9px 12px;
   border-radius: 0;
   background-color: transparent;
@@ -192,15 +187,6 @@ a.secondary.no-bookmark-browse-btn {
 
 .dropdown-item:not([data-disabled]):is(:hover, :focus-visible) {
   color: light-dark(black, var(--text));
-}
-
-.dropdown-item + .dropdown-item {
-  border-top: 1px solid var(--border);
-}
-
-.dropdown-item:not([data-disabled]):hover,
-.dropdown-item:not([data-disabled]):hover + .dropdown-item {
-  border-top-color: transparent;
 }
 
 .dropdown-item[data-disabled] {
@@ -241,8 +227,8 @@ input[type='search'] {
 
 input[type='checkbox'] {
   appearance: none;
-  width: 1.15em;
-  height: 1.15em;
+  width: max(20px, 1.3em);
+  height: max(20px, 1.3em);
   flex-shrink: 0;
   border-radius: min(6px, 0.2em);
   display: inline-grid;
@@ -260,6 +246,10 @@ input[type='checkbox']::before {
   transition: opacity 0.3s ease-in-out;
 }
 
+input[type='checkbox']:checked:not(:disabled) {
+  background: var(--text);
+  color: var(--surface);
+}
 input[type='checkbox']:checked::before {
   opacity: 1;
 }
@@ -283,4 +273,12 @@ input[type='checkbox']:disabled {
   input[type='checkbox'] {
     appearance: auto;
   }
+}
+
+:where(.btn, button, summary):not(:disabled):active {
+  background-color: color-mix(in srgb, var(--control) 80%, var(--text));
+}
+
+.btn.blue:not(:disabled):active {
+  background: color-mix(in srgb, var(--primary) 76%, black);
 }

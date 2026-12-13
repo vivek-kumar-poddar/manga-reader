@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import { downloadBlob } from '../downloadBlob';
 import type { RefObject } from 'react';
 import { Download, Upload, RefreshCw } from 'lucide-react';
@@ -184,10 +185,10 @@ export default function StorageTab({
                   disabled={clearing}
                   onClick={() => void clear()}
                 >
-                  {clearing ? 'Clearing…' : 'Confirm clear'}
+                  <Trash2 /> {clearing ? 'Clearing…' : 'Confirm clear'}
                 </button>
                 <button
-                  className="btn secondary cancel-clear-data-btn"
+                  className="btn delete cancel-clear-data-btn"
                   disabled={clearing}
                   onClick={() => setConfirmAction(null)}
                 >
@@ -209,7 +210,7 @@ export default function StorageTab({
                   className="btn delete clear-progress-btn"
                   onClick={() => setConfirmAction('progress')}
                 >
-                  Clear reading progress
+                  <Trash2 /> Clear reading progress
                 </button>
                 <button
                   className="btn delete clear-thumbnail-cache-btn"
@@ -223,13 +224,13 @@ export default function StorageTab({
                     }
                   }}
                 >
-                  Clear thumbnail cache
+                  <Trash2 /> Clear thumbnail cache
                 </button>
                 <button
                   className="btn delete clear-library-btn"
                   onClick={() => setConfirmAction('all')}
                 >
-                  Clear all manga data
+                  <Trash2 /> Clear all manga data
                 </button>
               </div>
             </div>

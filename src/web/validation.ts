@@ -438,6 +438,7 @@ export function parseSummary(
     lastChapter,
     lastChapterName,
     hasProgress,
+    pageProgress: parsePageProgress(value.pageProgress),
     indexedAt,
     ...(localPath ? { localPath } : {}),
     ...(handle ? { handle } : {}),
@@ -570,4 +571,18 @@ export function validateBackup(value: unknown): { manga: Manga[]; settings: Sett
     manga,
     settings,
   };
+}
+
+function parsePageProgress(value: unknown) {
+  if (!isRecord(value)) return;
+  const { page, total } = value;
+  if (
+    typeof page === 'number' &&
+    typeof total === 'number' &&
+    Number.isSafeInteger(page) &&
+    Number.isSafeInteger(total) &&
+    page > 0 &&
+    page <= total
+  )
+    return { page, total };
 }

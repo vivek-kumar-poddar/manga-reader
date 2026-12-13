@@ -1,8 +1,10 @@
+import { LastRead } from './LastRead';
+import { lastTitle } from '../readingTime';
 import { subscribeStorageSync } from '../sync';
 import { WebHeader } from './WebHeader';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useLayoutEffect, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, LoaderCircle, Info, Bookmark } from 'lucide-react';
+import { Trash2, FolderUp, X, LoaderCircle, Info, Bookmark } from 'lucide-react';
 import { BookmarkShelf } from '../Bookmarks';
 import Dropdown from '../Dropdown';
 import DailyWelcome from '../DailyWelcome';
@@ -49,6 +51,9 @@ export function Library({
     settings,
     setSettings,
   } = useApp();
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
   const shelfSort = settings.shelfSort || 'recent';
   const [sortedIds, setSortedIds] = useState<string[]>([]);
 
@@ -207,6 +212,17 @@ export function Library({
     };
   }, [library]);
 
+  const recentId = lastTitle();
+  const recent =
+    library.find((m) => m.id === recentId) ??
+    library.reduce<Summary | undefined>(
+      (best, m) => (m.hasProgress && (!best || m.updatedAt > best.updatedAt) ? m : best),
+      undefined,
+    );
+  async function openTitle(m: Summary) {
+    if (needs.has(m.id) && !(await relink(m))) return;
+    nav(mangaPath(m));
+  }
   async function mark(id: string, read: boolean) {
     await markAllChapters(id, read);
     await refresh();
@@ -232,28 +248,28 @@ export function Library({
           {(library.length > 0 || indexing) && (
             <div className="header-actions">
               {indexing && (
-                <button className="btn secondary cancel-import-btn" onClick={cancel}>
+                <button className="btn delete cancel-import-btn" onClick={cancel}>
                   Cancel import
                 </button>
               )}
               {library.length > 0 && (
                 <button
                   type="button"
-                  className={'btn blue upload-menu-btn' + (uploadOpen ? ' is-open' : '')}
+                  className={'btn upload-menu-btn' + (uploadOpen ? ' delete is-open' : ' blue')}
                   aria-expanded={showUploadZone}
-                  aria-controls={showUploadZone ? 'library-upload-zone' : undefined}
+                  aria-controls="library-upload-zone"
                   disabled={Boolean(discovery)}
                   onClick={() => setUploadOpen((prev) => !prev)}
                 >
                   {uploadOpen ? (
                     <>
                       <X size={18} aria-hidden="true" />
-                      <span>Close Upload</span>
+                      <span>Hide upload</span>
                     </>
                   ) : (
                     <>
                       <AddMangaIcon />
-                      <span>Add New Manga</span>
+                      <span>Add manga</span>
                     </>
                   )}
                 </button>
@@ -261,78 +277,84 @@ export function Library({
             </div>
           )}
         </div>
-        {showUploadZone && (
-          <div
-            id="library-upload-zone"
-            aria-busy={Boolean(discovery)}
-            onClick={(e) => {
-              if (!discovery && !(e.target as HTMLElement).closest('button,a')) {
-                void pick();
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (!discovery) setDrag(true);
-            }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDrag(false);
-              if (!discovery && !desktopAPI.isDesktop) drop(Array.from(e.dataTransfer.items));
-            }}
-            className={drag ? 'upload-zone dragging' : 'upload-zone'}
-          >
-            {discovery ? (
-              <>
-                <LoaderCircle className="spin" size={26} />
-                <strong className="index-count" aria-live="polite">
-                  {discovery.done} found
-                </strong>
-                <span>Preparing your manga…</span>
-                <span className="subtle">{discovery.title}</span>
-                <button className="btn secondary cancel-import-btn" onClick={cancel}>
-                  Cancel import
-                </button>
-              </>
-            ) : (
-              <>
-                <h2 className="upload-area-title">
-                  {drag ? 'Drop your stories here' : 'Make room for a good story'}
-                </h2>
-                <p>Drop manga folders here, or choose your files.</p>
-                <div className="upload-buttons">
-                  <button className="btn blue choose-manga-folder-btn" onClick={() => void pick()}>
-                    <span className="btn-label">Choose a folder</span>
-                    <span className="btn-icon-divider" aria-hidden="true">
-                      <UploadIcon size={16} />
-                    </span>
+        <div className="upload-fold" inert={!showUploadZone}>
+          <div>
+            <div
+              id="library-upload-zone"
+              aria-busy={Boolean(discovery)}
+              onClick={(e) => {
+                if (!discovery && !(e.target as HTMLElement).closest('button,a')) {
+                  void pick();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!discovery) setDrag(true);
+              }}
+              onDragLeave={() => setDrag(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDrag(false);
+                if (!discovery && !desktopAPI.isDesktop) drop(Array.from(e.dataTransfer.items));
+              }}
+              className={drag ? 'upload-zone dragging' : 'upload-zone'}
+            >
+              {discovery ? (
+                <>
+                  <LoaderCircle className="spin" size={26} />
+                  <strong className="index-count" aria-live="polite">
+                    {discovery.done} found
+                  </strong>
+                  <span>Preparing your manga…</span>
+                  <span className="subtle">{discovery.title}</span>
+                  <button className="btn delete cancel-import-btn" onClick={cancel}>
+                    Cancel import
                   </button>
-                  <button
-                    className="btn secondary supported-imports-btn"
-                    onClick={() => setSupported(true)}
-                  >
-                    <span className="btn-label">What’s supported</span>
-                    <span className="btn-icon-divider" aria-hidden="true">
-                      <Info size={16} />
-                    </span>
-                  </button>
-                </div>
-              </>
-            )}
+                </>
+              ) : (
+                <>
+                  <FolderUp className="upload-symbol" />
+                  <h2 className="upload-area-title">
+                    {drag ? 'Drop your stories here' : 'Add manga to your library'}
+                  </h2>
+                  <p>Drop a folder here or choose one from your device.</p>
+                  <div className="upload-buttons">
+                    <button
+                      className="btn blue choose-manga-folder-btn"
+                      onClick={() => void pick()}
+                    >
+                      <span className="btn-label">Choose a folder</span>
+                      <span className="btn-icon-divider" aria-hidden="true">
+                        <UploadIcon size={16} />
+                      </span>
+                    </button>
+                    <button
+                      className="btn secondary supported-imports-btn"
+                      onClick={() => setSupported(true)}
+                    >
+                      <span className="btn-label">What’s supported</span>
+                      <span className="btn-icon-divider" aria-hidden="true">
+                        <Info size={16} />
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        )}
+        </div>
 
         {library.length > 0 && (
           <>
+            {recent && (
+              <LastRead key={recent.id} m={recent} onContinue={() => void openTitle(recent)} />
+            )}
             <BookmarkShelf carousel />
             <div className="shelf-toolbar">
               <div className="collection-heading">
                 <h2>
-                  {library.length === 1
-                    ? '1 manga on your shelf.'
-                    : `${library.length} manga on your shelf.`}
+                  Collection <span>{library.length}</span>
                 </h2>
-                <span>Saved on this device</span>
               </div>
               {library.length > 1 && (
                 <label className="shelf-sort">
@@ -357,13 +379,7 @@ export function Library({
             </div>
             <div className="manga-grid">
               {sortedLibrary.map((m) => {
-                const openManga = async () => {
-                  if (needs.has(m.id)) {
-                    const ok = await relink(m);
-                    if (!ok) return;
-                  }
-                  nav(mangaPath(m));
-                };
+                const openManga = () => openTitle(m);
 
                 return (
                   <article className="manga-card" key={m.id}>
@@ -535,10 +551,10 @@ export function Library({
             className="btn delete confirm-remove-manga-btn"
             onClick={() => void remove().catch((e) => notify(errorMessage(e)))}
           >
-            Remove title
+            <Trash2 /> Remove title
           </button>
           <button
-            className="btn secondary cancel-remove-manga-btn"
+            className="btn delete cancel-remove-manga-btn"
             onClick={() => setRemoveId(undefined)}
           >
             Cancel

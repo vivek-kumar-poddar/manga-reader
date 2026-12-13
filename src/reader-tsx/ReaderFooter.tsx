@@ -1,3 +1,4 @@
+import { anchorDetails } from '../floating';
 import {
   maxPlaybackSeconds,
   minPlaybackSeconds,
@@ -18,7 +19,7 @@ import {
   BookMarked,
 } from 'lucide-react';
 import Dropdown from '../Dropdown';
-import { PageProgressControl } from './PageProgressControl';
+import { PageProgressControl, ProgressSlider } from './PageProgressControl';
 import type { PageStore } from './pageStore';
 import type { Manga, Settings as AppSettings } from '../data';
 
@@ -105,7 +106,7 @@ export function ReaderFooter({
         >
           <Check size={18} />
         </button>
-        <details className="bar-popover zoom-menu" name="reader-controls">
+        <details ref={anchorDetails} className="bar-popover zoom-menu" name="reader-controls">
           <summary className="zoom-trigger" aria-label="Image zoom" title="Image zoom">
             <span className="zoom-value">{Math.round(zoom * 100)}%</span>
             <ChevronDown size={12} />
@@ -122,10 +123,10 @@ export function ReaderFooter({
               </button>
               <span className="zoom-current-val">{Math.round(zoom * 100)}%</span>
             </div>
-            <input
-              type="range"
+            <ProgressSlider
               className="zoom-slider-strip"
               aria-label="Image zoom percentage"
+              aria-valuetext={Math.round(zoom * 100) + '%'}
               min={50}
               max={300}
               step={5}
@@ -143,7 +144,7 @@ export function ReaderFooter({
         >
           {playing ? <Pause size={18} /> : <Play size={18} />}
         </button>
-        <details className="bar-popover playback-menu" name="reader-controls">
+        <details ref={anchorDetails} className="bar-popover playback-menu" name="reader-controls">
           <summary
             className="btn icon reader-playback-menu-btn"
             aria-label="Autoplay and bookmark options"
