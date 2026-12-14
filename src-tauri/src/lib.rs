@@ -67,6 +67,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::fs::select_folder,
             commands::fs::archive::stage_comic_archive,
+            commands::opds::read_opds_resource,
+            commands::opds::stage_opds_book,
             commands::fs::read_file,
             commands::fs::get_image_dimensions,
             commands::fs::cancel_scan,
@@ -140,6 +142,12 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             match event {
+                #[cfg(windows)]
+                tauri::WindowEvent::ThemeChanged(theme) => {
+                    if let Ok(hwnd) = window.hwnd() {
+                        desktop_titlebar::apply_caption_theme(hwnd.0.cast(), *theme);
+                    }
+                }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     let app = window.app_handle();
                     if let Some(config_state) = app.try_state::<commands::config::AppConfigState>() {

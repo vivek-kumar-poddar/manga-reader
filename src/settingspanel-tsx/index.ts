@@ -1,5 +1,4 @@
-export { default } from './SettingsPanel';
-export { default as SettingsPanel } from './SettingsPanel';
+export { default } from './SettingsPage';
 export * from './types';
 export { default as ReadingTab } from './ReadingTab';
 export { default as AppearanceTab } from './AppearanceTab';

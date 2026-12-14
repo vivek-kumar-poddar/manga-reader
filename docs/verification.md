@@ -1186,3 +1186,22 @@ The Windows title bar now uses a shared 35 px height. Source review confirmed th
 
 - Chromium confirmed both tables fit at 320px in dark mode and at 390px and 1280px in light mode, including a long unbroken manga title. Mouse and keyboard checks covered ascending and descending order, sort indicators, and numeric chapter ordering.
 - Seeded history retained seven daily rows, four weekly rows, and the recorded visit timestamps. Reset produced zero-duration rows and the chapter empty state. Both production frontend builds, both TypeScript targets, and changed-source Prettier passed.
+
+## 139. Smart collections
+
+- A Chromium fixture saved an in-progress collection, reopened it after reload, and updated its membership when a title was marked read. Renaming and deleting the saved collection passed. Both TypeScript targets passed.
+
+## 140. Self-hosted OPDS library
+
+- Chromium at 390px used a local authenticated OPDS fixture. It handled rejected credentials, catalog navigation and pagination, omitted a cross-origin link, displayed two streamed pages, and opened the imported chapter from browser storage after a reload with the catalog offline.
+- All 115 Rust library tests passed. OPDS-specific tests covered Basic authentication, rejection of redirects and other origins, partial-download cleanup, ordered page staging, and reuse of a completed native copy. Both production frontend builds passed. The verification used a local OPDS fixture.
+
+## 141. Dedicated Settings page and Server Library toggle
+
+- Chromium checked the Settings page at 1280px in light mode and at 320px in dark mode. The sidebar became a tab grid at the narrow width without horizontal overflow. Keyboard tab navigation, the Back action, and the Home action from a direct Settings link passed.
+- Server Library was available by default. Disabling it closed an open Server Library dialog and hid the entry points. The disabled setting survived a reload, and re-enabling restored access. The reader saved and reopened page 2 of an imported chapter after a Settings visit, with the source catalog offline. Both production frontend builds and both TypeScript targets passed.
+
+## 142. Stable Windows title-bar colors
+
+- An isolated WebView2 run on Windows build 26300 sampled the 35px title bar at its top and inside the caption. Light stayed `#ffffff` and dark stayed `#18181b` through Settings actions, maximize/restore, and minimize/restore. The supported-imports dialog applied its existing dimming to both colors.
+- Both production frontend builds, all 115 Rust library tests, changed-source formatting, and `git diff --check` passed.

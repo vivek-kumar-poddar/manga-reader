@@ -1,4 +1,4 @@
-export const tabs = ['Reading', 'Appearance', 'Storage', 'About'] as const;
+export const tabs = ['Reading', 'Appearance', 'Storage', 'Server', 'About'] as const;
 export type TabName = (typeof tabs)[number];
 
 export const formatBytes = (n: number) =>

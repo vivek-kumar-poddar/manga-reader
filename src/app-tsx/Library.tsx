@@ -4,7 +4,16 @@ import { subscribeStorageSync } from '../sync';
 import { WebHeader } from './WebHeader';
 import { useState, useLayoutEffect, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Trash2, FolderUp, X, LoaderCircle, Info, Bookmark, ArrowRight } from 'lucide-react';
+import {
+  Trash2,
+  FolderUp,
+  X,
+  LoaderCircle,
+  Info,
+  Bookmark,
+  ArrowRight,
+  Server,
+} from 'lucide-react';
 import { BookmarkShelf } from '../Bookmarks';
 import Dropdown from '../Dropdown';
 import SearchField from '../SearchField';
@@ -39,8 +48,12 @@ import { BulkLibraryActions } from './BulkLibraryActions';
 import { organizationKey, useTitleOrganization } from './titleOrganization';
 import { canWatchFolder } from './watchedFolders';
 import { NewChapters } from './NewChapters';
-
-type LibraryFilter = 'all' | 'unread' | 'reading' | 'completed' | 'bookmarked';
+import {
+  SmartCollections,
+  defaultLibraryFilters,
+  useSmartCollections,
+  type LibraryFilters,
+} from './SmartCollections';
 
 export function Library({
   collectionOnly = false,
@@ -48,12 +61,14 @@ export function Library({
   indexing,
   drop,
   cancel,
+  openServerLibrary,
 }: {
   collectionOnly?: boolean;
   discovery?: ScanState;
   indexing: boolean;
   drop: (items: DataTransferItem[]) => void;
   cancel: () => void;
+  openServerLibrary?: () => void;
 }) {
   const {
     library,
@@ -144,10 +159,10 @@ export function Library({
   const [supported, setSupported] = useState(false);
   const [removeId, setRemoveId] = useState<string>();
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<LibraryFilter>('all');
-  const [tag, setTag] = useState('');
-  const [collection, setCollection] = useState('');
+  const [filters, setFilters] = useState(defaultLibraryFilters);
+  const [smartCollectionId, setSmartCollectionId] = useState<string>();
+  const smartCollections = useSmartCollections();
+  const smartCollection = smartCollections.find(({ id }) => id === smartCollectionId);
   const [organizing, setOrganizing] = useState<Summary>();
   const [editing, setEditing] = useState<Summary>();
   const queue = useReadingQueue();
@@ -157,22 +172,34 @@ export function Library({
   const [bulkOpen, setBulkOpen] = useState(false);
   const selectedTitles = library.filter(({ id }) => selection.has(id));
   const organization = useTitleOrganization(library, collectionOnly);
-  const activeTag = organization.tags.some(([key]) => key === tag) ? tag : '';
-  const activeCollection = organization.collections.some(([key]) => key === collection)
-    ? collection
-    : '';
+  const tagAvailable = organization.tags.some(([key]) => key === filters.tag);
+  const collectionAvailable = organization.collections.some(([key]) => key === filters.collection);
+  const activeTag = smartCollection || tagAvailable ? filters.tag : '';
+  const activeCollection = smartCollection || collectionAvailable ? filters.collection : '';
   const nav = useNavigate();
+
+  function updateFilters(update: Partial<LibraryFilters>) {
+    setFilters((previous) => ({ ...previous, ...update }));
+  }
 
   const visibleLibrary = useMemo(() => {
     if (!collectionOnly) return sortedLibrary;
-    const words = search.trim().normalize('NFKC').toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const words = filters.search
+      .trim()
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const newChapterIds = new Set(watchedFolders.entries.map(({ manga }) => manga.id));
     return sortedLibrary.filter((manga) => {
       const complete = manga.chapterCount > 0 && manga.chaptersRead >= manga.chapterCount;
       const started = manga.hasProgress || manga.chaptersRead > 0;
-      if (filter === 'completed' && !complete) return false;
-      if (filter === 'reading' && (!started || complete)) return false;
-      if (filter === 'unread' && started) return false;
-      if (filter === 'bookmarked' && !bookmarkedIds.has(manga.id)) return false;
+      if (filters.status === 'completed' && !complete) return false;
+      if (filters.status === 'reading' && (!started || complete)) return false;
+      if (filters.status === 'unread' && started) return false;
+      if (filters.status === 'has-unread' && manga.chaptersRead >= manga.chapterCount) return false;
+      if (filters.status === 'bookmarked' && !bookmarkedIds.has(manga.id)) return false;
+      if (filters.newChapters && !newChapterIds.has(manga.id)) return false;
       const labels = organization.byTitle.get(manga.id);
       if (activeTag && !labels?.tags.some((label) => organizationKey(label) === activeTag))
         return false;
@@ -190,10 +217,10 @@ export function Library({
     activeTag,
     bookmarkedIds,
     collectionOnly,
-    filter,
+    filters,
     organization,
-    search,
     sortedLibrary,
+    watchedFolders.entries,
   ]);
 
   const showUploadZone = library.length === 0 || uploadOpen || Boolean(discovery);
@@ -308,12 +335,36 @@ export function Library({
     notify('Manga removed.');
   }
 
+  const serverLibrary = openServerLibrary && (
+    <button
+      type="button"
+      className="btn secondary open-server-library-btn"
+      onClick={openServerLibrary}
+    >
+      <Server aria-hidden="true" /> Server library
+    </button>
+  );
+
   return (
     <>
       <WebHeader page={collectionOnly ? 'collection' : 'library'} onOpenSettings={openSettings} />
       <main className={collectionOnly ? 'library-main collection-page' : 'library-main'}>
         {collectionOnly ? (
-          <h1>Library</h1>
+          <>
+            <div className="collection-page-heading">
+              <h1>Library</h1>
+              {serverLibrary}
+            </div>
+            <SmartCollections
+              collections={smartCollections}
+              active={smartCollection}
+              filters={{ ...filters, tag: activeTag, collection: activeCollection }}
+              select={(collection) => {
+                setSmartCollectionId(collection?.id);
+                setFilters(collection?.filters ?? defaultLibraryFilters);
+              }}
+            />
+          </>
         ) : (
           <>
             <div className="page-heading library-page-heading">
@@ -321,38 +372,37 @@ export function Library({
                 <h1>Your library</h1>
                 <DailyWelcome />
               </div>
-              {(library.length > 0 || indexing || trackerEnabled) && (
-                <div className="header-actions">
-                  {indexing && (
-                    <button className="btn delete cancel-import-btn" onClick={cancel}>
-                      Cancel import
-                    </button>
-                  )}
-                  {trackerEnabled && <YourStats />}
-                  {library.length > 0 && (
-                    <button
-                      type="button"
-                      className={'btn upload-menu-btn' + (uploadOpen ? ' delete is-open' : ' blue')}
-                      aria-expanded={showUploadZone}
-                      aria-controls="library-upload-zone"
-                      disabled={Boolean(discovery)}
-                      onClick={() => setUploadOpen((prev) => !prev)}
-                    >
-                      {uploadOpen ? (
-                        <>
-                          <X size={18} aria-hidden="true" />
-                          <span>Hide upload</span>
-                        </>
-                      ) : (
-                        <>
-                          <AddMangaIcon />
-                          <span>Add manga</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="header-actions">
+                {serverLibrary}
+                {indexing && (
+                  <button className="btn delete cancel-import-btn" onClick={cancel}>
+                    Cancel import
+                  </button>
+                )}
+                {trackerEnabled && <YourStats />}
+                {library.length > 0 && (
+                  <button
+                    type="button"
+                    className={'btn upload-menu-btn' + (uploadOpen ? ' delete is-open' : ' blue')}
+                    aria-expanded={showUploadZone}
+                    aria-controls="library-upload-zone"
+                    disabled={Boolean(discovery)}
+                    onClick={() => setUploadOpen((prev) => !prev)}
+                  >
+                    {uploadOpen ? (
+                      <>
+                        <X size={18} aria-hidden="true" />
+                        <span>Hide upload</span>
+                      </>
+                    ) : (
+                      <>
+                        <AddMangaIcon />
+                        <span>Add manga</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="upload-fold" inert={!showUploadZone}>
               <div>
@@ -439,29 +489,35 @@ export function Library({
                   className="collection-search"
                   aria-label="Search manga titles"
                   placeholder="Search titles"
-                  value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  value={filters.search}
+                  onChange={(event) => updateFilters({ search: event.currentTarget.value })}
                 />
                 <Dropdown
                   className="collection-filter"
                   aria-label="Filter library"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value as LibraryFilter)}
+                  value={filters.status}
+                  onChange={(event) =>
+                    updateFilters({ status: event.target.value as LibraryFilters['status'] })
+                  }
                 >
                   <option value="all">All titles</option>
                   <option value="unread">Unread</option>
+                  <option value="has-unread">Has unread chapters</option>
                   <option value="reading">In progress</option>
                   <option value="completed">Completed</option>
                   <option value="bookmarked">Bookmarked</option>
                 </Dropdown>
-                {organization.collections.length > 0 && (
+                {(organization.collections.length > 0 || activeCollection) && (
                   <Dropdown
                     className="collection-name-filter"
                     aria-label="Filter by collection"
                     value={activeCollection ? `name:${activeCollection}` : 'all'}
-                    onChange={(event) => setCollection(event.target.value.slice(5))}
+                    onChange={(event) => updateFilters({ collection: event.target.value.slice(5) })}
                   >
                     <option value="all">All collections</option>
+                    {activeCollection && !collectionAvailable && (
+                      <option value={`name:${activeCollection}`}>{activeCollection}</option>
+                    )}
                     {organization.collections.map(([key, label]) => (
                       <option key={key} value={`name:${key}`}>
                         {label}
@@ -469,14 +525,17 @@ export function Library({
                     ))}
                   </Dropdown>
                 )}
-                {organization.tags.length > 0 && (
+                {(organization.tags.length > 0 || activeTag) && (
                   <Dropdown
                     className="collection-tag-filter"
                     aria-label="Filter by tag"
                     value={activeTag ? `name:${activeTag}` : 'all'}
-                    onChange={(event) => setTag(event.target.value.slice(5))}
+                    onChange={(event) => updateFilters({ tag: event.target.value.slice(5) })}
                   >
                     <option value="all">All tags</option>
+                    {activeTag && !tagAvailable && (
+                      <option value={`name:${activeTag}`}>{activeTag}</option>
+                    )}
                     {organization.tags.map(([key, label]) => (
                       <option key={key} value={`name:${key}`}>
                         {label}
@@ -484,6 +543,14 @@ export function Library({
                     ))}
                   </Dropdown>
                 )}
+                <label className="smart-collection-new-chapters">
+                  <input
+                    type="checkbox"
+                    checked={filters.newChapters}
+                    onChange={(event) => updateFilters({ newChapters: event.target.checked })}
+                  />
+                  New chapters only
+                </label>
               </div>
             )}
             <div className="shelf-toolbar">
@@ -580,10 +647,8 @@ export function Library({
                   type="button"
                   className="btn secondary clear-collection-filters-btn"
                   onClick={() => {
-                    setSearch('');
-                    setFilter('all');
-                    setCollection('');
-                    setTag('');
+                    setSmartCollectionId(undefined);
+                    setFilters(defaultLibraryFilters);
                   }}
                 >
                   Clear filters

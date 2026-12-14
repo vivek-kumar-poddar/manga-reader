@@ -819,7 +819,7 @@ export function ReaderView({
       actions.current.capture();
       void actions.current.flush().catch((e) => notify(errorMessage(e)));
     };
-    const update = (e: Event) => {
+    const savePending = (e: Event) => {
       actions.current.capture();
       (e as CustomEvent<Promise<unknown>[]>).detail.push(actions.current.flush());
     };
@@ -839,7 +839,7 @@ export function ReaderView({
     document.addEventListener('pointerleave', leave);
     document.addEventListener('visibilitychange', save);
     window.addEventListener('pagehide', save);
-    window.addEventListener('reader-before-update', update);
+    window.addEventListener('reader-save-progress', savePending);
     const captureFrame = requestAnimationFrame(() => actions.current.capture());
 
     return () => {
@@ -860,7 +860,7 @@ export function ReaderView({
       document.removeEventListener('pointerleave', leave);
       document.removeEventListener('visibilitychange', save);
       window.removeEventListener('pagehide', save);
-      window.removeEventListener('reader-before-update', update);
+      window.removeEventListener('reader-save-progress', savePending);
     };
   }, [ready]);
 

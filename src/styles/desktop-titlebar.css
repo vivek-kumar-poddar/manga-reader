@@ -18,10 +18,6 @@
   user-select: none;
 }
 
-.desktop-titlebar[data-inactive] {
-  --caption-background: light-dark(#fff, #434346);
-}
-
 .desktop-titlebar-home,
 .desktop-titlebar-actions {
   display: flex;

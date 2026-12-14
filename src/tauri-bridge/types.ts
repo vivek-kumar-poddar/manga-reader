@@ -1,4 +1,5 @@
 import type { Channel } from '@tauri-apps/api/core';
+import type { OpdsBook, OpdsConnection } from '../opds/catalog';
 import type {
   Manga,
   Summary,
@@ -355,6 +356,19 @@ export interface TauriCommands {
   stage_comic_archive: {
     args: { archivePath?: string; jobId?: string; onProgress: Channel<IndexScanProgress> };
     return: string | null;
+  };
+  read_opds_resource: {
+    args: { connection: OpdsConnection; href: string; resource: 'catalog' | 'page'; jobId: string };
+    return: ArrayBuffer | number[] | Uint8Array;
+  };
+  stage_opds_book: {
+    args: {
+      connection: OpdsConnection;
+      book: OpdsBook;
+      jobId: string;
+      onProgress: Channel<IndexScanProgress>;
+    };
+    return: string;
   };
   read_file: { args: { absolutePath: string }; return: ArrayBuffer | number[] | Uint8Array };
   get_image_dimensions: { args: { absolutePath: string }; return: [number, number] | null };

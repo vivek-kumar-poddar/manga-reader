@@ -7,12 +7,13 @@ import { useApp } from './AppContext';
 import { IconButton } from './IconButton';
 import { ThemeButton } from './ThemeButton';
 import { desktopAPI } from '../tauriBridge';
-import { folderSlug, libraryPath } from '../paths';
+import { folderSlug, libraryPath, settingsPath } from '../paths';
 import { Breadcrumbs } from './Breadcrumbs';
 
 export function DesktopTitleBar() {
   const { library, openSettings, settings } = useApp();
   const collection = useMatch(libraryPath);
+  const settingsPage = useMatch(settingsPath);
   const details = useMatch('/manga/:slug/info');
   const title = useMatch('/:slug');
   const slug = details?.params.slug ?? title?.params.slug;
@@ -20,7 +21,6 @@ export function DesktopTitleBar() {
     slug && !collection && slug !== 'bookmarks' && slug !== 'index.html'
       ? library.find((item) => (item.slug || folderSlug(item.title)) === slug)
       : undefined;
-  const [focused, setFocused] = useState(true);
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -48,19 +48,11 @@ export function DesktopTitleBar() {
       if (live && version === resizeVersion) setMaximized(next);
     };
     const refresh = () => void syncMaximized().catch(console.warn);
-    const updateFocus = (active: boolean) => {
-      if (live) setFocused(active);
-    };
-    const listeners = [
-      currentWindow.onResized(refresh),
-      currentWindow.onFocusChanged(({ payload }) => updateFocus(payload)),
-    ];
+    const resizeListener = currentWindow.onResized(refresh);
     refresh();
-    void currentWindow.isFocused().then(updateFocus).catch(console.warn);
     return () => {
       live = false;
-      for (const listener of listeners)
-        void listener.then((remove) => remove()).catch(console.warn);
+      void resizeListener.then((remove) => remove()).catch(console.warn);
     };
   }, []);
 
@@ -71,7 +63,7 @@ export function DesktopTitleBar() {
   };
 
   return (
-    <header className="desktop-titlebar" data-inactive={!focused || undefined}>
+    <header className="desktop-titlebar">
       {collection || manga || details ? (
         <Breadcrumbs manga={manga} currentLibrary={Boolean(collection)} />
       ) : (
@@ -81,7 +73,7 @@ export function DesktopTitleBar() {
         </Link>
       )}
       <nav className="desktop-titlebar-actions" aria-label="Manga Reader">
-        <IconButton label="Settings" onClick={openSettings}>
+        <IconButton label="Settings" onClick={openSettings} currentPage={Boolean(settingsPage)}>
           <Settings size={17} />
         </IconButton>
         <Link className="btn icon" to="/bookmarks" aria-label="Bookmarks" title="Bookmarks">

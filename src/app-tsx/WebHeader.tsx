@@ -10,9 +10,9 @@ export function WebHeader({
   manga,
   onOpenSettings,
 }: {
-  page: 'library' | 'collection' | 'bookmarks' | 'manga-details';
+  page: 'library' | 'collection' | 'bookmarks' | 'manga-details' | 'settings';
   manga?: { title: string; slug?: string };
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
 }) {
   if (desktopAPI.isDesktop) return null;
 
@@ -46,9 +46,15 @@ export function WebHeader({
             </Link>
           )}
           <ThemeButton />
-          <IconButton className={`${page}-settings-btn`} label="Settings" onClick={onOpenSettings}>
-            <Settings size={19} />
-          </IconButton>
+          {onOpenSettings && (
+            <IconButton
+              className={`${page}-settings-btn`}
+              label="Settings"
+              onClick={onOpenSettings}
+            >
+              <Settings size={19} />
+            </IconButton>
+          )}
         </div>
       </header>
     </div>

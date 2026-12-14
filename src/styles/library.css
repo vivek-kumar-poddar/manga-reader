@@ -272,6 +272,33 @@
   height: 0.7em;
 }
 
+.smart-collection-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 1rem;
+}
+
+.collection-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.smart-collection-field {
+  display: grid;
+  gap: 6px;
+}
+
+.smart-collection-new-chapters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
 .collection-page .shelf-toolbar {
   margin-top: 1.5rem;
 }

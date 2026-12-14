@@ -183,27 +183,6 @@
   font-size: max(14px, 0.93rem);
   color: var(--muted);
 }
-.settings-tabs {
-  grid-row: 3;
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 1rem;
-  overflow: auto;
-}
-.settings-tab-btn {
-  background: transparent;
-  color: var(--muted);
-  gap: 0.75em;
-  justify-content: flex-start;
-  padding: 0.72em 0.85em;
-}
-.settings-tab-btn[aria-selected='true'] {
-  background: var(--control);
-  color: var(--text);
-  font-weight: 600;
-}
 .settings-tab-body {
   grid-row: 3;
   padding: 1.15rem;
@@ -227,17 +206,6 @@
   max-width: 100%;
 }
 @container (width < 50rem) {
-  .settings-tabs {
-    grid-column: 1/-1;
-    grid-row: 2;
-    flex-direction: row;
-    padding: 0.4rem 0.8rem 0.8rem;
-  }
-  .settings-tab-btn {
-    flex: 1;
-    justify-content: center;
-    min-width: max-content;
-  }
   .modal-heading {
     grid-row: 1;
     padding: 1rem;
@@ -260,18 +228,6 @@
   .settings-panel .setting-control .button-row {
     justify-content: flex-start;
   }
-  .settings-tab-btn svg {
-    display: none;
-  }
-  .settings-tabs {
-    gap: 0.18rem;
-    padding: 0.3rem 0.45rem 0.6rem;
-  }
-  .settings-tab-btn {
-    padding: 0.5em 0.38em;
-    flex: auto;
-  }
-
   .settings-tab-body,
   .settings-tab-body section {
     padding: 0.8rem;
@@ -821,21 +777,6 @@
 }
 
 @container (width < 21rem) {
-  .settings-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .settings-tab-btn {
-    min-width: 0;
-    padding: 0.35em;
-  }
-  .settings-tab-btn svg {
-    display: block;
-  }
-  .settings-tab-btn span {
-    display: none;
-  }
-
   .modal-heading {
     padding: 0.6rem 0.8rem;
   }
@@ -855,8 +796,5 @@
   }
   .modal-heading {
     padding-block: 0.3rem;
-  }
-  .settings-tabs {
-    padding-block: 0.25rem;
   }
 }

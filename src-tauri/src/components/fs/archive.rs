@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use zip::ZipArchive;
 
-const DIRECTORY: &str = "comic-archives";
+pub(crate) const DIRECTORY: &str = "comic-archives";
 const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_DIRECTORY_BYTES: u32 = 32 * 1024 * 1024;
 #[cfg(windows)]

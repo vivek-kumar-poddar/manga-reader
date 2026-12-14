@@ -2,13 +2,13 @@ import { subscribeStorageSync, isLocalProgressSave, onMangaDelete } from './sync
 import { usePersonalTracker } from './personalTracker';
 import { downloadBlob } from './downloadBlob';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
-import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
+import { Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
 import { useImport } from '@platform/useImport';
 import { ImportDialog, type ImportPlan } from './ImportDialogs';
 import ImportComplete, { type ImportPreviewTitle } from './ImportComplete';
-import { applyUpdate, hasUpdate } from './updates';
+import { applyUpdate, hasUpdate, savePendingReaderProgress } from './updates';
 import { desktopAPI } from './tauriBridge';
 import {
   resumeBackground,
@@ -39,7 +39,7 @@ import {
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 import { DesktopTitleBar } from './app-tsx/DesktopTitleBar';
-import { libraryPath } from './paths';
+import { libraryPath, settingsPath } from './paths';
 import { clearMangaReaderPreferences } from './reader-tsx/mangaReaderPreferences';
 import { clearTitleOrganization } from './app-tsx/titleOrganization';
 import { useWatchedFolders } from './app-tsx/watchedFolders';
@@ -47,10 +47,14 @@ import { clearTitleEdits, readTitleEdits } from './titleEdits';
 import { clearTitleProfile, useProfileRevision } from './profilePreferences';
 import { correctionsPrefix } from './reader-tsx/pageCorrections';
 import { removeQueuedTitle } from './readingQueue';
+import type { OpdsBook, OpdsConnection } from './opds/catalog';
+import { downloadOpdsBook } from './opds/client';
+import { ServerLibrary } from './opds/ServerLibrary';
+import { useServerLibraryEnabled } from './opds/preferences';
 
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
-const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
+const SettingsPage = lazy(() => import('./settingspanel-tsx'));
 
 export default function App() {
   usePersonalTracker();
@@ -65,9 +69,15 @@ export default function App() {
       }),
     [],
   );
-  const { pathname } = useLocation();
+  const { pathname, key: locationKey } = useLocation();
+  const navigate = useNavigate();
+  const onSettingsPage = Boolean(matchPath(settingsPath, pathname));
   const readerOpen =
-    matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname);
+    !onSettingsPage &&
+    (matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname));
+  const activeLocation = useRef(locationKey);
+  const openingSettings = useRef<string | null>(null);
+  activeLocation.current = locationKey;
   const [settings, setSettingsState] = useState<Settings>(defaults);
   const [storedLibrary, setLibrary] = useState<Summary[]>([]);
   const profileRevision = useProfileRevision();
@@ -80,7 +90,9 @@ export default function App() {
     [storedLibrary, profileRevision],
   );
   const [ready, setReady] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [serverLibraryOpen, setServerLibraryOpen] = useState(false);
+  const serverLibraryEnabled = useServerLibraryEnabled();
+  const serverDownload = useRef<AbortController | undefined>(undefined);
   const [importReceipt, setImportReceipt] = useState<{
     titles: ImportPreviewTitle[];
     dismiss: () => void;
@@ -197,6 +209,29 @@ export default function App() {
     setSettingsState(validated);
     void saveStoredSettings(validated).catch((e) => notify(errorMessage(e)));
   }
+
+  async function openSettings() {
+    if (onSettingsPage || openingSettings.current === locationKey) return;
+    openingSettings.current = locationKey;
+    try {
+      if (readerOpen) {
+        await savePendingReaderProgress('Saving your reading position took too long. Try again.');
+      }
+      if (activeLocation.current === locationKey) {
+        navigate(settingsPath, { state: { backToPreviousPage: true } });
+      }
+    } catch (error) {
+      notify(errorMessage(error));
+    } finally {
+      if (openingSettings.current === locationKey) openingSettings.current = null;
+    }
+  }
+
+  useEffect(() => {
+    if (serverLibraryEnabled) return;
+    setServerLibraryOpen(false);
+    serverDownload.current?.abort();
+  }, [serverLibraryEnabled]);
 
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -334,11 +369,28 @@ export default function App() {
     });
   };
 
+  function downloadServerBook(connection: OpdsConnection, book: OpdsBook) {
+    if (!serverLibraryEnabled || importBlocked) return false;
+    const controller = new AbortController();
+    serverDownload.current = controller;
+    void discover(async (options) => [
+      await downloadOpdsBook(connection, book, {
+        ...options,
+        signal: AbortSignal.any([options.signal, controller.signal]),
+      }),
+    ]).finally(() => {
+      if (serverDownload.current === controller) serverDownload.current = undefined;
+    });
+    if (pathname === libraryPath) navigate('/');
+    return true;
+  }
+
   const libraryProps = {
     discovery: importState.status === 'discovering' ? importState.scan : undefined,
     indexing: importState.status === 'indexing',
     drop,
     cancel,
+    openServerLibrary: serverLibraryEnabled ? () => setServerLibraryOpen(true) : undefined,
   };
   const home = <Library key="home" {...libraryProps} />;
 
@@ -436,7 +488,7 @@ export default function App() {
         relink,
         reindexFolder,
         watchedFolders,
-        openSettings: () => setSettingsOpen(true),
+        openSettings,
       }}
     >
       {desktopAPI.isDesktop && <DesktopTitleBar />}
@@ -478,6 +530,7 @@ export default function App() {
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/" element={home} />
             <Route path="/index.html" element={home} />
+            <Route path={settingsPath} element={<SettingsPage />} />
             <Route
               path={libraryPath}
               element={<Library key="collection" {...libraryProps} collectionOnly />}
@@ -494,10 +547,13 @@ export default function App() {
           <LoaderCircle className="spin" /> Opening your library…
         </div>
       )}
-      {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        </Suspense>
+      {serverLibraryEnabled && (
+        <ServerLibrary
+          open={serverLibraryOpen}
+          onClose={() => setServerLibraryOpen(false)}
+          direction={settings.direction}
+          download={downloadServerBook}
+        />
       )}
       {importState.status === 'preview' && (
         <ImportDialog

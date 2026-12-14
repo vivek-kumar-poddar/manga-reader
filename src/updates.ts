@@ -27,13 +27,17 @@ async function withTimeout<T>(task: Promise<T>, message: string) {
   }
 }
 
+export function savePendingReaderProgress(message: string) {
+  const tasks: Promise<unknown>[] = [];
+  window.dispatchEvent(new CustomEvent('reader-save-progress', { detail: tasks }));
+  return withTimeout(Promise.all(tasks), message);
+}
+
 export async function applyUpdate() {
   if (applying) return;
   applying = true;
   try {
-    const tasks: Promise<unknown>[] = [];
-    window.dispatchEvent(new CustomEvent('reader-before-update', { detail: tasks }));
-    await withTimeout(Promise.all(tasks), 'Saving took too long. Try again before refreshing.');
+    await savePendingReaderProgress('Saving took too long. Try again before refreshing.');
 
     // On Desktop, download and install the signed release via Tauri updater
     if (isDesktop || desktopAPI.isDesktop) {

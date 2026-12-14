@@ -19,6 +19,8 @@
     "updater:default",
     "allow-select-folder",
     "allow-stage-comic-archive",
+    "allow-read-opds-resource",
+    "allow-stage-opds-book",
     "allow-read-file",
     "allow-get-image-dimensions",
     "allow-cancel-scan",

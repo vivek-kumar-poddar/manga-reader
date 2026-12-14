@@ -12,6 +12,8 @@ fn main() {
         .app_manifest(tauri_build::AppManifest::new().commands(&[
             "select_folder",
             "stage_comic_archive",
+            "read_opds_resource",
+            "stage_opds_book",
             "read_file",
             "get_image_dimensions",
             "cancel_scan",

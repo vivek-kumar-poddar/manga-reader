@@ -1,0 +1,81 @@
+.library-main.settings-page {
+  padding-bottom: clamp(1.6rem, 4vw, 3.2rem);
+}
+
+.settings-page-heading {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.settings-page-panel {
+  display: grid;
+  grid-template-areas: 'tabs content';
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.65rem, 2vw, 1.4rem);
+  overflow-wrap: anywhere;
+}
+
+.settings-tabs {
+  grid-area: tabs;
+  position: sticky;
+  top: calc(var(--desktop-titlebar-height, 0px) + 1rem);
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--box-shadow);
+}
+
+.settings-tab-btn {
+  padding: 0.72em 0.85em;
+  justify-content: flex-start;
+  gap: 0.65em;
+  background: transparent;
+  color: var(--muted);
+  text-align: start;
+}
+
+.settings-tab-btn svg {
+  flex: none;
+}
+
+.settings-tab-btn[aria-selected='true'] {
+  background: var(--control);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings-page-panel .settings-tab-body {
+  grid-area: content;
+  padding: 0;
+  overflow: visible;
+}
+
+.settings-page-panel .settings-tab-body section {
+  box-shadow: var(--box-shadow);
+}
+
+.desktop-titlebar-actions .btn.icon[aria-current='page'] {
+  background: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
+}
+
+@container (width < 48rem) {
+  .settings-page-panel {
+    grid-template-areas: 'tabs' 'content';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-tabs {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+    padding: 0.45rem;
+  }
+
+  .settings-tab-btn {
+    justify-content: center;
+    padding: 0.5em 0.38em;
+  }
+}

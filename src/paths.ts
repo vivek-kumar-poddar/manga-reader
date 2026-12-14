@@ -50,6 +50,7 @@ export function chapterIndex(segment: string | undefined, count: number, fallbac
 }
 
 export const libraryPath = '/library';
+export const settingsPath = '/app/settings';
 
 export function mangaDetailsPath(m: { slug?: string; title: string }) {
   const slug = m.slug || folderSlug(m.title);

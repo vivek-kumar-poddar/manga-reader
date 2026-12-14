@@ -1,6 +1,7 @@
-use tauri::WebviewWindow;
+use tauri::{Theme, WebviewWindow};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+    Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute},
     UI::{
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
@@ -13,6 +14,24 @@ use windows_sys::Win32::{
 };
 
 const SUBCLASS_ID: usize = 1;
+
+pub fn apply_caption_theme(hwnd: HWND, theme: Theme) {
+    // Match the webview's title bar if Windows paints the non-client caption.
+    // COLORREF stores red in the low byte. Older Windows versions ignore this attribute.
+    let color: u32 = if theme == Theme::Dark {
+        0x001b1818
+    } else {
+        0x00ffffff
+    };
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR as u32,
+            (&color as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
 
 pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
     let hwnd = window.hwnd()?.0.cast();
@@ -30,6 +49,9 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
             0,
             SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
         );
+    }
+    if let Ok(theme) = window.theme() {
+        apply_caption_theme(hwnd, theme);
     }
     Ok(())
 }

@@ -10,6 +10,8 @@
 @import './styles/manga-details.css' layer(reader-components);
 @import './styles/reader.css' layer(reader-components);
 @import './styles/dialogs.css' layer(reader-components);
+@import './styles/settings-page.css' layer(reader-components);
+@import './styles/server-library.css' layer(reader-components);
 @import './styles/personal-tracker.css' layer(reader-components);
 @import './styles/responsive.css' layer(reader-responsive);
 @import './styles/destructive.css' layer(reader-danger);
