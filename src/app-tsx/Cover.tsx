@@ -5,6 +5,7 @@ import { BookOpen } from 'lucide-react';
 import { getCover, onMangaDelete, type Summary } from '../data';
 import { ObjectUrlPool } from '../objectUrlPool';
 import { desktopAPI } from '../tauriBridge';
+import { useTitleEdits } from '../titleEdits';
 
 export const MAX_COVER_URLS = 64;
 export const coverUrlPool = new ObjectUrlPool(MAX_COVER_URLS);
@@ -39,6 +40,7 @@ export const Cover = memo(function Cover({
   m: Pick<Summary, 'id'> & { updatedAt?: number };
   size?: number;
 }) {
+  const customCover = useTitleEdits(m.id).cover;
   const cacheKey = `${m.id}:${m.updatedAt ?? 0}:${size}`;
   const [url, setUrl] = useState<string>(() => coverUrlPool.get(cacheKey) || '');
   const [coverRefresh, setCoverRefresh] = useState(0);
@@ -146,7 +148,9 @@ export const Cover = memo(function Cover({
 
   return (
     <div ref={host} className="cover">
-      {url ? (
+      {customCover ? (
+        <img src={customCover} alt="" loading="lazy" decoding="async" draggable={false} />
+      ) : url ? (
         <img
           src={url}
           alt=""

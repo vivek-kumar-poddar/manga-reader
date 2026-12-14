@@ -4,6 +4,10 @@
   height: min(34rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
 }
 
+.tabbed-modal.stats-modal:has(.reading-history) {
+  height: min(44rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
+}
+
 .stats-header-actions {
   display: flex;
   flex-shrink: 0;
@@ -96,6 +100,182 @@
   text-align: end;
 }
 
+.reading-history {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.reading-history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.stats-tab-body .reading-history-heading h3 {
+  margin: 0;
+}
+
+.reading-period {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--control);
+}
+
+.reading-period .reading-period-button {
+  min-height: max(32px, 2.2em);
+  padding: 0.3em 0.85em;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.reading-period .reading-period-button:is(:hover, [aria-pressed='true']) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.reading-period .reading-period-button[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.reading-history-table-wrap,
+.chapter-history-empty {
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--surface) 88%, var(--muted));
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.reading-history-table-wrap {
+  overflow: hidden;
+}
+
+.reading-history-table {
+  --history-cell-padding: 0.85em;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: max(14px, 0.933rem);
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.reading-history-table thead {
+  background: color-mix(in srgb, var(--surface) 60%, var(--control));
+  color: var(--muted);
+}
+
+.reading-history-table tbody tr {
+  border-top: 1px solid color-mix(in srgb, var(--surface) 90%, var(--muted));
+}
+
+.reading-history-table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface) 60%, var(--page));
+}
+
+.reading-history-table tbody :is(th, td) {
+  padding: 0.55em var(--history-cell-padding);
+}
+
+.reading-history-table tbody th {
+  font-weight: 500;
+  text-align: start;
+}
+
+.reading-history-table :is(th, td):last-child {
+  text-align: end;
+}
+
+.reading-history-sort {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.4em;
+  padding-inline: var(--history-cell-padding);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.reading-history-table th:last-child .reading-history-sort {
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.reading-history-sort svg {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.reading-history-table th[aria-sort] .reading-history-sort {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.reading-history-sort:hover {
+  background: var(--control);
+  color: var(--text);
+}
+
+.reading-activity-table thead th:first-child {
+  width: 44%;
+}
+
+.reading-activity-duration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(65%, 6.5em);
+  align-items: center;
+  gap: 0.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-activity-track {
+  height: 0.36em;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--control);
+}
+
+.reading-activity-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--primary) 65%, var(--text));
+}
+
+.chapter-history-heading {
+  margin-top: 0.8rem;
+}
+
+.chapter-history-table thead th:first-child {
+  width: 40%;
+}
+
+.chapter-history-table thead th:last-child {
+  width: 30%;
+}
+
+.chapter-history-table time {
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-history-table time span {
+  display: block;
+  color: var(--muted);
+}
+
+.chapter-history-empty {
+  padding: 0.85rem;
+}
+
 @container (width < 26rem) {
   .stats-modal .dialog-heading {
     gap: 0.5rem;
@@ -106,6 +286,33 @@
   }
 
   .stats-tabs {
-    padding-inline: 0.8rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 0.15rem;
+    padding-inline: 0.3rem;
+  }
+
+  .stats-tabs button {
+    min-width: 0;
+    padding-inline: 0.16em;
+    font-size: max(14px, 0.9rem);
+    white-space: normal;
+  }
+
+  .reading-history-table {
+    --history-cell-padding: 0.4em;
+  }
+
+  .reading-history-sort {
+    gap: 0.25em;
+    padding-inline: 0.3em;
+  }
+
+  .chapter-history-table thead th:first-child {
+    width: 33%;
+  }
+
+  .chapter-history-table thead th:last-child {
+    width: 34%;
   }
 }

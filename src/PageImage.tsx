@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { observeTrackedPage } from './personalTracker';
+import { correctedDimensions, type Correction } from './reader-tsx/pageCorrections';
 import { fileFor, errorMessage, type Manga, type Page } from './data';
 import { limits, assertImageDimensions, canResizeImage } from './limits';
 import { enqueueImage, reprioritizeImage, type CancelHandle } from './imageQueue';
@@ -30,7 +31,10 @@ function observe(element: Element, callback: (visible: boolean) => void) {
 
 interface PageImageProps {
   m: Manga;
+  chapterId: string;
   page: Page;
+  correction?: Correction;
+  direction: 'ltr' | 'rtl';
   index: number;
   activePage?: number;
   lowQuality: boolean;
@@ -42,7 +46,10 @@ interface PageImageProps {
 
 function PageImage({
   m,
+  chapterId,
   page,
+  correction,
+  direction,
   index,
   activePage,
   lowQuality,
@@ -74,9 +81,9 @@ function PageImage({
   } = m;
   const trackImage = useCallback(
     (image: HTMLImageElement | null) => {
-      if (image) return observeTrackedPage(image, mangaId, pagePath);
+      if (image) return observeTrackedPage(image, mangaId, chapterId, pagePath);
     },
-    [mangaId, pagePath],
+    [mangaId, chapterId, pagePath],
   );
 
   useEffect(() => {
@@ -332,24 +339,57 @@ function PageImage({
     useBlobFallback,
   ]);
 
-  const ratio = pageWidth && pageHeight ? pageWidth / pageHeight : 0.75;
-  const nativeWidth = `${(pageWidth || 800) * zoom}px`;
+  const display = correctedDimensions(page, correction);
+  const ratio = display.width && display.height ? display.width / display.height : 0.75;
+  const nativeWidth = `${(display.width || 800) * zoom}px`;
   const viewportHeightWidth = `calc((100dvh - var(--desktop-titlebar-height, 0px)) * ${ratio * zoom})`;
   const width =
     widthLimit === 'spread'
       ? `min(${50 * zoom}vw, ${viewportHeightWidth})`
       : `min(${widthLimit === 'height' ? viewportHeightWidth : widthLimit}, ${nativeWidth})`;
 
+  function renderImage(part = 0) {
+    const split = correction?.split;
+    const left = split ? (part === (direction === 'rtl' ? 0 : 1) ? '0%' : '100%') : '50%';
+    return (
+      <img
+        ref={part === 0 ? trackImage : undefined}
+        src={url}
+        alt={`Page ${index + 1}: ${page.name}${split ? `, panel ${part + 1}` : ''}`}
+        draggable={false}
+        style={
+          correction
+            ? {
+                left,
+                width: `${((pageWidth || 800) / display.width) * 100}%`,
+                transform: `translate(-50%, -50%) rotate(${correction.rotation}deg)`,
+              }
+            : undefined
+        }
+        onLoad={(e) => {
+          if (page.dimensionsPending || !page.width || !page.height) {
+            const nw = e.currentTarget.naturalWidth;
+            const nh = e.currentTarget.naturalHeight;
+            if (nw > 0 && nh > 0) {
+              onDimensionsResolved?.(index, nw, nh);
+            }
+          }
+        }}
+        onError={() => {
+          if (!useBlobFallback && desktopAPI.isDesktop && mangaLocalPath) {
+            setUseBlobFallback(true);
+            return;
+          }
+          const message = `Page ${index + 1} (${page.name}): This browser could not decode the image. It may be damaged, unsupported, or too large for this device. Try another browser or a smaller copy of this image.`;
+          setError(message);
+          reportRef.current(message);
+        }}
+      />
+    );
+  }
+
   return (
-    <div
-      ref={host}
-      data-page={index}
-      className="reader-page"
-      style={{
-        aspectRatio: pageWidth && pageHeight ? `${pageWidth}/${pageHeight}` : '3/4',
-        width,
-      }}
-    >
+    <div ref={host} data-page={index} className="reader-page" style={{ aspectRatio: ratio, width }}>
       {error ? (
         <button
           className="btn page-retry"
@@ -362,30 +402,14 @@ function PageImage({
           Page {index + 1}: {error} Tap to retry.
         </button>
       ) : url ? (
-        <img
-          ref={trackImage}
-          src={url}
-          alt={`Page ${index + 1}: ${page.name}`}
-          draggable={false}
-          onLoad={(e) => {
-            if (page.dimensionsPending || !page.width || !page.height) {
-              const nw = e.currentTarget.naturalWidth;
-              const nh = e.currentTarget.naturalHeight;
-              if (nw > 0 && nh > 0) {
-                onDimensionsResolved?.(index, nw, nh);
-              }
-            }
-          }}
-          onError={() => {
-            if (!useBlobFallback && desktopAPI.isDesktop && mangaLocalPath) {
-              setUseBlobFallback(true);
-              return;
-            }
-            const message = `Page ${index + 1} (${page.name}): This browser could not decode the image. It may be damaged, unsupported, or too large for this device. Try another browser or a smaller copy of this image.`;
-            setError(message);
-            reportRef.current(message);
-          }}
-        />
+        correction ? (
+          <div className="corrected-page">
+            <div className="corrected-page-panel">{renderImage()}</div>
+            {correction.split && <div className="corrected-page-panel">{renderImage(1)}</div>}
+          </div>
+        ) : (
+          renderImage()
+        )
       ) : (
         <span className="page-number-placeholder">{index + 1}</span>
       )}
@@ -404,6 +428,9 @@ function arePropsEqual(prev: PageImageProps, next: PageImageProps): boolean {
     prev.zoom === next.zoom &&
     prev.widthLimit === next.widthLimit &&
     prev.m.id === next.m.id &&
+    prev.chapterId === next.chapterId &&
+    prev.correction === next.correction &&
+    prev.direction === next.direction &&
     prev.m.updatedAt === next.m.updatedAt &&
     prev.m.handle === next.m.handle &&
     prev.m.localPath === next.m.localPath &&

@@ -128,6 +128,6 @@ export async function refreshFolder(manga: Pick<Manga, 'id' | 'localPath' | 'sor
   });
 }
 
-export async function resumeBackground(): Promise<void> {
-  await desktopAPI.resumeBackground?.();
+export async function resumeBackground(mangaId?: string): Promise<void> {
+  await desktopAPI.resumeBackground?.(mangaId);
 }

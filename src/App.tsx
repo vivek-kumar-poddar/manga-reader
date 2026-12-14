@@ -1,7 +1,7 @@
-import { subscribeStorageSync, isLocalProgressSave } from './sync';
+import { subscribeStorageSync, isLocalProgressSave, onMangaDelete } from './sync';
 import { usePersonalTracker } from './personalTracker';
 import { downloadBlob } from './downloadBlob';
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
@@ -34,11 +34,19 @@ import {
   type Summary,
   type Settings,
   type Directory,
+  type ScanState,
 } from './data';
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 import { DesktopTitleBar } from './app-tsx/DesktopTitleBar';
 import { libraryPath } from './paths';
+import { clearMangaReaderPreferences } from './reader-tsx/mangaReaderPreferences';
+import { clearTitleOrganization } from './app-tsx/titleOrganization';
+import { useWatchedFolders } from './app-tsx/watchedFolders';
+import { clearTitleEdits, readTitleEdits } from './titleEdits';
+import { clearTitleProfile, useProfileRevision } from './profilePreferences';
+import { correctionsPrefix } from './reader-tsx/pageCorrections';
+import { removeQueuedTitle } from './readingQueue';
 
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
@@ -46,11 +54,31 @@ const SettingsPanel = lazy(() => import('./settingspanel-tsx'));
 
 export default function App() {
   usePersonalTracker();
+  useEffect(
+    () =>
+      onMangaDelete((id) => {
+        clearMangaReaderPreferences(id);
+        clearTitleOrganization(id);
+        clearTitleEdits(id);
+        clearTitleProfile(correctionsPrefix, id);
+        removeQueuedTitle(id);
+      }),
+    [],
+  );
   const { pathname } = useLocation();
   const readerOpen =
     matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname);
   const [settings, setSettingsState] = useState<Settings>(defaults);
-  const [library, setLibrary] = useState<Summary[]>([]);
+  const [storedLibrary, setLibrary] = useState<Summary[]>([]);
+  const profileRevision = useProfileRevision();
+  const library = useMemo(
+    () =>
+      storedLibrary.map((manga) => {
+        const title = readTitleEdits(manga.id).title;
+        return title ? { ...manga, title } : manga;
+      }),
+    [storedLibrary, profileRevision],
+  );
   const [ready, setReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importReceipt, setImportReceipt] = useState<{
@@ -86,6 +114,7 @@ export default function App() {
     onRefresh: refresh,
     onNotify: notify,
   });
+  const watchedFolders = useWatchedFolders(ready ? library : [], ready && !busy);
 
   function confirmImport(plans: ImportPlan[]) {
     let acknowledged = false;
@@ -196,6 +225,18 @@ export default function App() {
   }, [notice]);
 
   const importBlocked = importState.status === 'discovering' || importState.status === 'preview';
+
+  async function archiveSource(
+    path: string,
+    options: { signal: AbortSignal; update: (scan: ScanState) => void },
+  ) {
+    const folder = await desktopAPI.stageComicArchive?.(path, options.signal, (progress) => {
+      options.update({ ...progress, phase: 'discover' });
+    });
+    if (!folder) throw new Error('Archive import is unavailable.');
+    options.signal.throwIfAborted();
+    return fromDesktopFolder(folder, options);
+  }
 
   async function pick(m?: Summary | Manga) {
     if (importBlocked) return;
@@ -317,7 +358,10 @@ export default function App() {
       for (const path of paths) {
         options.signal?.throwIfAborted();
         try {
-          sources.push(await fromDesktopFolder(path, options));
+          const source = /\.(?:cbz|zip|pdf)$/i.test(path)
+            ? await archiveSource(path, options)
+            : await fromDesktopFolder(path, options);
+          sources.push(source);
         } catch (error) {
           if (options.signal?.aborted) break;
           console.warn('Failed to import dropped folder:', path, error);
@@ -391,6 +435,7 @@ export default function App() {
         pick,
         relink,
         reindexFolder,
+        watchedFolders,
         openSettings: () => setSettingsOpen(true),
       }}
     >

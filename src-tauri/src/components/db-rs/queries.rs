@@ -1,4 +1,4 @@
-use super::error::DbResult;
+use super::error::{DbError, DbResult};
 use super::models::{
     BookmarkCardDto, BookmarkCardsQuery, BookmarkCardsResult, BookmarkedIdsResponse, ChapterRecord,
     LibraryViewDto, MangaDetailsChapterDto, MangaDetailsDto, MangaRecord, OpenReaderRequest,
@@ -121,7 +121,7 @@ pub(super) fn get_manga_scoped(
         std::collections::HashMap::new();
     {
         let mut bm_stmt = conn.prepare(
-            "SELECT chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 AND (?2 IS NULL OR chapter_id = ?2 OR chapter_name = (SELECT name FROM chapters WHERE manga_id = ?1 AND chapter_id = ?2)) ORDER BY id ASC",
+            "SELECT chapter_id, chapter_name, page, path, fraction, manga_bookmark, timestamp, note FROM bookmarks WHERE manga_id = ?1 AND (?2 IS NULL OR chapter_id = ?2 OR chapter_name = (SELECT name FROM chapters WHERE manga_id = ?1 AND chapter_id = ?2)) ORDER BY id ASC",
         )?;
         let bm_rows = bm_stmt.query_map(params![id, selected_chapter], |row| {
             let ch_id: String = row.get(0)?;
@@ -140,6 +140,7 @@ pub(super) fn get_manga_scoped(
                     fraction,
                     manga_bookmark: Some(manga_bm == 1),
                     timestamp: Some(timestamp),
+                    note: row.get(7)?,
                 },
             ))
         })?;
@@ -201,6 +202,7 @@ pub(super) fn get_manga_scoped(
                     fraction: frac_opt.unwrap_or(0.0),
                     manga_bookmark: None,
                     timestamp: None,
+                    note: None,
                 });
                 (is_read, pos)
             }
@@ -646,6 +648,38 @@ pub fn remove_bookmark(
     Ok(result)
 }
 
+pub fn set_bookmark_note(
+    conn: &Connection,
+    manga_id: &str,
+    chapter_name: &str,
+    position: &PositionRecord,
+) -> DbResult<()> {
+    let note = crate::validation::normalize_bookmark_note(position.note.as_deref())
+        .map_err(DbError::Validation)?;
+    let chapter_id = bookmark_chapter_id(conn, manga_id, chapter_name);
+    let changed = conn.execute(
+        "UPDATE bookmarks SET note = ?1
+         WHERE manga_id = ?2 AND (chapter_id = ?3 OR chapter_name = ?4)
+           AND manga_bookmark = ?5
+           AND (manga_bookmark = 1 OR path = ?6 OR ((path IS NULL OR ?6 IS NULL) AND page = ?7))",
+        params![
+            note,
+            manga_id,
+            chapter_id,
+            chapter_name,
+            position.manga_bookmark.unwrap_or(false),
+            position.path,
+            position.page,
+        ],
+    )?;
+    if changed == 0 {
+        return Err(DbError::Validation(
+            "That bookmark no longer exists.".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn get_bookmarked_ids(conn: &Connection) -> DbResult<BookmarkedIdsResponse> {
     let mut stmt = conn.prepare("SELECT DISTINCT manga_id, manga_bookmark FROM bookmarks")?;
     let rows = stmt.query_map([], |row| {
@@ -675,11 +709,15 @@ pub fn query_bookmark_cards(
     conn: &Connection,
     query: &BookmarkCardsQuery,
 ) -> DbResult<BookmarkCardsResult> {
-    let where_clause = match query.tab.as_deref() {
-        Some("manga") => " WHERE b.manga_bookmark = 1",
-        Some("individual") => " WHERE b.manga_bookmark = 0",
+    let tab_filter = match query.tab.as_deref() {
+        Some("manga") => " AND b.manga_bookmark = 1",
+        Some("individual") => " AND b.manga_bookmark = 0",
         _ => "",
     };
+    let search = query.search.as_deref().unwrap_or("").trim();
+    let search_filter = "(:search = '' OR instr(lower(m.title), lower(:search)) > 0
+         OR instr(lower(b.chapter_name), lower(:search)) > 0
+         OR instr(lower(b.note), lower(:search)) > 0)";
 
     let (all_count, manga_count): (usize, usize) = conn.query_row(
         "SELECT COUNT(*), COUNT(CASE WHEN b.manga_bookmark = 1 THEN 1 END)
@@ -687,10 +725,21 @@ pub fn query_bookmark_cards(
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let total = match query.tab.as_deref() {
-        Some("manga") => manga_count,
-        Some("individual") => all_count - manga_count,
-        _ => all_count,
+    let total = if search.is_empty() {
+        match query.tab.as_deref() {
+            Some("manga") => manga_count,
+            Some("individual") => all_count - manga_count,
+            _ => all_count,
+        }
+    } else {
+        conn.query_row(
+            &format!(
+                "SELECT COUNT(*) FROM bookmarks b JOIN manga m ON b.manga_id = m.id
+                      WHERE {search_filter}{tab_filter}"
+            ),
+            [search],
+            |row| row.get(0),
+        )?
     };
 
     let title_ranks = query.title_ranks.as_ref().filter(|_| {
@@ -746,16 +795,15 @@ pub fn query_bookmark_cards(
             COALESCE(b.path, p.path) AS page_path,
             b.fraction,
             b.manga_bookmark,
-            b.timestamp
+            b.timestamp,
+            b.note
         FROM bookmarks b
         JOIN manga m ON b.manga_id = m.id
         LEFT JOIN chapters c ON b.manga_id = c.manga_id AND b.chapter_id = c.chapter_id
         LEFT JOIN pages p ON b.manga_id = p.manga_id AND c.chapter_id = p.chapter_id AND b.page = p.idx
         {ranks_join}
-        {}
-        {}",
-        where_clause,
-        sort_clause
+        WHERE {search_filter}{tab_filter}
+        {sort_clause}"
     );
 
     if let Some(limit) = query.limit {
@@ -765,7 +813,8 @@ pub fn query_bookmark_cards(
 
     let mut stmt = conn.prepare(&select_sql)?;
     let ranks_json = title_ranks.map(serde_json::to_string).transpose()?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(ranks_json.iter()), |row| {
+    let bindings = ranks_json.iter().map(String::as_str).chain([search]);
+    let rows = stmt.query_map(rusqlite::params_from_iter(bindings), |row| {
         Ok(BookmarkCardDto {
             manga_id: row.get(0)?,
             manga_title: row.get(1)?,
@@ -779,6 +828,7 @@ pub fn query_bookmark_cards(
             fraction: row.get(9)?,
             manga_bookmark: row.get::<_, i64>(10)? == 1,
             timestamp: row.get(11)?,
+            note: row.get(12)?,
         })
     })?;
 
@@ -1110,6 +1160,7 @@ pub(super) fn apply_reader_position(manga: &mut MangaRecord, ci: usize, req: &Op
             .clamp(0.0, 1.0),
         manga_bookmark: None,
         timestamp: None,
+        note: None,
     });
 }
 

@@ -48,6 +48,7 @@ fn test_matching_position_exact_path() {
         fraction: Some(0.4),
         manga_bookmark: Some(true),
         timestamp: Some(12345.0),
+        note: None,
     };
 
     let matched = matching_position(&pos, &pages, &[]).expect("should match");
@@ -76,6 +77,7 @@ fn test_matching_position_leaf_fallback() {
         fraction: Some(0.5),
         manga_bookmark: None,
         timestamp: None,
+        note: None,
     };
 
     let matched = matching_position(&pos, &pages, &[]).expect("should match");

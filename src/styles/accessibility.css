@@ -4,7 +4,14 @@
 }
 
 @media (forced-colors: none) {
-  :focus-visible:not([role='dialog'], [role='tabpanel'], .dropdown-item, .page-progress-slider) {
+  :focus-visible:not(
+    [role='dialog'],
+    [role='tabpanel'],
+    .dropdown-item,
+    .page-progress-slider,
+    .search-field input,
+    .bookmark-note-input
+  ) {
     box-shadow: inset 0 0 0 2px currentColor;
   }
   .btn.blue:focus-visible {
@@ -20,11 +27,15 @@
   }
 }
 @media (forced-colors: active) {
-  :focus-visible,
-  .chapter-search:focus-within {
+  :focus-visible:not(.search-field input),
+  .search-field:focus-within {
     background-color: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
+  }
+
+  .search-field svg {
+    color: inherit;
   }
 }
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stage-comic-archive"
+description = "Enables the stage_comic_archive command without any pre-configured scope."
+commands.allow = ["stage_comic_archive"]
+
+[[permission]]
+identifier = "deny-stage-comic-archive"
+description = "Denies the stage_comic_archive command without any pre-configured scope."
+commands.deny = ["stage_comic_archive"]

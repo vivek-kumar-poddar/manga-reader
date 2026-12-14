@@ -62,6 +62,8 @@ pub struct PositionDto {
     pub manga_bookmark: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

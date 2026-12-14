@@ -1,15 +1,17 @@
 import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { WebHeader } from './app-tsx/WebHeader';
 import { observeThumbnailVisibility } from './observeThumbnail';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, BookMarked, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { BookOpen, BookMarked, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from './app-tsx';
 import Dropdown from './Dropdown';
+import SearchField from './SearchField';
 import { Modal } from './ImportDialogs';
 import {
   getBookmarkedMangaIds,
   removeBookmark,
+  setBookmarkNote,
   getMangaForBookmarks,
   getCover,
   fileFor,
@@ -22,6 +24,7 @@ import {
 import { libraryPath, mangaPath } from './paths';
 import { APP_VERSION } from './updates';
 import { desktopAPI, type BookmarkCardDto } from './tauriBridge';
+import { BOOKMARK_NOTE_LIMIT } from './model';
 
 type Mark = {
   manga: Manga;
@@ -50,6 +53,7 @@ function cardToMark(card: BookmarkCardDto): Mark {
     path: card.pagePath,
     mangaBookmark: card.mangaBookmark || undefined,
     timestamp: card.timestamp,
+    note: card.note ?? undefined,
   };
   return {
     manga,
@@ -103,7 +107,7 @@ function Thumbnail({ mark }: { mark: Mark }) {
               mangaId: mark.manga.id,
               pagePath: pp,
               version: mark.manga.updatedAt,
-              transform: 'fit_768x768',
+              transform: 'bookmark',
               localPath: lp,
             });
             setUrl(currentUrl);
@@ -180,6 +184,10 @@ export function BookmarkShelf({
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState('');
   const [confirmMark, setConfirmMark] = useState<Mark | null>(null);
+  const [editNote, setEditNote] = useState<{ mark: Mark; text: string } | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+  const [search, setSearch] = useState('');
+  const searchTerm = useDeferredValue(search.trim());
   const [tab, setTab] = useState<BookmarkTab>('all');
   const [sortBy, setSortBy] = useState<BookmarkSort>('newest');
   const track = useRef<HTMLDivElement>(null);
@@ -230,6 +238,7 @@ export function BookmarkShelf({
         tab: carousel ? 'all' : tab,
         sort,
         titleRanks,
+        search: carousel ? undefined : searchTerm,
         limit: pageSize,
         offset: nextOffset,
       })
@@ -246,7 +255,15 @@ export function BookmarkShelf({
           if (result.allCount !== undefined && result.mangaCount !== undefined) {
             setNativeCounts({ all: result.allCount, manga: result.mangaCount });
           }
-          setMarks(result.cards.map(cardToMark));
+          const names = new Map(library.map(({ id, title }) => [id, title]));
+          setMarks(
+            result.cards.map((card) =>
+              cardToMark({
+                ...card,
+                mangaTitle: names.get(card.mangaId) ?? card.mangaTitle,
+              }),
+            ),
+          );
           onCountChangeRef.current?.(result.allCount ?? result.total);
           setError('');
           if (carousel && direction !== 0) {
@@ -283,7 +300,7 @@ export function BookmarkShelf({
       changePage.current = () => {};
       unsubscribe();
     };
-  }, [carousel, sortBy, tab, titleRanks]);
+  }, [carousel, library, searchTerm, sortBy, tab, titleRanks]);
 
   useEffect(() => {
     if (desktopAPI.isDesktop) return;
@@ -302,7 +319,7 @@ export function BookmarkShelf({
           if (!manga) continue;
           const slimManga = {
             id: manga.id,
-            title: manga.title,
+            title: item.title,
             slug: manga.slug,
             localPath: manga.localPath,
             lastChapter: manga.lastChapter,
@@ -388,9 +405,17 @@ export function BookmarkShelf({
   const native = desktopAPI.isDesktop && !!desktopAPI.getBookmarkCards;
   const activeMarks =
     native || tab === 'all' ? marks : tab === 'manga' ? mangaMarks : individualMarks;
+  const matchingMarks =
+    native || !searchTerm
+      ? activeMarks
+      : activeMarks.filter((mark) =>
+          [mark.manga.title, getChapterName(mark), mark.position.note].some((text) =>
+            text?.toLowerCase().includes(searchTerm.toLowerCase()),
+          ),
+        );
   const displayMarks = native
-    ? activeMarks
-    : getSortedMarks(activeMarks, carousel ? 'newest' : sortBy);
+    ? matchingMarks
+    : getSortedMarks(matchingMarks, carousel ? 'newest' : sortBy);
 
   useEffect(() => {
     const el = track.current;
@@ -457,7 +482,24 @@ export function BookmarkShelf({
       });
   };
 
-  if (loading)
+  async function saveNote() {
+    if (!editNote || savingNote) return;
+    setSavingNote(true);
+    try {
+      const { mark, text } = editNote;
+      await setBookmarkNote(mark.manga.id, getChapterName(mark), {
+        ...mark.position,
+        note: text.trim() || undefined,
+      });
+      setEditNote(null);
+    } catch (err) {
+      notify(errorMessage(err));
+    } finally {
+      setSavingNote(false);
+    }
+  }
+
+  if (loading && (carousel || (!nativeCounts && marks.length === 0)))
     return carousel ? null : (
       <div className="empty-shelf">
         <p className="subtle">Loading bookmarks…</p>
@@ -510,8 +552,22 @@ export function BookmarkShelf({
                 </>
               )}
             </div>
+            {!carousel && mark.position.note && (
+              <p className="bookmark-note">{mark.position.note}</p>
+            )}
           </div>
         </Link>
+        {!carousel && (
+          <button
+            type="button"
+            className="btn icon bookmark-note-edit"
+            aria-label={`Edit bookmark note for ${mark.manga.title}`}
+            title={mark.position.note ? 'Edit note' : 'Add note'}
+            onClick={() => setEditNote({ mark, text: mark.position.note ?? '' })}
+          >
+            <Pencil size={16} />
+          </button>
+        )}
         <button
           className="btn delete icon bookmark-remove"
           disabled={removing === key(mark)}
@@ -673,7 +729,7 @@ export function BookmarkShelf({
 
   return (
     <>
-      <section className="bookmarks-page-content" aria-label="Saved bookmarks">
+      <section className="bookmarks-page-content" aria-label="Saved bookmarks" aria-busy={loading}>
         <div className="bookmarks-toolbar">
           <div className="bookmark-tabs" role="tablist" aria-label="Bookmark sections">
             <button
@@ -709,6 +765,14 @@ export function BookmarkShelf({
               </span>
             </button>
           </div>
+          <SearchField
+            className="bookmark-search"
+            aria-label="Search bookmarks"
+            placeholder="Search bookmarks"
+            maxLength={BOOKMARK_NOTE_LIMIT}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
           {activeMarks.length > 0 && (
             <label className="shelf-sort bookmark-sort">
               <Dropdown
@@ -727,7 +791,18 @@ export function BookmarkShelf({
           )}
         </div>
 
-        {activeMarks.length === 0 ? (
+        {loading ? (
+          <p className="subtle" role="status">
+            Loading bookmarks…
+          </p>
+        ) : matchingMarks.length === 0 && searchTerm ? (
+          <div className="empty-shelf">
+            <p>No bookmarks match your search.</p>
+            <button className="btn secondary no-bookmark-browse-btn" onClick={() => setSearch('')}>
+              Clear search
+            </button>
+          </div>
+        ) : activeMarks.length === 0 ? (
           <div className="empty-shelf">
             <BookMarked size={28} />
             <p>
@@ -773,6 +848,36 @@ export function BookmarkShelf({
         )}
       </section>
       {modal}
+      <Modal
+        open={Boolean(editNote)}
+        title="Bookmark note"
+        onClose={() => {
+          if (!savingNote) setEditNote(null);
+        }}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveNote();
+          }}
+        >
+          <textarea
+            className="bookmark-note-input"
+            aria-label="Bookmark note"
+            rows={5}
+            maxLength={BOOKMARK_NOTE_LIMIT}
+            placeholder="Add a note about this bookmark"
+            value={editNote?.text ?? ''}
+            disabled={savingNote}
+            onChange={(event) => setEditNote(editNote && { ...editNote, text: event.target.value })}
+          />
+          <div className="button-row">
+            <button type="submit" className="btn blue save-bookmark-note-btn" disabled={savingNote}>
+              Save note
+            </button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

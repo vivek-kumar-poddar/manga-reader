@@ -23,6 +23,7 @@ export {
   getMangaBookmarkedIds,
   addBookmark,
   removeBookmark,
+  setBookmarkNote,
   broadcastSync,
   deleteManga,
   onMangaDelete,

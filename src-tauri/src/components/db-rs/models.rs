@@ -26,6 +26,8 @@ pub struct PositionRecord {
     pub manga_bookmark: Option<bool>,
     #[serde(default)]
     pub timestamp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -223,6 +225,7 @@ pub struct BookmarkCardsQuery {
     pub limit: Option<usize>,
     pub offset: Option<usize>,
     pub title_ranks: Option<std::collections::HashMap<String, usize>>,
+    pub search: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -240,6 +243,7 @@ pub struct BookmarkCardDto {
     pub fraction: f64,
     pub manga_bookmark: bool,
     pub timestamp: f64,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,6 +284,7 @@ impl From<crate::validation::ValidatedPosition> for PositionRecord {
             fraction: p.fraction,
             manga_bookmark: p.manga_bookmark,
             timestamp: p.timestamp,
+            note: p.note,
         }
     }
 }

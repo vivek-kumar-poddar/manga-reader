@@ -2,13 +2,13 @@
 
 ## Routes and navigation
 
-| Route        | Contents                                                                                                                                                                               |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`          | Home. Import, Your Stats, Last Read, bookmark carousel, and Collection. The Collection heading and arrow link to Library.                                                              |
-| `/library`   | All uploaded manga. Reuses the Home Collection grid, sort preference, covers, progress, title bookmark, Info, and card actions. The page uses the Manga Info content width and gutter. |
-| `/:slug/`    | Manga Info. Cover, totals, continue/start, and chapter search and sort. `/manga/library/info` is the Info link for a title whose slug is `library`.                                    |
-| `/:slug/chN` | Reader. `N` is a one-based chapter index. Saved page links can include a one-based `page` and fractional `offset`. `/read/:mangaId` supports existing links.                           |
-| `/bookmarks` | All, Manga, and Manga Chapters tabs with sorting. Page bookmark cards show `Ch. 001` on the left and `Pg. 14` on the right. Chapter labels keep leading zeros.                         |
+| Route        | Contents                                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`          | Home. Import, Your Stats, Last Read, bookmark carousel, and Collection. The Collection heading and arrow link to Library.                                                                           |
+| `/library`   | All uploaded manga. Search titles, filter by reading status, tag or collection, and open New Chapters for watched folders. Reuses the Home Collection cards and sort preference.                    |
+| `/:slug/`    | Manga Info. Cover, totals, continue/start, and chapter search and sort. `/manga/library/info` is the Info link for a title whose slug is `library`.                                                 |
+| `/:slug/chN` | Reader. `N` is a one-based chapter index. Saved page links can include a one-based `page` and fractional `offset`. `/read/:mangaId` supports existing links.                                        |
+| `/bookmarks` | All, Manga, and Manga Chapters tabs with sorting and search across titles, chapters, and notes. Page cards show `Ch. 001` on the left and `Pg. 14` on the right. Chapter labels keep leading zeros. |
 
 Library and Manga Info put Home first in the top header, followed by Library and, on Manga Info, the manga title. The reader uses the same breadcrumb in its top toolbar. Home links to `/`. Library links to `/library`. The manga title links to Info while reading. Keep the full title in the DOM and tooltip. CSS ellipsizes it within the available space and caps its width at 15% of its bar. Windows uses its 35px caption bar for Library and Manga Info and keeps native window controls on the right.
 
@@ -22,8 +22,12 @@ Library and Manga Info put Home first in the top header, followed by Library and
 ## Feature behavior
 
 - Import accepts local images and image folders. Review title, grouping, sorting, and duplicate handling before confirmation. Publish metadata and a preview cover before finishing background dimension indexing. Refresh or re-link against the same manga ID to retain saved reading positions and bookmarks.
+- On Windows, drop a CBZ or ZIP archive into the upload area. The app keeps an image-only copy in its data folder and sends that copy through the folder import review. The original archive stays in place. The importer accepts stored and deflated entries and limits the expanded copy to 2 GiB.
 - Reader supports continuous scroll, single page, optional two-page spreads, LTR/RTL, fitting, zoom, autoplay, and chapter navigation. Last Read resumes the active position. Title bookmarks and page bookmarks have independent mutations.
-- Personal Tracker is on by default. Home places **Your Stats** immediately before **Add manga**. Settings → Reading → Personal Tracker pauses recording and hides the trigger. Overview reports manga with viewed pages, unique decoded pages viewed, and total reading time. By manga shows page count and reading time. App time shows total open, active, and idle time. Idle includes hidden or unfocused time and time after five minutes without input. Open time sums app windows. Reset confirms before clearing tracker history.
+- Reader toolbar changes to mode, fit, width, or zoom apply to the current manga. **Reading settings for this manga** adds direction, spreads, first-page behavior, and a reset to the library defaults. Global settings continue to supply defaults and autoplay behavior.
+- The card menu edits tags and collection membership. Use matching collection names to group titles. Linked folders can opt into watching. The visible app checks watched folders in the background and lists new entries in Library → New chapters.
+- Bookmark notes are editable on the Bookmarks page and travel with library backups. Note search on desktop runs before pagination.
+- Personal Tracker is on by default. Home places **Your Stats** immediately before **Add manga**. Settings → Reading → Personal Tracker pauses recording and hides the trigger. Overview reports manga with viewed pages, unique decoded pages viewed, and total reading time. By manga shows page count and reading time. App time shows total open, active, and idle time. History shows seven daily periods, four weekly periods, and the 100 most recent chapter visits. Idle includes hidden or unfocused time and time after five minutes without input. Open time sums app windows. Reset confirms before clearing tracker history.
 
 ## Architecture and data ownership
 
@@ -36,3 +40,5 @@ Library and Manga Info put Home first in the top header, followed by Library and
 | Local activity     | `src/readingTime.ts` backs Last Read. `src/personalTracker.ts` samples activity. `src/trackerStorage.ts` writes tracker totals, title totals, and unique page identities to a separate IndexedDB database on both platforms. The tracker toggle uses local storage. Tracker data is outside library backups. |
 
 Keep image files at their original locations. Retain storage sync, stable manga IDs, per-chapter progress, and native file authorization. Use `npm run typecheck`, `npm run build`, and `npm run build:desktop` for frontend checks. See [verification notes](verification.md) for live checks.
+
+Reader overrides, tags, collections, and watched-folder preferences are stored in the local app profile. The tracker stores dated activity in its existing separate IndexedDB database.

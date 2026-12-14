@@ -196,6 +196,7 @@ pub fn matching_position(
         fraction,
         manga_bookmark: p.manga_bookmark,
         timestamp: p.timestamp,
+        note: p.note.clone(),
     })
 }
 
@@ -266,6 +267,7 @@ pub fn manga_record_to_previous_dto(rec: crate::db::MangaRecord) -> PreviousMang
                     fraction: Some(p.fraction),
                     manga_bookmark: p.manga_bookmark,
                     timestamp: p.timestamp,
+                    note: p.note,
                 }),
                 bookmarks: c.bookmarks.map(|bms| {
                     bms.into_iter()
@@ -275,6 +277,7 @@ pub fn manga_record_to_previous_dto(rec: crate::db::MangaRecord) -> PreviousMang
                             fraction: Some(p.fraction),
                             manga_bookmark: p.manga_bookmark,
                             timestamp: p.timestamp,
+                            note: p.note,
                         })
                         .collect()
                 }),

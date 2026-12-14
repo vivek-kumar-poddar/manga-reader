@@ -114,6 +114,7 @@ fn test_prepare_legacy_payload_preserves_local_path_and_empty_marker() {
                 fraction: 0.0,
                 manga_bookmark: None,
                 timestamp: None,
+                note: None,
             })
             .collect(),
     );

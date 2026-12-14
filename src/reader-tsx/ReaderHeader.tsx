@@ -1,17 +1,19 @@
 import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
 import { desktopAPI } from '../tauriBridge';
-import { Keyboard, Settings } from 'lucide-react';
+import { Keyboard, Settings, SlidersHorizontal } from 'lucide-react';
 import { Breadcrumbs } from '../app-tsx/Breadcrumbs';
 import Dropdown from '../Dropdown';
 import { IconButton, ThemeButton } from '../app-tsx';
 import type { Manga, Settings as AppSettings } from '../data';
+import type { MangaReaderLayout } from './mangaReaderPreferences';
 
 export interface ReaderHeaderProps {
   manga: Manga;
   visible: boolean;
   settings: AppSettings;
-  onSetSettings: (s: AppSettings) => void;
+  onSetSettings: (patch: MangaReaderLayout) => void;
   onOpenSettings: () => void;
+  onOpenMangaSettings: () => void;
   onOpenShortcuts: () => void;
   onBeforeNavigate: () => Promise<void>;
   onFocusBars: () => void;
@@ -23,6 +25,7 @@ export function ReaderHeader({
   settings: s,
   onSetSettings,
   onOpenSettings,
+  onOpenMangaSettings,
   onOpenShortcuts,
   onBeforeNavigate,
   onFocusBars,
@@ -54,7 +57,7 @@ export function ReaderHeader({
           value={s.layout}
           onChange={(e) => {
             void onBeforeNavigate();
-            onSetSettings({ ...s, layout: e.target.value as typeof s.layout });
+            onSetSettings({ layout: e.target.value as typeof s.layout });
           }}
         >
           {pageFittingOptions}
@@ -66,7 +69,7 @@ export function ReaderHeader({
           value={s.maxWidth}
           onChange={(e) => {
             void onBeforeNavigate();
-            onSetSettings({ ...s, layout: 'max', maxWidth: Number(e.target.value) });
+            onSetSettings({ layout: 'max', maxWidth: Number(e.target.value) });
           }}
         >
           {maxWidthOptions}
@@ -78,13 +81,20 @@ export function ReaderHeader({
           value={s.mode}
           onChange={(e) => {
             void onBeforeNavigate();
-            onSetSettings({ ...s, mode: e.target.value as typeof s.mode });
+            onSetSettings({ mode: e.target.value as typeof s.mode });
           }}
         >
           {readingModeOptions('Scroll')}
         </Dropdown>
       </div>
       <div className="bar-right header-actions">
+        <IconButton
+          className="manga-reader-settings-btn"
+          label="Reading settings for this manga"
+          onClick={onOpenMangaSettings}
+        >
+          <SlidersHorizontal size={19} />
+        </IconButton>
         <IconButton
           className="reader-shortcuts-btn"
           label="Keyboard shortcuts"

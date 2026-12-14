@@ -31,12 +31,15 @@ export interface WindowRange {
   topSpacer: number;
   bottomSpacer: number;
 }
+export const BOOKMARK_NOTE_LIMIT = 1000;
+
 export interface Position {
   page: number;
   path?: string;
   fraction: number;
   mangaBookmark?: boolean;
   timestamp?: number;
+  note?: string;
 }
 export interface Chapter {
   id?: string;

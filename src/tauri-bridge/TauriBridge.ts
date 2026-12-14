@@ -12,6 +12,7 @@ export class TauriDesktopBridge implements DesktopAPI {
 
   // File system & directories
   selectFolder = tauriFs.selectFolder;
+  stageComicArchive = tauriIndexing.stageComicArchive;
   discoverLibrary = tauriFs.discoverLibrary;
   naturalSortPaths = tauriFs.naturalSortPaths;
   resolvePath = tauriFs.resolvePath;
@@ -49,6 +50,7 @@ export class TauriDesktopBridge implements DesktopAPI {
   sqliteSaveProgress = tauriDb.sqliteSaveProgress;
   sqliteAddBookmark = tauriDb.sqliteAddBookmark;
   sqliteRemoveBookmark = tauriDb.sqliteRemoveBookmark;
+  sqliteSetBookmarkNote = tauriDb.sqliteSetBookmarkNote;
   sqliteGetBookmarkedMangaIds = tauriDb.sqliteGetBookmarkedMangaIds;
   getBookmarkCards = tauriDb.getBookmarkCards;
   sqliteDeleteManga = tauriDb.sqliteDeleteManga;

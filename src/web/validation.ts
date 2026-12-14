@@ -2,6 +2,7 @@ import { clampPlaybackSeconds, playbackSpeedPresets } from '../playbackSettings'
 import { parseSharedSettings } from '../settingsFields';
 import { limits, assertAtMost, assertPathLimits, assertImageDimensions } from '../limits';
 import {
+  BOOKMARK_NOTE_LIMIT,
   defaults,
   type Manga,
   type Chapter,
@@ -110,6 +111,7 @@ export function matchingPosition(
     ...(typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
       ? { timestamp: p.timestamp }
       : {}),
+    ...(p.note ? { note: p.note } : {}),
   };
 }
 
@@ -155,6 +157,7 @@ export function parsePosition(
     timestamp = value.timestamp;
   }
 
+  const note = parseBookmarkNote(value.note);
   return matchingPosition(
     {
       page: value.page,
@@ -162,10 +165,21 @@ export function parsePosition(
       fraction,
       ...(mangaBookmark ? { mangaBookmark: true } : {}),
       ...(timestamp !== undefined ? { timestamp } : {}),
+      ...(note ? { note } : {}),
     },
     pages,
     oldPages,
   );
+}
+
+export function parseBookmarkNote(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim().length > BOOKMARK_NOTE_LIMIT) {
+    throw new ValidationError(
+      `Bookmark notes can contain up to ${BOOKMARK_NOTE_LIMIT} characters.`,
+    );
+  }
+  return value.trim() || undefined;
 }
 
 export function parsePage(value: unknown, seenPaths: Set<string>): Page {

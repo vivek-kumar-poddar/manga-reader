@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Manga, Summary, Settings } from '../data';
+import type { useWatchedFolders } from './watchedFolders';
 
 export interface Context {
   settings: Settings;
@@ -9,6 +10,7 @@ export interface Context {
   pick: (m?: Summary | Manga) => Promise<void>;
   relink: (m: Summary | Manga) => Promise<boolean>;
   reindexFolder: (manga: Summary) => Promise<void>;
+  watchedFolders: ReturnType<typeof useWatchedFolders>;
   library: Summary[];
   refresh: () => Promise<void>;
 }

@@ -11,6 +11,7 @@ fn main() {
     let attributes = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(&[
             "select_folder",
+            "stage_comic_archive",
             "read_file",
             "get_image_dimensions",
             "cancel_scan",
@@ -40,6 +41,7 @@ fn main() {
             "sqlite_save_progress",
             "sqlite_add_bookmark",
             "sqlite_remove_bookmark",
+            "sqlite_set_bookmark_note",
             "sqlite_get_bookmarked_manga_ids",
             "get_bookmark_cards",
             "sqlite_delete_manga",

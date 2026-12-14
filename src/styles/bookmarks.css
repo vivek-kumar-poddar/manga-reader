@@ -110,6 +110,32 @@
   text-overflow: ellipsis;
 }
 
+.bookmark-caption .bookmark-note {
+  margin-top: 0.65rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+.bookmark-note-edit {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+}
+
+.bookmark-note-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent);
+  resize: vertical;
+}
+
+.bookmark-note-input:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 42%, transparent);
+}
+
 .bookmark-caption-bottom {
   font-size: 0.933rem;
   color: var(--muted);

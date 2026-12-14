@@ -85,6 +85,20 @@ async function invokeWithProgressChannel<T>(options: {
   }
 }
 
+export async function stageComicArchive(
+  archivePath?: string,
+  signal?: AbortSignal,
+  onProgress?: (progress: IndexScanProgress) => void,
+): Promise<string | null> {
+  return await invokeWithProgressChannel({
+    jobPrefix: 'archive',
+    signal,
+    onProgress,
+    invokeFn: (channel, jobId) =>
+      invokeCommand('stage_comic_archive', { archivePath, jobId, onProgress: channel }),
+  });
+}
+
 export async function indexTitle(
   root: string,
   options?: IndexTitleOptions,
@@ -246,9 +260,9 @@ export async function stopAllBackground(): Promise<void> {
   } catch {}
 }
 
-export async function resumeBackground(): Promise<number> {
+export async function resumeBackground(mangaId?: string): Promise<number> {
   try {
-    return await invokeCommand('resume_background');
+    return await invokeCommand('resume_background', { mangaId });
   } catch {
     return 0;
   }

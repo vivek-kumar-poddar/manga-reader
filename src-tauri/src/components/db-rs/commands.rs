@@ -9,7 +9,8 @@ use super::queries::{
     add_bookmark, build_library_view_data, finalize_library_view, get_bookmarked_ids,
     get_global_settings, get_manga, get_manga_details, list_library, mark_all_chapters,
     prepare_reader_manga, query_bookmark_cards, remove_bookmark, reset_progress,
-    save_global_settings, save_progress, toggle_manga_bookmark, update_page_dimensions,
+    save_global_settings, save_progress, set_bookmark_note, toggle_manga_bookmark,
+    update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, is_migrated};
 use super::state::DbState;
@@ -215,6 +216,18 @@ pub async fn sqlite_remove_bookmark(
         .await?;
     crate::storage::invalidate_storage_bookmarks(&app);
     Ok(res)
+}
+
+#[tauri::command]
+pub async fn sqlite_set_bookmark_note(
+    state: State<'_, DbState>,
+    manga_id: String,
+    chapter_name: String,
+    position: PositionRecord,
+) -> DbResult<()> {
+    state
+        .write(move |conn| set_bookmark_note(conn, &manga_id, &chapter_name, &position))
+        .await
 }
 
 #[tauri::command]

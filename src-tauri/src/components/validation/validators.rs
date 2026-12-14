@@ -40,6 +40,7 @@ pub fn matching_position_internal(
             None
         },
         timestamp: saved.timestamp.filter(|t| t.is_finite()),
+        note: saved.note.clone(),
     })
 }
 
@@ -101,7 +102,18 @@ pub fn validate_position(pos: &mut ValidatedPosition, pages_count: usize) -> Res
         pos.page = (pages_count - 1) as u32;
     }
 
+    pos.note = normalize_bookmark_note(pos.note.as_deref())?;
     Ok(())
+}
+
+pub fn normalize_bookmark_note(note: Option<&str>) -> Result<Option<String>, String> {
+    let Some(text) = note.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    if text.encode_utf16().count() > 1000 {
+        return Err("Bookmark notes can contain up to 1000 characters.".into());
+    }
+    Ok(Some(text.to_owned()))
 }
 
 pub fn validate_chapter(

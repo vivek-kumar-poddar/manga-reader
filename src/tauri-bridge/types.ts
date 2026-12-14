@@ -1,3 +1,4 @@
+import type { Channel } from '@tauri-apps/api/core';
 import type {
   Manga,
   Summary,
@@ -250,6 +251,7 @@ export interface SaveMangaResult {
 }
 
 export interface BookmarkCardsQuery {
+  search?: string;
   titleRanks?: Record<string, number>;
   tab?: 'all' | 'manga' | 'individual' | string;
   sort?: 'newest' | 'oldest' | 'title-asc' | 'title-desc' | 'chapter' | string;
@@ -258,6 +260,7 @@ export interface BookmarkCardsQuery {
 }
 
 export interface BookmarkCardDto {
+  note?: string | null;
   mangaId: string;
   mangaTitle: string;
   mangaSlug: string;
@@ -349,6 +352,10 @@ export interface SortableSummary {
 
 export interface TauriCommands {
   select_folder: { args: Record<string, never>; return: string | null };
+  stage_comic_archive: {
+    args: { archivePath?: string; jobId?: string; onProgress: Channel<IndexScanProgress> };
+    return: string | null;
+  };
   read_file: { args: { absolutePath: string }; return: ArrayBuffer | number[] | Uint8Array };
   get_image_dimensions: { args: { absolutePath: string }; return: [number, number] | null };
   cancel_scan: { args: { scanId: string }; return: boolean };
@@ -416,6 +423,10 @@ export interface TauriCommands {
   sqlite_remove_bookmark: {
     args: { mangaId: string; chapterName: string; position: Position };
     return: Position[];
+  };
+  sqlite_set_bookmark_note: {
+    args: { mangaId: string; chapterName: string; position: Position };
+    return: void;
   };
   sqlite_get_bookmarked_manga_ids: {
     args: Record<string, never>;
@@ -511,7 +522,7 @@ export interface TauriCommands {
   schedule_background: { args: { mangaId: string; priorityChapter?: number }; return: boolean };
   stop_background: { args: { mangaId: string }; return: void };
   stop_all_background: { args: Record<string, never>; return: void };
-  resume_background: { args: Record<string, never>; return: number };
+  resume_background: { args: { mangaId?: string }; return: number };
 
   get_storage_stats: { args: Record<string, never>; return: StorageStats };
   save_file_dialog: {
@@ -557,6 +568,11 @@ export interface DesktopAPI {
   readonly isDesktop: boolean;
   readonly isTauri: boolean;
   selectFolder(): Promise<string | null>;
+  stageComicArchive?(
+    archivePath?: string,
+    signal?: AbortSignal,
+    onProgress?: (progress: IndexScanProgress) => void,
+  ): Promise<string | null>;
   discoverLibrary?(
     folderPath: string,
     options?: ListFolderOptions,
@@ -614,6 +630,11 @@ export interface DesktopAPI {
     chapterName: string;
     position: Position;
   }): Promise<Position[]>;
+  sqliteSetBookmarkNote?(params: {
+    mangaId: string;
+    chapterName: string;
+    position: Position;
+  }): Promise<void>;
   sqliteGetBookmarkedMangaIds?(): Promise<{
     allBookmarkedIds: string[];
     mangaBookmarkedIds: string[];
@@ -684,7 +705,7 @@ export interface DesktopAPI {
   scheduleBackground?(mangaId: string, priorityChapter?: number): Promise<boolean>;
   stopBackground?(mangaId: string): Promise<void>;
   stopAllBackground?(): Promise<void>;
-  resumeBackground?(): Promise<number>;
+  resumeBackground?(mangaId?: string): Promise<number>;
 
   convertFileSrc?(filePath: string, protocol?: string): string;
   getPageImageUrl?(options: PageImageResourceOptions): string;

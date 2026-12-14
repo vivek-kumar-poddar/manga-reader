@@ -791,6 +791,7 @@ async fn index_title(
                 fraction: p.fraction.unwrap_or(0.0),
                 manga_bookmark: p.manga_bookmark,
                 timestamp: p.timestamp,
+                note: p.note,
             }),
             bookmarks: Some(
                 c.bookmarks
@@ -801,6 +802,7 @@ async fn index_title(
                         fraction: b.fraction.unwrap_or(0.0),
                         manga_bookmark: b.manga_bookmark,
                         timestamp: b.timestamp,
+                        note: b.note,
                     })
                     .collect(),
             ),

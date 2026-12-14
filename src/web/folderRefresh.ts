@@ -89,7 +89,11 @@ export async function refreshFolder(item: Pick<Manga, 'id' | 'handle'>) {
   await refreshInWorker({ id: item.id, mode: 'hard', handle: item.handle });
 }
 
-export async function resumeBackground() {
+export async function resumeBackground(mangaId?: string) {
+  if (mangaId !== undefined) {
+    await refreshInWorker({ id: mangaId, mode: 'startup' });
+    return;
+  }
   for (const item of await listLibrary()) {
     if (!item.handle) continue;
     await refreshInWorker({ id: item.id, mode: 'startup' });

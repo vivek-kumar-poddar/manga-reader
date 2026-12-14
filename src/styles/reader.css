@@ -36,6 +36,25 @@
   object-fit: contain;
 }
 
+.corrected-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.corrected-page-panel {
+  position: relative;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.reader-page .corrected-page-panel img {
+  inset: 50% auto auto 50%;
+  height: auto;
+  max-width: none;
+}
+
 .page-number-placeholder {
   position: absolute;
   left: 50%;

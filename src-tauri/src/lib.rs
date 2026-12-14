@@ -66,6 +66,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::fs::select_folder,
+            commands::fs::archive::stage_comic_archive,
             commands::fs::read_file,
             commands::fs::get_image_dimensions,
             commands::fs::cancel_scan,
@@ -99,6 +100,7 @@ pub fn run() {
             db::sqlite_save_progress,
             db::sqlite_add_bookmark,
             db::sqlite_remove_bookmark,
+            db::sqlite_set_bookmark_note,
             db::sqlite_get_bookmarked_manga_ids,
             db::get_bookmark_cards,
             db::sqlite_delete_manga,

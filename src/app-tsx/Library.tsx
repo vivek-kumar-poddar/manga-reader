@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, FolderUp, X, LoaderCircle, Info, Bookmark, ArrowRight } from 'lucide-react';
 import { BookmarkShelf } from '../Bookmarks';
 import Dropdown from '../Dropdown';
+import SearchField from '../SearchField';
 import DailyWelcome from '../DailyWelcome';
 import { libraryPath, mangaPath, mangaDetailsPath } from '../paths';
 import { SupportedDialog, Modal } from '../ImportDialogs';
@@ -30,6 +31,16 @@ import { DateTooltip, formatAddedDate } from './DateTooltip';
 import { CalendarIcon, UploadIcon, AddMangaIcon } from './Icons';
 import { useTrackerEnabled } from '../personalTracker';
 import { YourStats } from './YourStats';
+import { OrganizeTitle } from './OrganizeTitle';
+import { EditManga } from './EditManga';
+import { ReadingQueue } from './ReadingQueue';
+import { toggleQueuedTitle, useReadingQueue } from '../readingQueue';
+import { BulkLibraryActions } from './BulkLibraryActions';
+import { organizationKey, useTitleOrganization } from './titleOrganization';
+import { canWatchFolder } from './watchedFolders';
+import { NewChapters } from './NewChapters';
+
+type LibraryFilter = 'all' | 'unread' | 'reading' | 'completed' | 'bookmarked';
 
 export function Library({
   collectionOnly = false,
@@ -49,6 +60,7 @@ export function Library({
     pick,
     relink,
     reindexFolder,
+    watchedFolders,
     notify,
     refresh,
     openSettings,
@@ -102,6 +114,11 @@ export function Library({
   }, [library, shelfSort]);
 
   const sortedLibrary = useMemo(() => {
+    if (shelfSort === 'title') {
+      return [...library].sort((a, b) =>
+        a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }),
+      );
+    }
     if (!sortedIds.length) return library;
     const byId = new Map(library.map((m) => [m.id, m]));
     const ordered: Summary[] = [];
@@ -119,7 +136,7 @@ export function Library({
       }
     }
     return ordered;
-  }, [library, sortedIds]);
+  }, [library, sortedIds, shelfSort]);
 
   const [drag, setDrag] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -127,7 +144,57 @@ export function Library({
   const [supported, setSupported] = useState(false);
   const [removeId, setRemoveId] = useState<string>();
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<LibraryFilter>('all');
+  const [tag, setTag] = useState('');
+  const [collection, setCollection] = useState('');
+  const [organizing, setOrganizing] = useState<Summary>();
+  const [editing, setEditing] = useState<Summary>();
+  const queue = useReadingQueue();
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const selectedTitles = library.filter(({ id }) => selection.has(id));
+  const organization = useTitleOrganization(library, collectionOnly);
+  const activeTag = organization.tags.some(([key]) => key === tag) ? tag : '';
+  const activeCollection = organization.collections.some(([key]) => key === collection)
+    ? collection
+    : '';
   const nav = useNavigate();
+
+  const visibleLibrary = useMemo(() => {
+    if (!collectionOnly) return sortedLibrary;
+    const words = search.trim().normalize('NFKC').toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return sortedLibrary.filter((manga) => {
+      const complete = manga.chapterCount > 0 && manga.chaptersRead >= manga.chapterCount;
+      const started = manga.hasProgress || manga.chaptersRead > 0;
+      if (filter === 'completed' && !complete) return false;
+      if (filter === 'reading' && (!started || complete)) return false;
+      if (filter === 'unread' && started) return false;
+      if (filter === 'bookmarked' && !bookmarkedIds.has(manga.id)) return false;
+      const labels = organization.byTitle.get(manga.id);
+      if (activeTag && !labels?.tags.some((label) => organizationKey(label) === activeTag))
+        return false;
+      if (
+        activeCollection &&
+        !labels?.collections.some((label) => organizationKey(label) === activeCollection)
+      ) {
+        return false;
+      }
+      const title = manga.title.normalize('NFKC').toLocaleLowerCase();
+      return words.every((word) => title.includes(word));
+    });
+  }, [
+    activeCollection,
+    activeTag,
+    bookmarkedIds,
+    collectionOnly,
+    filter,
+    organization,
+    search,
+    sortedLibrary,
+  ]);
 
   const showUploadZone = library.length === 0 || uploadOpen || Boolean(discovery);
 
@@ -327,7 +394,11 @@ export function Library({
                       <h2 className="upload-area-title">
                         {drag ? 'Drop your stories here' : 'Add manga to your library'}
                       </h2>
-                      <p>Drop a folder here or choose one from your device.</p>
+                      <p>
+                        {desktopAPI.stageComicArchive
+                          ? 'Drop a folder, CBZ, ZIP, or PDF here, or choose a folder from your device.'
+                          : 'Drop a folder or PDF here, or choose a folder from your device.'}
+                      </p>
                       <div className="upload-buttons">
                         <button
                           className="btn blue choose-manga-folder-btn"
@@ -362,10 +433,63 @@ export function Library({
               <LastRead key={recent.id} m={recent} onContinue={() => void openTitle(recent)} />
             )}
             {!collectionOnly && <BookmarkShelf carousel />}
+            {collectionOnly && (
+              <div className="collection-filters" role="search" aria-label="Library">
+                <SearchField
+                  className="collection-search"
+                  aria-label="Search manga titles"
+                  placeholder="Search titles"
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                />
+                <Dropdown
+                  className="collection-filter"
+                  aria-label="Filter library"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value as LibraryFilter)}
+                >
+                  <option value="all">All titles</option>
+                  <option value="unread">Unread</option>
+                  <option value="reading">In progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="bookmarked">Bookmarked</option>
+                </Dropdown>
+                {organization.collections.length > 0 && (
+                  <Dropdown
+                    className="collection-name-filter"
+                    aria-label="Filter by collection"
+                    value={activeCollection ? `name:${activeCollection}` : 'all'}
+                    onChange={(event) => setCollection(event.target.value.slice(5))}
+                  >
+                    <option value="all">All collections</option>
+                    {organization.collections.map(([key, label]) => (
+                      <option key={key} value={`name:${key}`}>
+                        {label}
+                      </option>
+                    ))}
+                  </Dropdown>
+                )}
+                {organization.tags.length > 0 && (
+                  <Dropdown
+                    className="collection-tag-filter"
+                    aria-label="Filter by tag"
+                    value={activeTag ? `name:${activeTag}` : 'all'}
+                    onChange={(event) => setTag(event.target.value.slice(5))}
+                  >
+                    <option value="all">All tags</option>
+                    {organization.tags.map(([key, label]) => (
+                      <option key={key} value={`name:${key}`}>
+                        {label}
+                      </option>
+                    ))}
+                  </Dropdown>
+                )}
+              </div>
+            )}
             <div className="shelf-toolbar">
               {collectionOnly ? (
-                <p className="subtle">
-                  {library.length} {library.length === 1 ? 'title' : 'titles'}
+                <p className="subtle" role="status">
+                  {visibleLibrary.length} {visibleLibrary.length === 1 ? 'title' : 'titles'}
                 </p>
               ) : (
                 <div className="collection-heading">
@@ -376,33 +500,122 @@ export function Library({
                   </h2>
                 </div>
               )}
-              {library.length > 1 && (
-                <label className="shelf-sort">
-                  <Dropdown
-                    className="manga-shelf-sort-select"
-                    aria-label="Sort manga shelf"
-                    value={shelfSort}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        shelfSort: e.target.value as Settings['shelfSort'],
-                      })
-                    }
-                  >
-                    <option value="recent">Recent activity</option>
-                    <option value="title">Title A–Z</option>
-                    <option value="added">Newest added</option>
-                    <option value="progress">Most completed</option>
-                  </Dropdown>
-                </label>
+              {(library.length > 1 || collectionOnly) && (
+                <div className="shelf-actions">
+                  {collectionOnly && (
+                    <button
+                      type="button"
+                      className="btn secondary open-reading-queue-btn"
+                      onClick={() => setQueueOpen(true)}
+                    >
+                      Reading queue
+                    </button>
+                  )}
+                  {collectionOnly && (
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      aria-pressed={selecting}
+                      onClick={() => {
+                        setSelecting(!selecting);
+                        setSelection(new Set());
+                      }}
+                    >
+                      {selecting ? 'Done selecting' : 'Select titles'}
+                    </button>
+                  )}
+                  {collectionOnly && <NewChapters />}
+                  {library.length > 1 && (
+                    <label className="shelf-sort">
+                      <Dropdown
+                        className="manga-shelf-sort-select"
+                        aria-label="Sort manga shelf"
+                        value={shelfSort}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            shelfSort: e.target.value as Settings['shelfSort'],
+                          })
+                        }
+                      >
+                        <option value="recent">Recent activity</option>
+                        <option value="title">Title A–Z</option>
+                        <option value="added">Newest added</option>
+                        <option value="progress">Most completed</option>
+                      </Dropdown>
+                    </label>
+                  )}
+                </div>
               )}
             </div>
+            {collectionOnly && selecting && (
+              <div className="bulk-library-toolbar">
+                <p role="status">{selectedTitles.length} selected</p>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={!visibleLibrary.length}
+                  onClick={() =>
+                    setSelection(
+                      (previous) => new Set([...previous, ...visibleLibrary.map(({ id }) => id)]),
+                    )
+                  }
+                >
+                  Select visible
+                </button>
+                <button
+                  type="button"
+                  className="btn blue"
+                  disabled={!selectedTitles.length}
+                  onClick={() => setBulkOpen(true)}
+                >
+                  Edit selected
+                </button>
+              </div>
+            )}
+            {visibleLibrary.length === 0 && (
+              <div className="empty-shelf">
+                <p>No titles match your filters.</p>
+                <button
+                  type="button"
+                  className="btn secondary clear-collection-filters-btn"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                    setCollection('');
+                    setTag('');
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            )}
             <div className="manga-grid">
-              {sortedLibrary.map((m) => {
+              {visibleLibrary.map((m) => {
                 const openManga = () => openTitle(m);
+                const labels = organization.byTitle.get(m.id);
+                const tagLine = labels?.tags.join(' · ');
 
                 return (
                   <article className="manga-card" key={m.id}>
+                    {selecting && (
+                      <label className="manga-card-selection">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${m.title}`}
+                          checked={selection.has(m.id)}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setSelection((previous) => {
+                              const next = new Set(previous);
+                              if (checked) next.add(m.id);
+                              else next.delete(m.id);
+                              return next;
+                            });
+                          }}
+                        />
+                      </label>
+                    )}
                     <div
                       className="manga-card-left"
                       role="button"
@@ -443,6 +656,11 @@ export function Library({
                               }}
                             />
                           </div>
+                          {tagLine && (
+                            <p className="manga-card-tags" title={tagLine}>
+                              {tagLine}
+                            </p>
+                          )}
                         </div>
                         <div className="manga-card-right-bottom">
                           <DateTooltip timestamp={m.addedAt}>
@@ -524,6 +742,25 @@ export function Library({
                           title={m.title}
                           needsRelink={needs.has(m.id)}
                           onRelink={() => void relink(m)}
+                          onOrganize={() => setOrganizing(m)}
+                          onEdit={() => setEditing(m)}
+                          queued={queue.includes(m.id)}
+                          onQueue={() => {
+                            try {
+                              toggleQueuedTitle(m.id);
+                            } catch (err) {
+                              notify(errorMessage(err));
+                            }
+                          }}
+                          watching={watchedFolders.ids.has(m.id)}
+                          onWatch={
+                            canWatchFolder(m) && (!needs.has(m.id) || watchedFolders.ids.has(m.id))
+                              ? () =>
+                                  void watchedFolders
+                                    .toggle(m)
+                                    .catch((err) => notify(errorMessage(err)))
+                              : undefined
+                          }
                           onRefreshFolder={
                             m.localPath || m.handle ? () => void reindexFolder(m) : undefined
                           }
@@ -570,6 +807,26 @@ export function Library({
         )}
       </main>
       <SupportedDialog open={supported} onClose={() => setSupported(false)} />
+      {organizing && <OrganizeTitle manga={organizing} close={() => setOrganizing(undefined)} />}
+      {editing && <EditManga manga={editing} close={() => setEditing(undefined)} />}
+      {queueOpen && <ReadingQueue close={() => setQueueOpen(false)} openTitle={openTitle} />}
+      {bulkOpen && (
+        <BulkLibraryActions
+          selected={selectedTitles}
+          close={() => setBulkOpen(false)}
+          complete={(succeeded) => {
+            setSelection(
+              new Set(selectedTitles.map(({ id }) => id).filter((id) => !succeeded.includes(id))),
+            );
+            if (succeeded.length === selectedTitles.length) {
+              setBulkOpen(false);
+              setSelecting(false);
+              notify(`Updated ${succeeded.length} titles.`);
+            }
+            if (succeeded.length) void refresh().catch((err) => notify(errorMessage(err)));
+          }}
+        />
+      )}
       <Modal
         open={!!removeId}
         onClose={() => setRemoveId(undefined)}

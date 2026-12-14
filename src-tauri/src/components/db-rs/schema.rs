@@ -151,6 +151,15 @@ pub fn run_migrations(conn: &Connection) -> DbResult<()> {
         tx.commit()?;
     }
 
+    if current_version < 4 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE bookmarks ADD COLUMN note TEXT;
+             PRAGMA user_version = 4;",
+        )?;
+        tx.commit()?;
+    }
+
     Ok(())
 }
 
@@ -439,7 +448,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
             Vec<super::models::PositionRecord>,
         > = {
             let mut bm_stmt = tx.prepare(
-                "SELECT chapter_id, page, path, fraction, manga_bookmark, timestamp FROM bookmarks WHERE manga_id = ?1 ORDER BY id ASC",
+                "SELECT chapter_id, page, path, fraction, manga_bookmark, timestamp, note FROM bookmarks WHERE manga_id = ?1 ORDER BY id ASC",
             )?;
             let bm_rows = bm_stmt.query_map(params![m.id], |row| {
                 let ch_id: String = row.get(0)?;
@@ -456,6 +465,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
                         fraction,
                         manga_bookmark: Some(manga_bm == 1),
                         timestamp: Some(timestamp),
+                        note: row.get(6)?,
                     },
                 ))
             })?;
@@ -492,6 +502,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
                         && a.path == b.path
                         && (a.fraction - b.fraction).abs() < 0.001
                         && a.manga_bookmark.unwrap_or(false) == b.manga_bookmark.unwrap_or(false)
+                        && a.note == b.note
                         && match (a.timestamp, b.timestamp) {
                             (Some(t1), Some(t2)) => (t1 - t2).abs() < 0.001,
                             (None, None) => true,
@@ -518,6 +529,7 @@ pub fn insert_or_replace_manga(tx: &Transaction<'_>, m: &MangaRecord) -> DbResul
                         bm.fraction,
                         is_manga_bm,
                         bm.timestamp.unwrap_or(0.0),
+                        bm.note,
                     ])?;
                 }
             }

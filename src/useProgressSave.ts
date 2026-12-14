@@ -91,14 +91,13 @@ export function useProgressSave({
     const targetRevision = snapshotRevision.current;
     const p = { ...position.current };
     const isRead = Boolean(c.read);
-    const bookmarks = c.bookmarks ? [...c.bookmarks] : undefined;
 
     dirty.current = false;
     lastSave.current = performance.now();
 
     const savePromise = (async (): Promise<SaveProgressResult> => {
       try {
-        const result = await saveProgress(metadata.current, index, p, isRead, bookmarks);
+        const result = await saveProgress(metadata.current, index, p, isRead);
         if (result === 'saved') {
           committedRevision.current = Math.max(committedRevision.current, targetRevision);
         } else {

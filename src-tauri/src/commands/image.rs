@@ -164,12 +164,11 @@ pub static IMAGE_RESIZE_POOL: LazyLock<rayon::ThreadPool> = LazyLock::new(|| {
         .expect("Failed to initialize bounded image thread pool")
 });
 
-pub fn resize_rgba_fir(
-    rgba_slice: &[u8],
-    src_w: u32,
-    src_h: u32,
-    target_width: u32,
-    target_height: u32,
+fn resize_rgba_fir(
+    rgba: &RgbaImage,
+    (target_width, target_height): (u32, u32),
+    options: &fr::ResizeOptions,
+    quality: f32,
 ) -> Result<Vec<u8>, String> {
     if target_width == 0 || target_height == 0 {
         return Err("Target dimensions must be greater than zero".into());
@@ -185,38 +184,41 @@ pub fn resize_rgba_fir(
         return Err("Target buffer exceeds job memory budget".into());
     }
 
-    let src = ImageRef::new(src_w, src_h, rgba_slice, PixelType::U8x4)
+    let src = ImageRef::new(rgba.width(), rgba.height(), rgba.as_raw(), PixelType::U8x4)
         .map_err(|e| format!("Failed to create source image buffer: {e}"))?;
 
     let mut dst = Image::new(target_width, target_height, PixelType::U8x4);
     let mut resizer = fr::Resizer::new();
     resizer
-        .resize(&src, &mut dst, None)
+        .resize(&src, &mut dst, options)
         .map_err(|e| format!("Image resize failed: {e}"))?;
 
     let dst_rgba = RgbaImage::from_raw(target_width, target_height, dst.into_vec())
         .ok_or_else(|| "Failed to construct destination RgbaImage".to_string())?;
 
     let out = webp::Encoder::from_rgba(dst_rgba.as_raw(), target_width, target_height)
-        .encode(80.0)
+        .encode(quality)
         .to_vec();
 
     Ok(out)
 }
 
-pub fn resize_image_fir(
-    src_img: DynamicImage,
-    target_width: u32,
-    target_height: u32,
-) -> Result<Vec<u8>, String> {
-    let rgba = src_img.into_rgba8();
-    resize_rgba_fir(
-        rgba.as_raw(),
-        rgba.width(),
-        rgba.height(),
-        target_width,
-        target_height,
-    )
+// Match the centered 3:4 crop used by .bookmark-thumbnail without upscaling.
+const BOOKMARK_PREVIEW_UNITS: u32 = 240;
+
+fn resize_bookmark_preview(rgba: &RgbaImage) -> Result<Vec<u8>, String> {
+    let units = (rgba.width() / 3)
+        .min(rgba.height() / 4)
+        .min(BOOKMARK_PREVIEW_UNITS);
+    let (dimensions, options) = if units == 0 {
+        (rgba.dimensions(), fr::ResizeOptions::default())
+    } else {
+        (
+            (units * 3, units * 4),
+            fr::ResizeOptions::new().fit_into_destination(None),
+        )
+    };
+    resize_rgba_fir(rgba, dimensions, &options, 92.0)
 }
 
 /// Safely decodes an image with total job memory budget enforcement and catch_unwind
@@ -338,8 +340,8 @@ pub fn generate_sized_thumbnail_direct(
         let (src_w, src_h) = (rgba.width(), rgba.height());
 
         for &size in THUMBNAIL_SIZES {
-            let (target_w, target_h) = calculate_fitted_dimensions(src_w, src_h, size, size);
-            let bytes = resize_rgba_fir(rgba.as_raw(), src_w, src_h, target_w, target_h)?;
+            let dimensions = calculate_fitted_dimensions(src_w, src_h, size, size);
+            let bytes = resize_rgba_fir(&rgba, dimensions, &fr::ResizeOptions::default(), 80.0)?;
 
             let path = crate::commands::cache::get_sized_thumbnail_path(app, id, size)?;
             if let Some(parent) = path.parent() {
@@ -366,7 +368,7 @@ pub fn generate_image_variant_direct(
     max_width: u32,
     max_height: u32,
 ) -> Result<PathBuf, String> {
-    // 1. Validate output bounds upfront before cache lookup or decode
+    // Validate output bounds before cache lookup or decode.
     if max_width == 0 || max_height == 0 {
         return Err("Target dimensions must be greater than zero".into());
     }
@@ -385,10 +387,40 @@ pub fn generate_image_variant_direct(
         return Err("Target dimensions exceed job memory budget".into());
     }
 
-    // 2. Include source identity, size, modification timestamp, transform parameters, and encoder version in cache key
+    let transform = format!("fit_{max_width}x{max_height}");
+    generate_cached_variant(app, resolved, &transform, max_width, max_height, |rgba| {
+        let dimensions =
+            calculate_fitted_dimensions(rgba.width(), rgba.height(), max_width, max_height);
+        resize_rgba_fir(rgba, dimensions, &fr::ResizeOptions::default(), 80.0)
+    })
+}
+
+pub fn generate_bookmark_preview(app: &AppHandle, resolved: &Path) -> Result<PathBuf, String> {
+    generate_cached_variant(
+        app,
+        resolved,
+        "bookmark",
+        BOOKMARK_PREVIEW_UNITS * 3,
+        BOOKMARK_PREVIEW_UNITS * 4,
+        resize_bookmark_preview,
+    )
+}
+
+fn generate_cached_variant(
+    app: &AppHandle,
+    resolved: &Path,
+    transform: &str,
+    max_width: u32,
+    max_height: u32,
+    resize: impl FnOnce(&RgbaImage) -> Result<Vec<u8>, String> + Send,
+) -> Result<PathBuf, String> {
+    // Keep cached variants tied to both the source file and the transform.
     let metadata = std::fs::metadata(resolved)
         .map_err(|e| format!("Failed to read metadata for '{}': {e}", resolved.display()))?;
     let file_size = metadata.len();
+    if !metadata.is_file() || file_size > crate::commands::fs::MAX_FILE_READ_BYTES {
+        return Err("Source is not a regular image file within the 100 MiB limit".into());
+    }
     let mtime_millis = metadata
         .modified()
         .ok()
@@ -397,12 +429,11 @@ pub fn generate_image_variant_direct(
         .unwrap_or(0);
 
     let variant_cache_key = format!(
-        "{}:{}:{}:fit_{}x{}:{}",
+        "{}:{}:{}:{}:{}",
         resolved.to_string_lossy(),
         file_size,
         mtime_millis,
-        max_width,
-        max_height,
+        transform,
         IMAGE_ENCODER_VERSION
     );
 
@@ -413,21 +444,19 @@ pub fn generate_image_variant_direct(
         return Ok(variant_cache_path);
     }
 
-    let variant_cache_path_clone = variant_cache_path.clone();
-    let resolved_clone = resolved.to_path_buf();
     IMAGE_RESIZE_POOL.install(|| -> Result<(), String> {
-        let decoded = safe_decode_image(&resolved_clone)?;
-        let (src_w, src_h) = (decoded.width(), decoded.height());
-        let (target_w, target_h) = calculate_fitted_dimensions(src_w, src_h, max_width, max_height);
-        let bytes = resize_image_fir(decoded, target_w, target_h)?;
+        let bytes = {
+            let rgba = safe_decode_image(resolved)?.into_rgba8();
+            resize(&rgba)?
+        };
 
-        if let Some(parent) = variant_cache_path_clone.parent() {
+        if let Some(parent) = variant_cache_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        crate::commands::fs::write_atomic(&variant_cache_path_clone, &bytes)
+        crate::commands::fs::write_atomic(&variant_cache_path, &bytes)
             .map_err(|e| format!("Failed to write image variant: {e}"))?;
 
-        if !variant_cache_path_clone.exists() {
+        if !variant_cache_path.exists() {
             return Err("Failed to verify image variant file on disk".into());
         }
 
@@ -512,11 +541,10 @@ mod tests {
 
     #[test]
     fn test_resize_image_fir() {
-        let img = DynamicImage::ImageRgba8(RgbaImage::from_fn(200, 200, |_, _| {
-            image::Rgba([255, 0, 0, 255])
-        }));
+        let img = RgbaImage::from_pixel(200, 200, image::Rgba([255, 0, 0, 255]));
 
-        let resized_bytes = resize_image_fir(img, 100, 100).expect("Image resize must succeed");
+        let resized_bytes = resize_rgba_fir(&img, (100, 100), &fr::ResizeOptions::default(), 80.0)
+            .expect("Image resize must succeed");
         assert!(
             !resized_bytes.is_empty(),
             "Resized image bytes must not be empty"
@@ -527,6 +555,49 @@ mod tests {
             .expect("Output bytes must be valid image format");
         assert_eq!(decoded.width(), 100);
         assert_eq!(decoded.height(), 100);
+    }
+
+    #[test]
+    fn test_bookmark_preview_preserves_detail_in_center_of_tall_page() {
+        let page = RgbaImage::from_fn(720, 7200, |x, y| {
+            let tone = if (3120..4080).contains(&y) && x % 2 == 0 {
+                0
+            } else {
+                255
+            };
+            image::Rgba([tone, tone, tone, 255])
+        });
+        let bytes = resize_bookmark_preview(&page).expect("Bookmark resize must succeed");
+        let preview = image::load_from_memory(&bytes).unwrap().into_rgba8();
+
+        assert_eq!(preview.dimensions(), (720, 960));
+        assert!(preview.get_pixel(100, 480)[0] < 30);
+        assert!(preview.get_pixel(101, 480)[0] > 225);
+
+        let previous_dimensions =
+            calculate_fitted_dimensions(page.width(), page.height(), 768, 768);
+        let previous_bytes = resize_rgba_fir(
+            &page,
+            previous_dimensions,
+            &fr::ResizeOptions::default(),
+            80.0,
+        )
+        .expect("Previous bookmark resize must succeed");
+        let previous = image::load_from_memory(&previous_bytes)
+            .unwrap()
+            .into_rgba8();
+
+        assert_eq!(previous.dimensions(), (77, 768));
+        assert!(previous.get_pixel(38, 384)[0].abs_diff(previous.get_pixel(39, 384)[0]) < 45);
+    }
+
+    #[test]
+    fn test_bookmark_preview_does_not_enlarge_small_pages() {
+        let page = RgbaImage::from_pixel(120, 200, image::Rgba([255, 0, 0, 255]));
+        let bytes = resize_bookmark_preview(&page).expect("Bookmark resize must succeed");
+        let preview = image::load_from_memory(&bytes).unwrap().into_rgba8();
+
+        assert_eq!(preview.dimensions(), (120, 160));
     }
 
     #[test]

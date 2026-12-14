@@ -3,7 +3,7 @@
   .btn,
   button,
   summary,
-  .chapter-search,
+  .search-field,
   .dropdown-item,
   input[type='number'],
   input[type='text'],
@@ -60,7 +60,7 @@
   ):not(:disabled):hover,
 .dropdown-trigger[data-state='open'],
 .bar-popover[open] > summary,
-.chapter-search:is(:hover, :focus-within) {
+.search-field:is(:hover, :focus-within) {
   background-color: color-mix(in srgb, var(--control) 90%, var(--text));
   color: var(--text);
 }
@@ -223,6 +223,28 @@ input[type='search'] {
   padding: 7px 9px;
   max-width: 100%;
   min-height: max(35px, 2.35rem);
+}
+
+.search-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(13rem, 240px, 85%);
+  min-width: 0;
+  padding-inline: 0.65rem;
+}
+
+.search-field svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.search-field input[type='search'] {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+  background: transparent;
+  color: inherit;
 }
 
 input[type='checkbox'] {

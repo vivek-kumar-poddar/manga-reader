@@ -195,7 +195,7 @@ const examples: { label: string; title: string; tree: Node[]; text: string }[] =
       { name: 'Manga B', children: [{ name: 'Chapter 1', children: [{ name: '001.jpg' }] }] },
       { name: 'Loose selected images', children: [{ name: 'page-1.png' }, { name: 'page-2.png' }] },
     ],
-    text: 'Drop multiple folders together to import separate titles. Loose images form one title named Selected images, which you can rename before importing. ZIP, CBZ, RAR, PDF, and encrypted archives are not imported; extract their images first.',
+    text: 'Drop multiple folders or PDF files to import separate titles. Loose images form one title named Selected images, which you can rename before importing.',
   },
 ];
 
@@ -248,6 +248,12 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
               JPG, PNG, WebP, GIF, AVIF, BMP and SVG are supported. HEIC, TIFF and other formats
               depend on your browser’s image support. The import report lists unreadable files.
             </p>
+            {desktopAPI.stageComicArchive && (
+              <p>
+                On Windows, drop a CBZ or ZIP of images into the upload area. Imported pages are
+                kept in app storage.
+              </p>
+            )}
           </section>
           <section>
             <h3>Folder access</h3>

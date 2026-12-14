@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import PageImage from '../PageImage';
 import type { Manga, Settings as AppSettings } from '../data';
 import type { WindowRange } from '../model';
+import { correctionFor, type Corrections } from './pageCorrections';
 
 export interface ReaderContentProps {
   manga: Manga;
@@ -13,6 +14,7 @@ export interface ReaderContentProps {
   singlePage: number;
   activeContinuousPage: number;
   windowRange: WindowRange;
+  corrections: Corrections;
   onSetFailure: (msg: string) => void;
   onDimensionsResolved: (pageIndex: number, width: number, height: number) => void;
 }
@@ -28,6 +30,7 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
     singlePage,
     activeContinuousPage,
     windowRange,
+    corrections,
     onSetFailure,
     onDimensionsResolved,
   },
@@ -66,7 +69,10 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
               <PageImage
                 key={ci + '/' + p.path}
                 m={manga}
+                chapterId={chapter.id ?? chapter.name}
                 page={p}
+                correction={correctionFor(corrections, p.path)}
+                direction={s.direction}
                 index={actualIndex}
                 activePage={activeContinuousPage}
                 lowQuality={s.lowQuality}
@@ -90,7 +96,10 @@ export const ReaderContent = forwardRef<HTMLDivElement, ReaderContentProps>(func
           <PageImage
             key={ci + '/' + i}
             m={manga}
+            chapterId={chapter.id ?? chapter.name}
             page={chapter.pages[i]}
+            correction={correctionFor(corrections, chapter.pages[i].path)}
+            direction={s.direction}
             index={i}
             activePage={singlePage}
             lowQuality={s.lowQuality}

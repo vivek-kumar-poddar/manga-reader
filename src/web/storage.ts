@@ -15,6 +15,7 @@ import {
   defaults,
 } from '../model';
 import {
+  parseBookmarkNote,
   parseChapter,
   parseSummary,
   parseManga,
@@ -31,6 +32,7 @@ import {
   withinTime,
 } from '../limits';
 import { desktopAPI } from '../tauriBridge';
+import { forgetOfflineCopies, hasOfflineCopy, offlinePage } from '../offlineCopies';
 
 export interface MangaDB extends DBSchema {
   manga: {
@@ -69,6 +71,7 @@ export type { SourceFile } from '../importTypes';
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
 import { onMangaDelete, notifyDelete, subscribeStorageSync, broadcastSync } from '../sync';
+onMangaDelete(forgetOfflineCopies);
 import {
   type AccessCacheEntry,
   ACCESS_CACHE_TTL_MS,
@@ -404,6 +407,18 @@ export async function saveMangaIdb(m: Manga, expected?: Manga): Promise<void> {
     existing?.slug ||
     uniqueSlug(m.title, new Set(entries.filter((x) => x.id !== m.id).map((x) => x.slug || '')));
   const records = mangaRecords({ ...m, updatedAt, revision, slug });
+  if (existing && !expected) {
+    for (const entry of records.progress) {
+      if (!entry.bookmarks?.length) continue;
+      const old = await progressStore.get([m.id, entry.chapter]);
+      const previous = old?.bookmarks ?? [];
+      if (previous.length === 0) continue;
+      entry.bookmarks = entry.bookmarks.map((bookmark) => {
+        const saved = previous.find((position) => sameBookmark(position, bookmark));
+        return saved ? { ...bookmark, note: saved.note } : bookmark;
+      });
+    }
+  }
   const { cover } = records;
   await tx.objectStore('manga').put(records.manga);
   await tx.objectStore('summaries').put(records.summary);
@@ -566,12 +581,7 @@ export async function addBookmarkIdb(
   const old = (await tx.store.get(key)) as Progress | undefined;
   const marks = Array.isArray(old?.bookmarks) ? [...old.bookmarks] : [];
 
-  const exists = marks.some((p: Position) => {
-    if (position.mangaBookmark) {
-      return Boolean(p.mangaBookmark);
-    }
-    return position.path ? p.path === position.path : p.page === position.page;
-  });
+  const exists = marks.some((p) => sameBookmark(p, position));
 
   if (!exists) {
     assertAtMost(marks.length + 1, limits.bookmarksPerChapter, 'Bookmarks per chapter');
@@ -600,15 +610,7 @@ export async function removeBookmarkIdb(
   const tx = database.transaction('progress', 'readwrite');
   const key: [string, string] = [mangaId, chapterName];
   const old = (await tx.store.get(key)) as Progress | undefined;
-  const marks = (old?.bookmarks || []).filter((p: Position) => {
-    if (position.mangaBookmark) {
-      return !p.mangaBookmark;
-    }
-    if (p.mangaBookmark) {
-      return true;
-    }
-    return position.path ? p.path !== position.path : p.page !== position.page;
-  });
+  const marks = (old?.bookmarks || []).filter((p) => !sameBookmark(p, position));
 
   if (old) {
     await tx.store.put({
@@ -621,6 +623,34 @@ export async function removeBookmarkIdb(
   invalidateBookmarkCache();
   broadcastSync({ type: 'progress', id: mangaId });
   return marks;
+}
+
+function sameBookmark(saved: Position, target: Position): boolean {
+  if (Boolean(saved.mangaBookmark) !== Boolean(target.mangaBookmark)) return false;
+  return (
+    Boolean(saved.mangaBookmark) ||
+    (saved.path && target.path ? saved.path === target.path : saved.page === target.page)
+  );
+}
+
+export async function setBookmarkNote(
+  mangaId: string,
+  chapterName: string,
+  position: Position,
+): Promise<void> {
+  const note = parseBookmarkNote(position.note);
+  const tx = (await db).transaction('progress', 'readwrite');
+  const current = await tx.store.get([mangaId, chapterName]);
+  const index = current?.bookmarks?.findIndex((item) => sameBookmark(item, position)) ?? -1;
+  if (!current?.bookmarks || index < 0) {
+    await tx.done;
+    throw new Error('That bookmark no longer exists.');
+  }
+  const bookmarks = current.bookmarks.slice();
+  bookmarks[index] = { ...bookmarks[index], note };
+  await tx.store.put({ ...current, bookmarks });
+  await tx.done;
+  broadcastSync({ type: 'progress', id: mangaId });
 }
 
 export async function deleteMangaIdb(id: string): Promise<void> {
@@ -1037,6 +1067,8 @@ export async function fileFor(m: Manga, p: Page): Promise<File> {
   if (typeof __DESKTOP_BUILD__ !== 'undefined' && __DESKTOP_BUILD__) {
     throw new Error('Desktop manga is missing localPath');
   }
+  const cached = await offlinePage(m.id, p);
+  if (cached) return cached;
   if (m.handle) {
     const parts = p.path.split('/');
     const dirParts = parts.slice(0, -1);
@@ -1135,6 +1167,7 @@ export async function access(
     return false;
   }
 
+  if (await hasOfflineCopy(m.id)) return true;
   if (!request) {
     const cached = getAccessCacheEntry(m.id);
     if (cached) {

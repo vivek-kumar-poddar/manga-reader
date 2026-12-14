@@ -26,6 +26,10 @@ import type { Manga, Settings as AppSettings } from '../data';
 export interface ReaderFooterProps {
   manga: Manga;
   ci: number;
+  chapterOrder: number[];
+  chapterNames: string[];
+  previousChapterIndex?: number;
+  nextChapterIndex?: number;
   visible: boolean;
   settings: AppSettings;
   pageStore: PageStore;
@@ -40,8 +44,11 @@ export interface ReaderFooterProps {
   onMarkComplete: () => void;
   onChangeZoom: (newZoom: number) => void;
   onTogglePlay: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  onSetSettings: (s: AppSettings) => void;
+  onSetSettings: (
+    patch: Partial<Pick<AppSettings, 'seconds' | 'customSeconds' | 'endAction' | 'advance'>>,
+  ) => void;
   onToggleBookmark: () => void;
+  onCorrectPage: () => void;
   onStep: (dir: number) => void;
   onBeforeNavigate: () => Promise<void>;
   onFocusBars: () => void;
@@ -66,6 +73,10 @@ export function extractChapterNumber(name: string, index: number): string {
 export function ReaderFooter({
   manga,
   ci,
+  chapterOrder,
+  chapterNames,
+  previousChapterIndex,
+  nextChapterIndex,
   visible,
   settings: s,
   pageStore,
@@ -82,6 +93,7 @@ export function ReaderFooter({
   onTogglePlay,
   onSetSettings,
   onToggleBookmark,
+  onCorrectPage,
   onStep,
   onBeforeNavigate,
   onFocusBars,
@@ -163,12 +175,7 @@ export function ReaderFooter({
                     : 'Seconds per page presets'
                 }
                 value={s.customSeconds ? 'custom' : s.seconds}
-                onChange={(e) =>
-                  onSetSettings({
-                    ...s,
-                    ...selectPlaybackPreset(e.target.value, s.seconds),
-                  })
-                }
+                onChange={(e) => onSetSettings(selectPlaybackPreset(e.target.value, s.seconds))}
               >
                 {playbackSpeedOptions('s')}
               </Dropdown>
@@ -190,7 +197,6 @@ export function ReaderFooter({
                   value={s.seconds}
                   onChange={(e) =>
                     onSetSettings({
-                      ...s,
                       seconds: parsePlaybackInput(e.target.value),
                     })
                   }
@@ -205,7 +211,6 @@ export function ReaderFooter({
                 value={s.endAction}
                 onChange={(e) =>
                   onSetSettings({
-                    ...s,
                     endAction: e.target.value as typeof s.endAction,
                     advance: e.target.value === 'next',
                   })
@@ -217,6 +222,13 @@ export function ReaderFooter({
               </Dropdown>
             </label>
             <div className="popover-menu-actions">
+              <button
+                type="button"
+                className="btn secondary correct-reader-page-btn"
+                onClick={onCorrectPage}
+              >
+                Correct page
+              </button>
               <button
                 className={
                   bookmarked
@@ -267,32 +279,36 @@ export function ReaderFooter({
       <div className="bar-right chapter-navigation" role="group" aria-label="Chapter navigation">
         <button
           className="btn icon prev-chapter-btn previous-next-chapter-btn"
-          disabled={ci === 0}
+          disabled={previousChapterIndex === undefined}
           aria-label="Previous chapter"
           title="Previous chapter"
-          onClick={() => onGoChapter(ci - 1)}
+          onClick={() => {
+            if (previousChapterIndex !== undefined) onGoChapter(previousChapterIndex);
+          }}
         >
           <ChevronLeft size={20} />
         </button>
         <Dropdown
           className="chapter-select"
           aria-label="Chapter"
-          title={chapter.name}
+          title={chapterNames[chapterOrder.indexOf(ci)]}
           value={ci}
           onChange={(e) => onGoChapter(Number(e.target.value))}
         >
-          {manga.chapters.map((c, i) => (
-            <option key={c.id || `${i}:${c.name}`} value={i} title={c.name}>
-              {`Ch. ${extractChapterNumber(c.name, i)}`}
+          {chapterOrder.map((index, i) => (
+            <option key={index} value={index} title={chapterNames[i]}>
+              {`Ch. ${extractChapterNumber(chapterNames[i], i)}`}
             </option>
           ))}
         </Dropdown>
         <button
           className="btn icon next-chapter-btn previous-next-chapter-btn"
-          disabled={ci === manga.chapters.length - 1}
+          disabled={nextChapterIndex === undefined}
           aria-label="Next chapter"
           title="Complete this chapter and open the next"
-          onClick={() => onGoChapter(ci + 1)}
+          onClick={() => {
+            if (nextChapterIndex !== undefined) onGoChapter(nextChapterIndex);
+          }}
         >
           <ChevronRight size={20} />
         </button>

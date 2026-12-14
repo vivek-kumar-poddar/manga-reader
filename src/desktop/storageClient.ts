@@ -216,6 +216,16 @@ export async function removeBookmark(
   return list;
 }
 
+export async function setBookmarkNote(
+  mangaId: string,
+  chapterName: string,
+  position: Position,
+): Promise<void> {
+  if (!desktopAPI.sqliteSetBookmarkNote) throw new Error('Bookmark notes are unavailable.');
+  await desktopAPI.sqliteSetBookmarkNote({ mangaId, chapterName, position });
+  broadcastSync({ type: 'progress', id: mangaId });
+}
+
 export async function toggleMangaBookmark(mangaId: string): Promise<boolean> {
   if (!desktopAPI.sqliteToggleMangaBookmark) {
     throw new Error('sqliteToggleMangaBookmark is required on desktop');

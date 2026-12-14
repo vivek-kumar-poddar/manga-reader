@@ -2,12 +2,14 @@ import { subscribeStorageSync, isLocalProgressSave } from './sync';
 import { WebHeader } from './app-tsx/WebHeader';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Search, FolderSync } from 'lucide-react';
+import { FolderSync } from 'lucide-react';
 import { Cover, useApp } from './app-tsx';
 import Dropdown from './Dropdown';
+import SearchField from './SearchField';
 import { getManga, errorMessage, access, type Manga } from './data';
 import { desktopAPI, type MangaDetailsDto } from './tauriBridge';
 import { folderSlug, mangaPath } from './paths';
+import { chapterLabel, orderedChapterIndices, useTitleEdits } from './titleEdits';
 
 type ChapterSort = 'first' | 'last' | 'unread';
 
@@ -45,6 +47,7 @@ export default function MangaDetails() {
   const { library, openSettings, relink, notify } = useApp();
   const summary = library.find((entry) => (entry.slug || folderSlug(entry.title)) === slug);
   const summaryId = summary?.id;
+  const edits = useTitleEdits(summaryId ?? '');
   const [manga, setManga] = useState<MangaDetailsDto>();
   const [relinkModel, setRelinkModel] = useState<Manga>();
   const [loading, setLoading] = useState(true);
@@ -164,10 +167,13 @@ export default function MangaDetails() {
   };
 
   const chapters = useMemo(() => {
-    const entries = manga?.chapters.slice() || [];
+    const manifest = manga?.chapters ?? [];
+    const entries = orderedChapterIndices(manifest, edits).map((index) => ({
+      ...manifest[index],
+      name: chapterLabel(manifest[index], edits),
+    }));
     if (sort === 'last') entries.reverse();
-    if (sort === 'unread')
-      entries.sort((a, b) => Number(a.read) - Number(b.read) || a.index - b.index);
+    if (sort === 'unread') entries.sort((a, b) => Number(a.read) - Number(b.read));
     const query = chapterQuery.trim().toLowerCase();
     if (!query) return entries;
     const number = Number(query);
@@ -177,10 +183,12 @@ export default function MangaDetails() {
       const numTokens: string[] = match ? Array.from(match) : [];
       return numTokens.includes(query) || chapter.name.toLowerCase().includes(query);
     });
-  }, [manga, sort, chapterQuery]);
+  }, [manga, sort, chapterQuery, edits]);
 
   const current = manga?.chapters[manga.lastChapter];
   const hasProgress = current?.currentPage !== undefined;
+  const startIndex =
+    manga && !hasProgress ? orderedChapterIndices(manga.chapters, edits)[0] : undefined;
 
   return (
     <>
@@ -205,7 +213,7 @@ export default function MangaDetails() {
             <section className="manga-overview" aria-label="Manga overview">
               <Cover m={manga} size={1024} />
               <div className="manga-overview-info">
-                <h1>{manga.title}</h1>
+                <h1>{edits.title ?? manga.title}</h1>
                 <dl className="manga-totals">
                   <div>
                     <dt>Total chapters</dt>
@@ -238,12 +246,12 @@ export default function MangaDetails() {
                         const ok = await relink(target);
                         if (ok) {
                           setNeedsRelink(false);
-                          nav(mangaPath(manga));
+                          nav(mangaPath(manga, startIndex));
                         }
                       }
                       return;
                     }
-                    nav(mangaPath(manga));
+                    nav(mangaPath(manga, startIndex));
                   }}
                 >
                   {hasProgress ? (
@@ -266,13 +274,11 @@ export default function MangaDetails() {
                   aria-label="Search chapters"
                   onSubmit={(event) => event.preventDefault()}
                 >
-                  <Search size={18} aria-hidden="true" />
-                  <input
+                  <SearchField
                     className="chapter-number-search-input"
-                    type="search"
                     inputMode="numeric"
                     aria-label="Search by chapter number"
-                    placeholder="Search by chapter number"
+                    placeholder="Chapter number"
                     value={chapterQuery}
                     onChange={(event) => setChapterQuery(event.target.value)}
                   />

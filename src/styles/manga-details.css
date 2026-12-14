@@ -102,7 +102,7 @@
   font-size: 1.6rem;
 }
 
-.chapter-list-heading label {
+.chapter-list-heading > label {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -127,23 +127,12 @@
 }
 
 .chapter-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(100%, 340px);
+  width: min(13rem, 240px, 85%);
   min-width: 0;
-  padding: 0 12px;
 }
 
-.chapter-search input {
+.chapter-search .search-field {
   width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 0;
-  background: transparent;
-  box-shadow: none;
-  transition: var(--transition);
-  color: inherit;
 }
 
 .chapter-card:hover {

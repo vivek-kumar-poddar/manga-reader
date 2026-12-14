@@ -539,6 +539,9 @@ export function droppedSources(
         const dirSource = { title: item.entry.name, files, issues };
         sources.push(dirSource);
         assertSourcesLimits(sources);
+      } else if (item.file && /\.pdf$/i.test(item.file.name)) {
+        const { fromPdf } = await import('./pdfImport');
+        sources.push(await fromPdf(item.file, options));
       } else if (item.file) loose.push(item.file);
     }
     sources.push(...fromFiles(loose));

@@ -130,6 +130,18 @@ export function useImport({
               reused: result.reused,
             });
             scheduleBackground(result.m);
+            if (plan.source.keepOffline && supportsOfflineCopies()) {
+              try {
+                await saveOfflineCopy(result.m, async (page) => {
+                  const source = plan.source.files.get(page.path);
+                  if (!source) throw new Error('Imported PDF page is unavailable.');
+                  return readSourceFile(source);
+                }, signal);
+              } catch (error) {
+                signal.throwIfAborted();
+                issues.push({ path: plan.source.title, reason: `Offline copy could not be saved. ${errorMessage(error)}` });
+              }
+            }
             reused += result.reused;
             issues.push(
               ...result.issues.map((i) => ({ ...i, path: plan.source.title + '/' + i.path })),
@@ -192,3 +204,5 @@ export function useImport({
     dismiss,
   };
 }
+import { saveOfflineCopy, supportsOfflineCopies } from '../offlineCopies';
+import { readSourceFile } from './readSourceFile';

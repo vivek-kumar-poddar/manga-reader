@@ -8,7 +8,7 @@ use super::queries::{
     add_bookmark, build_library_view_data, get_bookmarked_ids, get_manga, get_manga_details,
     get_settings, list_library, mark_all_chapters, prepare_reader_manga, query_bookmark_cards,
     remove_bookmark, save_manga, save_manga_allocated, save_progress, save_settings,
-    toggle_manga_bookmark, update_page_dimensions,
+    set_bookmark_note, toggle_manga_bookmark, update_page_dimensions,
 };
 use super::schema::{import_legacy_library_tx, init_db, is_migrated, run_migrations, set_migrated};
 use super::state::DbState;
@@ -81,6 +81,7 @@ fn test_save_and_get_manga() {
                 fraction: 0.5,
                 manga_bookmark: None,
                 timestamp: None,
+                note: None,
             }),
             bookmarks: Some(vec![PositionRecord {
                 page: 1,
@@ -88,6 +89,7 @@ fn test_save_and_get_manga() {
                 fraction: 0.5,
                 manga_bookmark: Some(false),
                 timestamp: Some(1234.0),
+                note: None,
             }]),
         }],
     };
@@ -161,6 +163,7 @@ fn test_save_progress_and_stale_detection() {
         fraction: 0.25,
         manga_bookmark: None,
         timestamp: None,
+        note: None,
     };
 
     // Stale revision rejection
@@ -228,6 +231,7 @@ fn test_bookmarks_add_remove() {
         fraction: 0.8,
         manga_bookmark: Some(false),
         timestamp: Some(100.0),
+        note: None,
     };
 
     let bms = add_bookmark(&mut conn, "m-bm", "Ch 1", &bm).unwrap();
@@ -311,6 +315,7 @@ fn test_export_backup_json_and_restore_backup_tx() {
                 fraction: 0.5,
                 manga_bookmark: None,
                 timestamp: None,
+                note: None,
             }),
             bookmarks: None,
         }],
@@ -465,7 +470,7 @@ fn test_schema_user_version_and_pragmas() {
     let user_ver: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(user_ver, 3);
+    assert_eq!(user_ver, 4);
 
     let sync_mode: i64 = conn
         .pragma_query_value(None, "synchronous", |r| r.get(0))
@@ -482,7 +487,7 @@ fn test_schema_user_version_and_pragmas() {
     let user_ver_after: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(user_ver_after, 3);
+    assert_eq!(user_ver_after, 4);
 }
 
 #[test]
@@ -530,6 +535,7 @@ fn test_insert_or_replace_diff_and_upsert() {
                     fraction: 0.5,
                     manga_bookmark: None,
                     timestamp: Some(1234.0),
+                    note: None,
                 }),
                 bookmarks: Some(vec![PositionRecord {
                     page: 1,
@@ -537,6 +543,7 @@ fn test_insert_or_replace_diff_and_upsert() {
                     fraction: 0.5,
                     manga_bookmark: Some(false),
                     timestamp: Some(1234.0),
+                    note: None,
                 }]),
             },
             ChapterRecord {
@@ -698,6 +705,7 @@ fn test_stable_chapter_id_and_dimensions_pending() {
                 fraction: 0.5,
                 manga_bookmark: None,
                 timestamp: Some(1500.0),
+                note: None,
             }),
             bookmarks: Some(vec![PositionRecord {
                 page: 0,
@@ -705,6 +713,7 @@ fn test_stable_chapter_id_and_dimensions_pending() {
                 fraction: 0.5,
                 manga_bookmark: Some(true),
                 timestamp: Some(1500.0),
+                note: None,
             }]),
         }],
     };
@@ -774,6 +783,7 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
                     fraction: 0.2,
                     manga_bookmark: Some(true),
                     timestamp: Some(100.0),
+                    note: None,
                 },
                 PositionRecord {
                     page: 0,
@@ -781,6 +791,7 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
                     fraction: 0.8,
                     manga_bookmark: Some(false),
                     timestamp: Some(200.0),
+                    note: None,
                 },
             ]),
         }],
@@ -816,6 +827,7 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
                 fraction: 0.5,
                 manga_bookmark: Some(false),
                 timestamp: Some(300.0),
+                note: None,
             }]),
         }],
     };
@@ -884,6 +896,7 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
                 title_ranks: Some([("manga-bm-2".into(), 0), ("manga-bm-1".into(), 1)].into()),
                 limit: Some(1),
                 offset: Some(offset),
+                search: None,
             },
         )
         .unwrap();
@@ -891,6 +904,41 @@ fn test_query_bookmark_cards_tabs_sort_pagination() {
         assert_eq!(page.cards.len(), 1);
         assert_eq!(page.cards[0].manga_id, expected);
     }
+
+    let mut bookmark = manga1.chapters[0].bookmarks.as_ref().unwrap()[1].clone();
+    bookmark.note = Some("  Rainy rooftop scene  ".into());
+    set_bookmark_note(&conn, &manga1.id, "Chapter 1", &bookmark).unwrap();
+    let query = BookmarkCardsQuery {
+        tab: Some("individual".into()),
+        sort: Some("title-asc".into()),
+        title_ranks: Some([(manga1.id.clone(), 0)].into()),
+        search: Some("ROOFTOP".into()),
+        limit: Some(1),
+        offset: None,
+    };
+    let found = query_bookmark_cards(&conn, &query).unwrap();
+    assert_eq!(found.total, 1);
+    assert_eq!(found.all_count, 3);
+    assert_eq!(found.cards[0].note.as_deref(), Some("Rainy rooftop scene"));
+    assert_eq!(found.cards[0].fraction, bookmark.fraction);
+    let backup = export_backup_json(&conn).unwrap();
+    let parsed = crate::validation::validate_backup_json(&backup).unwrap();
+    assert!(
+        parsed
+            .manga
+            .iter()
+            .any(|manga| manga.chapters.iter().any(|chapter| {
+                chapter
+                    .bookmarks
+                    .iter()
+                    .flatten()
+                    .any(|position| position.note.as_deref() == Some("Rainy rooftop scene"))
+            }))
+    );
+
+    bookmark.note = None;
+    set_bookmark_note(&conn, &manga1.id, "Chapter 1", &bookmark).unwrap();
+    assert_eq!(query_bookmark_cards(&conn, &query).unwrap().total, 0);
 }
 
 #[test]
@@ -926,6 +974,7 @@ fn test_toggle_manga_bookmark_and_mark_all_chapters() {
                     fraction: 0.4,
                     manga_bookmark: None,
                     timestamp: None,
+                    note: None,
                 }),
                 bookmarks: Some(vec![PositionRecord {
                     page: 0,
@@ -933,6 +982,7 @@ fn test_toggle_manga_bookmark_and_mark_all_chapters() {
                     fraction: 0.4,
                     manga_bookmark: Some(false),
                     timestamp: Some(150.0),
+                    note: None,
                 }]),
             },
             ChapterRecord {
@@ -1059,6 +1109,7 @@ fn test_get_manga_details_overview() {
                     fraction: 0.5,
                     manga_bookmark: None,
                     timestamp: None,
+                    note: None,
                 }),
                 bookmarks: None,
                 pages: vec![
@@ -1231,6 +1282,7 @@ fn test_update_page_dimensions() {
             fraction: 0.25,
             manga_bookmark: None,
             timestamp: None,
+            note: None,
         },
         false,
         None,
@@ -1357,6 +1409,7 @@ fn test_build_library_view_data() {
                 fraction: 0.0,
                 manga_bookmark: Some(true),
                 timestamp: Some(100.0),
+                note: None,
             }]),
             pages: vec![],
         }],

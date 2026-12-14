@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sqlite-set-bookmark-note"
+description = "Enables the sqlite_set_bookmark_note command without any pre-configured scope."
+commands.allow = ["sqlite_set_bookmark_note"]
+
+[[permission]]
+identifier = "deny-sqlite-set-bookmark-note"
+description = "Denies the sqlite_set_bookmark_note command without any pre-configured scope."
+commands.deny = ["sqlite_set_bookmark_note"]

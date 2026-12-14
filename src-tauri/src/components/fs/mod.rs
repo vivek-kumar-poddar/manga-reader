@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod atomic;
 pub mod discovery;
 pub mod paths;

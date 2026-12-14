@@ -29,6 +29,7 @@ export interface ChapterPreview {
 
 export type Source = {
   title: string;
+  keepOffline?: boolean;
   handle?: Directory;
   localPath?: string;
   files: Map<string, SourceFile>;

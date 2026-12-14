@@ -42,6 +42,7 @@ pub(crate) async fn clear_library_entries(
         let app = app.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || {
             let _ = crate::commands::cache::clear_thumbnail_dirs_sync(&app);
+            crate::commands::fs::archive::clear_managed_archives(&app);
         })
         .await;
     }

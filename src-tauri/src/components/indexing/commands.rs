@@ -88,7 +88,7 @@ pub async fn stop_all_background(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
+pub async fn resume_background(app: AppHandle, manga_id: Option<String>) -> Result<usize, String> {
     let db_state = match app.try_state::<crate::db::DbState>() {
         Some(s) => s,
         None => return Ok(0),
@@ -98,7 +98,10 @@ pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
         .read(crate::db::list_library)
         .await
         .map_err(|e| e.to_string())?;
-    for title in titles {
+    for title in titles
+        .into_iter()
+        .filter(|title| manga_id.as_ref().is_none_or(|id| title.id == *id))
+    {
         let Some(path) = title.local_path else {
             continue;
         };
@@ -125,6 +128,9 @@ pub async fn resume_background(app: AppHandle) -> Result<usize, String> {
         let allowed = app_for_paths.state::<AllowedRoots>();
         let bg_state = app_for_paths.state::<BackgroundQueueState>();
         for (id, local_path) in candidates {
+            if manga_id.as_ref().is_some_and(|target| target != &id) {
+                continue;
+            }
             if let Some(ref lp) = local_path {
                 if let Ok(canonical) = dunce::canonicalize(Path::new(lp.trim())) {
                     if canonical.is_dir()

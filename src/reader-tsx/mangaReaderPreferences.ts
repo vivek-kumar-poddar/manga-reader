@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { parseSettings, type Settings } from '../data';
+
+const prefix = 'manga-reader:reader-preferences:';
+const layoutKeys = ['mode', 'layout', 'maxWidth', 'direction', 'spread', 'singleCover'] as const;
+export type MangaReaderLayout = Partial<Pick<Settings, (typeof layoutKeys)[number]>>;
+type MangaReaderPreferences = MangaReaderLayout & { zoom?: number };
+
+function loadPreferences(key: string): MangaReaderPreferences {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    const settings = parseSettings(saved);
+    const values = Object.fromEntries(
+      layoutKeys
+        .filter((field) => Object.hasOwn(saved, field))
+        .map((field) => [field, settings[field]]),
+    );
+    const zoom =
+      typeof saved.zoom === 'number' && Number.isFinite(saved.zoom)
+        ? Math.min(3, Math.max(0.5, saved.zoom))
+        : undefined;
+    return {
+      ...values,
+      ...(saved.maxWidth === 0 ? { maxWidth: 0 } : {}),
+      ...(zoom !== undefined ? { zoom } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function clearMangaReaderPreferences(id?: string) {
+  try {
+    if (id !== undefined) {
+      localStorage.removeItem(prefix + id);
+      return;
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage may be unavailable in a private or restricted browser profile.
+  }
+}
+
+export function useMangaReaderPreferences(id: string) {
+  const key = prefix + id;
+  const [saved, setSaved] = useState(() => loadPreferences(key));
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === null || event.key === key) setSaved(loadPreferences(key));
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [key]);
+
+  function save(values: MangaReaderPreferences) {
+    setSaved(values);
+    try {
+      if (Object.keys(values).length) localStorage.setItem(key, JSON.stringify(values));
+      else localStorage.removeItem(key);
+    } catch {
+      // Keep the preferences for this reading session.
+    }
+  }
+
+  return { saved, save };
+}

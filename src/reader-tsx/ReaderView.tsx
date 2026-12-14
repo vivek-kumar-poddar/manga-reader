@@ -35,6 +35,18 @@ import { ReaderFooter, extractChapterNumber } from './ReaderFooter';
 import { ReaderContent } from './ReaderContent';
 import { ChapterEnd } from './ChapterEnd';
 import { ShortcutsModal } from './ShortcutsModal';
+import { chapterLabel, orderedChapterIndices, useTitleEdits } from '../titleEdits';
+import { useReadingQueue } from '../readingQueue';
+import { CorrectPage } from './CorrectPage';
+import {
+  correctedDimensions,
+  correctionFor,
+  savePageCorrection,
+  usePageCorrections,
+  type Correction,
+} from './pageCorrections';
+import { MangaReaderSettings } from './MangaReaderSettings';
+import { useMangaReaderPreferences, type MangaReaderLayout } from './mangaReaderPreferences';
 
 import { computeOffsets, getWindowRange, VIRTUALIZATION_THRESHOLD } from './geometry';
 type Offset = PageOffset;
@@ -56,7 +68,19 @@ export function ReaderView({
   const { chapterSegment, mangaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { settings: s, setSettings, openSettings, notify, relink, refresh } = useApp();
+  const { settings, setSettings, openSettings, notify, relink, refresh, library } = useApp();
+  const queue = useReadingQueue();
+  const queuedIndex = queue.indexOf(manga.id);
+  const queuedNext =
+    queuedIndex < 0
+      ? undefined
+      : queue
+          .slice(queuedIndex + 1)
+          .map((id) => library.find((title) => title.id === id))
+          .find(Boolean);
+  const { saved, save } = useMangaReaderPreferences(manga.id);
+  const { zoom = 1, ...layout } = saved;
+  const s = { ...settings, ...layout };
   const ci =
     desktopChapterIndex ??
     chapterIndex(
@@ -65,6 +89,12 @@ export function ReaderView({
       mangaId ? Number(params.get('chapter') ?? manga.lastChapter) : manga.lastChapter,
     );
   const chapter = manga.chapters[ci];
+  const corrections = usePageCorrections(manga.id);
+  const edits = useTitleEdits(manga.id);
+  const chapterOrder = orderedChapterIndices(manga.chapters, edits);
+  const orderIndex = chapterOrder.indexOf(ci);
+  const previousChapterIndex = chapterOrder[orderIndex - 1];
+  const nextChapterIndex = chapterOrder[orderIndex + 1];
 
   useEffect(() => {
     if (!canonicalize) return;
@@ -82,10 +112,11 @@ export function ReaderView({
   const [bars, setBars] = useState({ top: true, bottom: true });
   const [singlePage, setSinglePage] = useState(0);
   const [ready, setReady] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [wide, setWide] = useState(matchMedia('(min-width:700px)').matches);
   const [narrow, setNarrow] = useState(matchMedia('(max-width:650px)').matches);
   const [shortcuts, setShortcuts] = useState(false);
+  const [correcting, setCorrecting] = useState<number>();
+  const [mangaSettingsOpen, setMangaSettingsOpen] = useState(false);
   const [bookmarkRevision, setBookmarkRevision] = useState(0);
   const [failure, setFailure] = useState('');
   const [readRevision, setReadRevision] = useState(0);
@@ -99,7 +130,13 @@ export function ReaderView({
   const [prepared, setPrepared] = useState(ci);
   const [preparationAttempt, setPreparationAttempt] = useState(0);
   useReadingTime(manga.id, !!allowed && ready && prepared === ci);
-  useTrackReader(manga.id, manga.title, !!allowed && ready && prepared === ci);
+  useTrackReader(
+    manga.id,
+    edits.title ?? manga.title,
+    chapter.id ?? chapter.name,
+    chapterLabel(chapter, edits),
+    !!allowed && ready && prepared === ci,
+  );
   const retryPreparation = () => setPreparationAttempt((attempt) => attempt + 1);
 
   useEffect(() => {
@@ -200,8 +237,10 @@ export function ReaderView({
         !s.spread ||
         !wide ||
         (s.singleCover && i === 0) ||
+        !!correctionFor(corrections, chapter.pages[i].path) ||
         chapter.pages[i].width > chapter.pages[i].height ||
         i === chapter.pages.length - 1 ||
+        !!correctionFor(corrections, chapter.pages[i + 1].path) ||
         chapter.pages[i + 1].width > chapter.pages[i + 1].height
       ) {
         p2g[i] = groupIdx;
@@ -214,7 +253,7 @@ export function ReaderView({
       }
     }
     return { groups: result, pageToGroup: p2g };
-  }, [chapter, s.spread, s.singleCover, wide]);
+  }, [chapter, corrections, s.spread, s.singleCover, wide]);
 
   const pageToGroupRef = useRef(pageToGroup);
   pageToGroupRef.current = pageToGroup;
@@ -340,7 +379,11 @@ export function ReaderView({
     const viewportHeight = window.innerHeight - titleBarHeight;
     const measuredObj = Object.fromEntries(measuredHeights.current);
     offsets.current = computeOffsets(
-      chapter.pages,
+      Object.keys(corrections).length
+        ? chapter.pages.map((page) =>
+            correctedDimensions(page, correctionFor(corrections, page.path)),
+          )
+        : chapter.pages,
       {
         containerWidth,
         viewportHeight,
@@ -365,7 +408,7 @@ export function ReaderView({
   async function goChapter(index: number, reset = false) {
     if (index < 0 || index >= manga.chapters.length) return;
     capture();
-    if (index === ci + 1) {
+    if (index === nextChapterIndex) {
       metadata.current.chapters[ci].read = true;
       dirty.current = true;
       snapshotRevision.current++;
@@ -389,7 +432,6 @@ export function ReaderView({
       };
       setSinglePage(0);
       pageStore.setPage(0);
-      setZoom(1);
       measuredHeights.current.clear();
       cancelAnimationFrame(resetFrameRef.current);
       resetFrameRef.current = requestAnimationFrame(() => {
@@ -423,7 +465,6 @@ export function ReaderView({
       pendingRestore.current = { ...position.current };
       setSinglePage(n);
       pageStore.setPage(n);
-      setZoom(1);
       dirty.current = true;
       snapshotRevision.current++;
       if (edgeProgress.current) {
@@ -485,6 +526,8 @@ export function ReaderView({
     setPlaying: (v) => setPlaying(v),
     setBars,
     toggleBookmark: () => toggleBookmark(),
+    adjacentChapter: (delta) => chapterOrder[orderIndex + delta],
+    changeZoom,
   });
 
   const { playing, setPlaying, ended, setEnded, endHandled, playbackRevision, pause } = useAutoplay(
@@ -493,7 +536,7 @@ export function ReaderView({
       ready,
       prepared,
       ci,
-      manga,
+      nextChapterIndex,
       settings: s,
       offsets,
       groupsRef,
@@ -528,7 +571,6 @@ export function ReaderView({
     pendingRestore.current = anchor;
     setSinglePage(anchor.page);
     pageStore.setPage(anchor.page);
-    setZoom(1);
     setEnded(false);
     endHandled.current = false;
     measuredHeights.current.clear();
@@ -548,6 +590,7 @@ export function ReaderView({
     spread: s.spread,
     singleCover: s.singleCover,
     direction: s.direction,
+    corrections,
     zoom,
     wide,
   });
@@ -561,6 +604,7 @@ export function ReaderView({
       prev.spread === s.spread &&
       prev.singleCover === s.singleCover &&
       prev.direction === s.direction &&
+      prev.corrections === corrections &&
       prev.wide === wide;
 
     if (layoutUnchanged) {
@@ -587,6 +631,7 @@ export function ReaderView({
         spread: s.spread,
         singleCover: s.singleCover,
         direction: s.direction,
+        corrections,
         zoom,
         wide,
       };
@@ -600,6 +645,7 @@ export function ReaderView({
       spread: s.spread,
       singleCover: s.singleCover,
       direction: s.direction,
+      corrections,
       zoom,
       wide,
     };
@@ -622,6 +668,7 @@ export function ReaderView({
     s.spread,
     s.singleCover,
     s.direction,
+    corrections,
     zoom,
     wide,
     s.mode === 'single' ? singlePage : 0,
@@ -850,7 +897,30 @@ export function ReaderView({
   function changeZoom(value: number) {
     capture();
     pendingRestore.current = { ...position.current };
-    setZoom(Math.min(3, Math.max(0.5, value)));
+    save({ ...saved, zoom: Math.min(3, Math.max(0.5, value)) });
+  }
+
+  function correctPage(correction: Correction) {
+    if (correcting === undefined) return;
+    try {
+      pendingRestore.current = { ...position.current };
+      savePageCorrection(manga.id, chapter.pages[correcting].path, correction);
+      setCorrecting(undefined);
+    } catch (error) {
+      notify(errorMessage(error));
+    }
+  }
+
+  function changeLayout(patch: MangaReaderLayout) {
+    capture();
+    pendingRestore.current = { ...position.current };
+    save({ ...saved, ...patch });
+  }
+
+  function resetLayout() {
+    capture();
+    pendingRestore.current = { ...position.current };
+    save({});
   }
 
   useEffect(() => {
@@ -995,11 +1065,21 @@ export function ReaderView({
     await flush();
   };
 
-  const hasNextChapter = ci < manga.chapters.length - 1;
-  const nextChapter = hasNextChapter ? manga.chapters[ci + 1] : null;
-  const nextChapterNumber = nextChapter ? extractChapterNumber(nextChapter.name, ci + 1) : '';
+  const hasNextChapter = nextChapterIndex !== undefined;
+  const nextChapter = manga.chapters[nextChapterIndex];
+  const nextChapterNumber = nextChapter
+    ? extractChapterNumber(chapterLabel(nextChapter, edits), orderIndex + 1)
+    : '';
   const isAtChapterEnd = s.mode === 'single' ? groupIndex >= groups.length - 1 : continuousAtEnd;
-  const showNextChapterNotification = isAtChapterEnd && !playing && hasNextChapter;
+  const showNextChapterNotification =
+    isAtChapterEnd && !playing && (hasNextChapter || !!queuedNext);
+
+  async function openNextQueuedTitle() {
+    if (!queuedNext || (!(await access(queuedNext)) && !(await relink(queuedNext)))) return;
+    markComplete();
+    await handleBeforeNavigate();
+    navigate(mangaPath(queuedNext));
+  }
 
   return (
     <div
@@ -1056,11 +1136,12 @@ export function ReaderView({
       </div>
 
       <ReaderHeader
-        manga={manga}
+        manga={edits.title ? { ...manga, title: edits.title } : manga}
         visible={bars.top}
         settings={s}
-        onSetSettings={setSettings}
+        onSetSettings={changeLayout}
         onOpenSettings={openSettings}
+        onOpenMangaSettings={() => setMangaSettingsOpen(true)}
         onOpenShortcuts={() => setShortcuts(true)}
         onBeforeNavigate={() =>
           handleBeforeNavigate().catch((error) => notify(errorMessage(error)))
@@ -1100,19 +1181,20 @@ export function ReaderView({
         singlePage={singlePage}
         activeContinuousPage={pageStore.getPage()}
         windowRange={windowRange}
+        corrections={corrections}
         onSetFailure={setFailure}
         onDimensionsResolved={onDimensionsResolved}
       />
 
       {ended && (
         <ChapterEnd
-          isLastChapter={ci === manga.chapters.length - 1}
-          onNextChapter={() => goChapter(ci + 1)}
+          isLastChapter={!hasNextChapter}
+          onNextChapter={() => goChapter(nextChapterIndex)}
           onReadAgain={() => goChapter(ci, true)}
         />
       )}
 
-      {hasNextChapter && (
+      {(hasNextChapter || queuedNext) && (
         <div
           className={`next-chapter-toast ${showNextChapterNotification ? 'visible' : ''} ${bars.bottom || !s.autoHideBars ? '' : 'bar-hidden'}`}
           aria-hidden={!showNextChapterNotification}
@@ -1120,11 +1202,23 @@ export function ReaderView({
           <button
             type="button"
             className="btn next-chapter-btn next-chapter-toast-btn"
-            onClick={() => void goChapter(ci + 1, true)}
+            onClick={() =>
+              void (
+                hasNextChapter ? goChapter(nextChapterIndex, true) : openNextQueuedTitle()
+              ).catch((err) => notify(errorMessage(err)))
+            }
             tabIndex={showNextChapterNotification ? 0 : -1}
-            aria-label={`Read Next Chapter ${nextChapterNumber}`}
+            aria-label={
+              hasNextChapter
+                ? `Read Next Chapter ${nextChapterNumber}`
+                : `Read ${queuedNext?.title} next`
+            }
           >
-            <span>Read Next Ch. {nextChapterNumber}</span>
+            <span>
+              {hasNextChapter
+                ? `Read Next Ch. ${nextChapterNumber}`
+                : `Read ${queuedNext?.title} next`}
+            </span>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
@@ -1133,6 +1227,10 @@ export function ReaderView({
       <ReaderFooter
         manga={manga}
         ci={ci}
+        chapterOrder={chapterOrder}
+        chapterNames={chapterOrder.map((index) => chapterLabel(manga.chapters[index], edits))}
+        previousChapterIndex={previousChapterIndex}
+        nextChapterIndex={nextChapterIndex}
         visible={bars.bottom}
         settings={s}
         pageStore={pageStore}
@@ -1151,14 +1249,34 @@ export function ReaderView({
           setPlaying((v) => !v);
           e.currentTarget.blur();
         }}
-        onSetSettings={setSettings}
+        onSetSettings={(patch) => setSettings({ ...settings, ...patch })}
         onToggleBookmark={toggleBookmark}
+        onCorrectPage={() => {
+          capture();
+          setCorrecting(position.current.page);
+        }}
         onStep={step}
         onBeforeNavigate={handleBeforeNavigate}
         onFocusBars={() => setBars((v) => ({ ...v, bottom: true }))}
       />
 
       <ShortcutsModal open={shortcuts} onClose={() => setShortcuts(false)} />
+      {correcting !== undefined && chapter.pages[correcting] && (
+        <CorrectPage
+          page={correcting}
+          current={correctionFor(corrections, chapter.pages[correcting].path)}
+          close={() => setCorrecting(undefined)}
+          save={correctPage}
+        />
+      )}
+      <MangaReaderSettings
+        open={mangaSettingsOpen}
+        close={() => setMangaSettingsOpen(false)}
+        settings={s}
+        change={changeLayout}
+        reset={resetLayout}
+        hasOverrides={Object.keys(saved).length > 0}
+      />
     </div>
   );
 }

@@ -1102,3 +1102,87 @@ The Windows title bar now uses a shared 35 px height. Source review confirmed th
 - Chrome checked direct entry to an empty Library, keyboard navigation from Collection, matching title cards on Home and Library, shared sorting, title bookmarking, and Info for a title with the reserved Library route name. A page bookmark for Chapter 001, page 14 displayed `Ch. 001` and `Pg. 14` and opened the reader. A title bookmark retained its caption.
 - In Chrome at 1280, 480, and 320px, Manga Info and the reader kept long breadcrumb titles inside the bar and under 15% of its width. At 320px with a 30px root font, the reader used three toolbar rows and the title was 41.8px wide inside a 293px bar. Home and Library links reached their respective pages.
 - Rendered the desktop title-bar component in Chrome at 480px. The breadcrumb kept the 35px row and all three window buttons. Native window actions were outside this check.
+
+## 119. Desktop page bookmark thumbnails
+
+- The Rust image regression generated both variants from a synthetic 720×7200 page. The previous square fit produced a 77×768 image and reduced adjacent black and white stripes to fewer than 45 levels of contrast. The new centered crop produced a 720×960 image and retained more than 195 levels of contrast. A 120×200 source produced a 120×160 preview without enlargement.
+- All 109 Rust library tests, both production frontend builds, both TypeScript targets, the native debug build, Cargo formatting, Clippy with warnings denied, and changed-source Prettier passed. Execution policy blocked the isolated WebView2 check.
+- The bookmark URL uses a dedicated variant cache key, so saved page bookmarks use the new preview on display. The native protocol retains the original image fallback and existing cache pruning.
+
+## 120. Library search and status filters
+
+- Both TypeScript targets, changed-source Prettier, and git diff checks passed. Library filters use saved chapter counts, progress, and title bookmark IDs. Home still shows the shared Collection and existing sort.
+
+## 121. Bookmark notes and search
+
+- Both TypeScript targets and all 109 Rust library tests passed. The native bookmark regression updates a note, finds it through ranked and paginated search, confirms the original reading offset, validates the exported note, and clears it.
+- Notes use the existing bookmark backup records. Native search applies before pagination. Reader progress writes leave bookmark rows to their dedicated operations.
+
+## 122. Per-manga reader settings
+
+- Both TypeScript targets and changed-source Prettier passed. The reader uses the local title overrides before restoring the saved position, keeps zoom through page and chapter navigation, and clears the overrides through Use library defaults. Playback changes still save globally.
+
+## 123. Tags and collections
+
+- Both TypeScript targets and changed-source Prettier passed. The same menu on Home and Library edits both groups of labels. Library combines the selected tag and collection with the title search and status filter. The local profile keeps labels under stable manga IDs.
+
+## 124. CBZ and ZIP import
+
+- Both TypeScript targets and all 111 Rust library tests passed. The tests stage a deflated archive with nested page paths, skip non-image entries, reuse an existing copy, and verify that invalid paths and cancellation leave no published folder.
+- The Windows archive picker and native drop both feed the existing discovery and review flow. App-owned copies are published by rename after extraction and remain available on restart. The original archive is read-only. Import supports stored and deflated entries within 2 GiB and a 100 MiB per-image bound.
+
+## 125. Watched folders and new chapters
+
+- Both TypeScript targets, changed-source Prettier, Cargo formatting, and all 111 Rust library tests passed. Single-title background refresh uses the existing Windows slot and browser worker.
+- A watch starts from the current chapter list. Checks run serially while the app is visible and report newly indexed chapters by identity. Archive copies and session-only web imports are outside the watch controls. Opening or dismissing an entry clears its notification.
+
+## 126. Reading history and combined feature verification
+
+- Chrome upgraded a seeded tracker v1 database, retained its previous title totals, added the visible Chapter 001 visit, displayed seven daily and four weekly rows, and cleared history through the existing reset flow.
+- Chrome imported two image folders. Library search and the Bookmarked filter reduced the list to the matching title. The card menu saved tags and collection membership. A title bookmark and a page bookmark coexisted on the first page, and the saved page note was found through case-insensitive search. Reopening the bookmark restored single-page mode, RTL direction, spreads, and 105% zoom. Use library defaults restored the global reading mode and 100% zoom.
+- In a separate Chrome profile, selected an OPFS directory through the folder import flow, watched it, added Chapter 002, ran Check now, and opened the decoded chapter through New Chapters. The entry cleared from the view after opening.
+- Both production frontend builds, both TypeScript targets, changed-source Prettier, Cargo formatting, and all 111 Rust library tests passed. Test-profile Clippy passed with allowances for the existing octal-escape and field-reassignment lints in untouched tests. A running debug app locked the standalone Cargo check output. The Windows archive picker itself was outside the live browser checks.
+
+## 127. Compact search and Library actions
+
+- Chrome measured 195px search fields in Library, Bookmarks, and Manga Info at 320px, 390px, and 1280px viewports with the default text scale. New chapters stayed directly left of the sort dropdown with a 10px gap at each width.
+- In light and dark themes, search icons were present and focused fields retained the hover background after the pointer moved away. The search inputs had no outline, border, or shadow. The focused bookmark note textarea used a 1px inset shadow. Chapter filtering still reported an empty result for an absent chapter.
+- Both TypeScript targets, changed-file Prettier, and git diff checks passed.
+
+## 128. Single upload button
+
+- Both TypeScript targets, changed-file Prettier, and git diff checks passed. Source inspection confirmed one folder upload button and that the native drop handler still routes CBZ and ZIP paths to archive staging.
+
+## 129. Manga editing
+
+- Both TypeScript targets passed after adding the edit dialog and display preferences. The chapter picker and automatic next-chapter action preserve canonical chapter indices when using a custom reading order.
+
+## 130. Bulk Library actions
+
+- Both TypeScript targets passed. Bulk organization appends labels through existing normalization, and read-state updates use the platform repositories.
+
+## 131. Reading queue
+
+- Both TypeScript targets passed. Queue entries use stable manga IDs, and opening the next queued title flushes reading progress through the normal reader path.
+
+## 132. Page corrections
+
+- Both TypeScript targets passed. Rotate, trim and split use display geometry keyed by image path. A split panel pair keeps one logical source page for progress and bookmarks.
+
+## 133. Reader shortcuts
+
+- Both TypeScript targets passed. The reader supports new bindings and reset, checks for duplicate keys, and ignores shortcuts while typing or interacting with dialogs.
+
+## 134. PDF import
+
+- The Windows PDF fixture rendered a PNG from an actual one-page PDF, retained the original bytes, and removed the temporary source copy. TypeScript passed for both platforms and the web build emitted a separate PDF worker.
+
+## 137. Consistent modal blur and shadow
+
+- Chromium confirmed an 8px backdrop blur and an 18px shadow spread in Settings, Supported Imports, Your Stats, and the nested reset confirmation at 1280px in light mode and 390px in dark mode. The nested backdrop covered the parent panel. Escape, outside-click dismissal, and the nested close button behaved as expected.
+- At 390px, a dropped PNG opened the review and completion dialogs with the same backdrop and shadow. Both production frontend builds, both TypeScript targets, and Prettier for the changed stylesheet passed.
+
+## 138. Sortable reading history
+
+- Chromium confirmed both tables fit at 320px in dark mode and at 390px and 1280px in light mode, including a long unbroken manga title. Mouse and keyboard checks covered ascending and descending order, sort indicators, and numeric chapter ordering.
+- Seeded history retained seven daily rows, four weekly rows, and the recorded visit timestamps. Reset produced zero-duration rows and the chapter empty state. Both production frontend builds, both TypeScript targets, and changed-source Prettier passed.

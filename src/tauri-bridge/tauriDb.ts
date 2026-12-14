@@ -140,6 +140,14 @@ export async function sqliteRemoveBookmark(params: {
   });
 }
 
+export async function sqliteSetBookmarkNote(params: {
+  mangaId: string;
+  chapterName: string;
+  position: Position;
+}): Promise<void> {
+  await invokeCommand('sqlite_set_bookmark_note', params);
+}
+
 export async function sqliteGetBookmarkedMangaIds(): Promise<{
   allBookmarkedIds: string[];
   mangaBookmarkedIds: string[];

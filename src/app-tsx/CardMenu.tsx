@@ -1,13 +1,19 @@
 import { anchorPanel } from '../floating';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, X, FolderSync, Check, BookOpen, Trash2 } from 'lucide-react';
+import { MoreHorizontal, X, FolderSync, Check, BookOpen, Pencil, Tags, Trash2 } from 'lucide-react';
 
 export function CardMenu({
   title,
   needsRelink,
   onRelink,
   onRefreshFolder,
+  onOrganize,
+  onEdit,
+  onQueue,
+  queued,
+  watching,
+  onWatch,
   onMarkRead,
   onMarkUnread,
   onRemove,
@@ -16,6 +22,12 @@ export function CardMenu({
   needsRelink: boolean;
   onRelink: () => void;
   onRefreshFolder?: () => void;
+  onOrganize: () => void;
+  onEdit: () => void;
+  onQueue: () => void;
+  queued: boolean;
+  watching?: boolean;
+  onWatch?: () => void;
   onMarkRead: () => void;
   onMarkUnread: () => void;
   onRemove: () => void;
@@ -99,6 +111,28 @@ export function CardMenu({
           <FolderSync size={16} /> Refresh folder
         </button>
       )}
+      {onWatch && (
+        <button
+          type="button"
+          className="btn manga-menu-action-btn manga-menu-watch-folder-btn"
+          onClick={onWatch}
+        >
+          <FolderSync size={16} /> {watching ? 'Stop watching folder' : 'Watch for new chapters'}
+        </button>
+      )}
+      <button type="button" className="btn manga-menu-action-btn edit-manga-btn" onClick={onEdit}>
+        <Pencil size={16} /> Edit manga
+      </button>
+      <button type="button" className="btn manga-menu-action-btn manga-queue-btn" onClick={onQueue}>
+        <BookOpen size={16} /> {queued ? 'Remove from reading queue' : 'Add to reading queue'}
+      </button>
+      <button
+        type="button"
+        className="btn manga-menu-action-btn manga-menu-organize-btn"
+        onClick={onOrganize}
+      >
+        <Tags size={16} /> Tags and collections
+      </button>
       <button
         type="button"
         className="btn manga-menu-action-btn manga-menu-mark-read-btn"

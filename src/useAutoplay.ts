@@ -6,7 +6,7 @@ import {
   type SetStateAction,
   type MutableRefObject,
 } from 'react';
-import type { Settings, Manga } from './model';
+import type { Settings } from './model';
 import type { PageOffset } from './model';
 import { errorMessage, type SaveProgressResult } from './data';
 
@@ -15,7 +15,7 @@ export interface UseAutoplayOptions {
   ready: boolean;
   prepared: number | null;
   ci: number;
-  manga: Manga;
+  nextChapterIndex?: number;
   settings: Settings;
   offsets: MutableRefObject<PageOffset[]>;
   groupsRef: MutableRefObject<number[][]>;
@@ -51,7 +51,7 @@ export function useAutoplay({
   ready,
   prepared,
   ci,
-  manga,
+  nextChapterIndex,
   settings,
   offsets,
   groupsRef,
@@ -103,8 +103,8 @@ export function useAutoplay({
       };
 
       const action = latest.current.s.endAction;
-      if (action === 'next' && ci < manga.chapters.length - 1)
-        handleTransition(actions.current.goChapter(ci + 1, true));
+      if (action === 'next' && nextChapterIndex !== undefined)
+        handleTransition(actions.current.goChapter(nextChapterIndex, true));
       else if (action === 'replay') handleTransition(actions.current.goChapter(ci, true));
       else {
         setPlaying(false);
@@ -167,7 +167,7 @@ export function useAutoplay({
 
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [playing, allowed, ready, prepared, ci, settings.mode, settings.seconds]);
+  }, [playing, allowed, ready, prepared, ci, nextChapterIndex, settings.mode, settings.seconds]);
 
   return {
     playing,

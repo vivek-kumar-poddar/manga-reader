@@ -158,6 +158,8 @@ pub fn handle_mangaimg_request(app: &AppHandle, req: Request<Vec<u8>>) -> Respon
 
         match page_params.transform.as_str() {
             "raw" | "full" | "original" => resolved,
+            "bookmark" => crate::commands::image::generate_bookmark_preview(app, &resolved)
+                .unwrap_or(resolved),
             "thumb" => {
                 match crate::commands::image::generate_image_variant_direct(
                     app, &resolved, 768, 768,

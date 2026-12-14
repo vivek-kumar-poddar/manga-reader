@@ -4,6 +4,7 @@
 }
 [role='dialog'] {
   scrollbar-color: color-mix(in srgb, var(--muted) 52%, var(--surface)) transparent;
+  box-shadow: 0 18px 56px 18px rgb(0 0 0 / 32%);
 }
 
 :where(.shortcuts-modal, .settings-panel, .chapter-end) {
@@ -28,6 +29,7 @@
   position: fixed;
   inset: 0;
   background: rgb(0 0 0 / 40%);
+  backdrop-filter: blur(8px);
   z-index: 50;
 }
 
@@ -167,7 +169,6 @@
   height: min(44rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
   background: var(--page);
   border-radius: var(--radius);
-  box-shadow: var(--box-shadow);
   overflow: hidden;
   overflow-wrap: anywhere;
   container-type: inline-size;
@@ -348,7 +349,6 @@
   width: min(620px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   overflow: auto;
-  box-shadow: var(--box-shadow);
 }
 
 .import-modal {

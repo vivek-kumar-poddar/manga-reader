@@ -100,6 +100,10 @@
     align-self: flex-end;
   }
 
+  .shelf-actions .shelf-sort .dropdown-trigger {
+    min-width: 0;
+  }
+
   .manga-details,
   .library-main.collection-page {
     padding: 16px 18px 40px;

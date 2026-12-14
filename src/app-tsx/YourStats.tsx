@@ -5,8 +5,9 @@ import { DialogTabs } from '../ImportDialogs';
 import { getPersonalStats, resetPersonalStats } from '../personalTracker';
 import { useApp } from './AppContext';
 import { Cover } from './Cover';
+import { ReadingHistory } from './ReadingHistory';
 
-const tabs = ['Overview', 'By manga', 'App time'];
+const tabs = ['Overview', 'By manga', 'App time', 'History'];
 const number = new Intl.NumberFormat();
 
 function duration(ms: number) {
@@ -117,8 +118,8 @@ function StatsPanel() {
                     </Dialog.Close>
                   </div>
                   <Dialog.Description>
-                    This clears your tracked pages and time. Your library, bookmarks, and reading
-                    progress stay intact.
+                    This clears your tracked pages, time, and history. Your library, bookmarks, and
+                    reading progress stay intact.
                   </Dialog.Description>
                   {resetError && <p role="alert">Could not reset your stats. Please try again.</p>}
                   <div className="button-row">
@@ -201,7 +202,7 @@ function StatsPanel() {
           ) : (
             <p className="stats-note">Open a manga to start tracking your reading.</p>
           )
-        ) : (
+        ) : tab === 2 ? (
           <>
             <Metrics
               items={[
@@ -215,6 +216,8 @@ function StatsPanel() {
               time after five minutes without interaction.
             </p>
           </>
+        ) : (
+          <ReadingHistory days={stats.days} history={stats.history} duration={duration} />
         )}
       </div>
     </>
