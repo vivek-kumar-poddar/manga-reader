@@ -1,9 +1,10 @@
 import { clearReadingTime } from '../readingTime';
 import { downloadBlob } from '../downloadBlob';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, BookOpen, Palette, HardDrive, Info, Server } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { BookOpen, Palette, HardDrive, Info, Server } from 'lucide-react';
 import { useApp } from '../app-tsx';
+import { PageBack } from '../app-tsx/PageBack';
+import { PageTabs } from '../app-tsx/PageTabs';
 import { WebHeader } from '../app-tsx/WebHeader';
 import { limits, assertAtMost, withinTime } from '../limits';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
@@ -33,8 +34,6 @@ const tabIcons = {
 
 export default function SettingsPage() {
   const { settings: s, setSettings, notify, refresh, library } = useApp();
-  const navigate = useNavigate();
-  const { state } = useLocation();
   const [tab, setTab] = useState<TabName>('Reading');
   const [usage, setUsage] = useState<StorageEstimate | null>(null);
   const [nativeStats, setNativeStats] = useState<StorageStats | null>(null);
@@ -74,12 +73,6 @@ export default function SettingsPage() {
       void updateStorage();
     }
   }, [tab, library]);
-
-  function selectTab(next: TabName) {
-    if (next === tab) return;
-    setTab(next);
-    window.scrollTo(0, 0);
-  }
 
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setSettings({ ...s, [key]: value });
@@ -154,103 +147,42 @@ export default function SettingsPage() {
             </h1>
             <p>Preferences save automatically.</p>
           </div>
-          {state?.backToPreviousPage === true ? (
-            <button
-              className="btn secondary back-from-settings-btn"
-              type="button"
-              onClick={() => navigate(-1)}
-            >
-              <ArrowLeft aria-hidden="true" /> Back
-            </button>
-          ) : (
-            <Link className="btn secondary back-from-settings-btn" to="/">
-              <ArrowLeft aria-hidden="true" /> Home
-            </Link>
-          )}
+          <PageBack />
         </header>
-        <div className="settings-panel settings-page-panel">
-          <div className="settings-tabs" role="tablist" aria-label="Settings categories">
-            {tabs.map((name, i) => {
-              const Icon = tabIcons[name];
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-label={name}
-                  title={name}
-                  className="btn settings-tab-btn"
-                  id={'settings-tab-' + name}
-                  aria-controls={'settings-panel-' + name}
-                  aria-selected={tab === name}
-                  tabIndex={tab === name ? 0 : -1}
-                  onClick={() => selectTab(name)}
-                  onKeyDown={(e) => {
-                    let next = i;
-                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown')
-                      next = (i + 1) % tabs.length;
-                    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
-                      next = (i + tabs.length - 1) % tabs.length;
-                    else if (e.key === 'Home') next = 0;
-                    else if (e.key === 'End') next = tabs.length - 1;
-                    else return;
-                    e.preventDefault();
-                    selectTab(tabs[next]);
-                    document
-                      .getElementById('settings-tab-' + tabs[next])
-                      ?.focus({ preventScroll: true });
-                  }}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>{name}</span>
-                </button>
-              );
-            })}
-          </div>
-          {tabs.map((name) => (
-            <div
-              key={name}
-              className="settings-tab-body"
-              role="tabpanel"
-              id={'settings-panel-' + name}
-              aria-labelledby={'settings-tab-' + name}
-              hidden={tab !== name}
-              tabIndex={0}
-            >
-              {tab === name && name === 'Reading' && (
-                <ReadingTab settings={s} setSettings={setSettings} change={change} />
-              )}
-              {tab === name && name === 'Appearance' && (
-                <AppearanceTab
-                  settings={s}
-                  setSettings={setSettings}
-                  change={change}
-                  notify={notify}
-                />
-              )}
-              {tab === name && name === 'Storage' && (
-                <StorageTab
-                  nativeStats={nativeStats}
-                  usage={usage}
-                  library={library}
-                  storageError={storageError}
-                  updateStorage={updateStorage}
-                  exportData={exportData}
-                  importData={importData}
-                  importFromDialog={importFromDialog}
-                  clear={clear}
-                  confirmAction={confirmAction}
-                  setConfirmAction={setConfirmAction}
-                  clearing={clearing}
-                  notify={notify}
-                  inputRef={input}
-                />
-              )}
-              {tab === name && name === 'Server' && <ServerTab />}
-              {tab === name && name === 'About' && <AboutTab />}
-            </div>
-          ))}
-        </div>
+        <PageTabs
+          tabs={tabs}
+          icons={tabIcons}
+          label="Settings categories"
+          value={tab}
+          onChange={setTab}
+        >
+          {tab === 'Reading' && (
+            <ReadingTab settings={s} setSettings={setSettings} change={change} />
+          )}
+          {tab === 'Appearance' && (
+            <AppearanceTab settings={s} setSettings={setSettings} change={change} notify={notify} />
+          )}
+          {tab === 'Storage' && (
+            <StorageTab
+              nativeStats={nativeStats}
+              usage={usage}
+              library={library}
+              storageError={storageError}
+              updateStorage={updateStorage}
+              exportData={exportData}
+              importData={importData}
+              importFromDialog={importFromDialog}
+              clear={clear}
+              confirmAction={confirmAction}
+              setConfirmAction={setConfirmAction}
+              clearing={clearing}
+              notify={notify}
+              inputRef={input}
+            />
+          )}
+          {tab === 'Server' && <ServerTab />}
+          {tab === 'About' && <AboutTab />}
+        </PageTabs>
       </main>
     </>
   );

@@ -1,14 +1,14 @@
-.library-main.settings-page {
+.library-main:is(.settings-page, .stats-page) {
   padding-bottom: clamp(1.6rem, 4vw, 3.2rem);
 }
 
-.settings-page-heading {
+:is(.settings-page-heading, .stats-page-heading) {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
 }
 
-.settings-page-panel {
+.page-tab-layout {
   display: grid;
   grid-template-areas: 'tabs content';
   grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
@@ -17,7 +17,7 @@
   overflow-wrap: anywhere;
 }
 
-.settings-tabs {
+.page-tabs {
   grid-area: tabs;
   position: sticky;
   top: calc(var(--desktop-titlebar-height, 0px) + 1rem);
@@ -29,7 +29,7 @@
   box-shadow: var(--box-shadow);
 }
 
-.settings-tab-btn {
+.page-tab-btn {
   padding: 0.72em 0.85em;
   justify-content: flex-start;
   gap: 0.65em;
@@ -38,23 +38,21 @@
   text-align: start;
 }
 
-.settings-tab-btn svg {
+.page-tab-btn svg {
   flex: none;
 }
 
-.settings-tab-btn[aria-selected='true'] {
+.page-tab-btn[aria-selected='true'] {
   background: var(--control);
   color: var(--text);
   font-weight: 600;
 }
 
-.settings-page-panel .settings-tab-body {
+.page-tab-layout .settings-tab-body {
   grid-area: content;
-  padding: 0;
-  overflow: visible;
 }
 
-.settings-page-panel .settings-tab-body section {
+.page-tab-layout .settings-tab-body section {
   box-shadow: var(--box-shadow);
 }
 
@@ -63,18 +61,18 @@
 }
 
 @container (width < 48rem) {
-  .settings-page-panel {
+  .page-tab-layout {
     grid-template-areas: 'tabs' 'content';
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .settings-tabs {
+  .page-tabs {
     position: static;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
     padding: 0.45rem;
   }
 
-  .settings-tab-btn {
+  .page-tab-btn {
     justify-content: center;
     padding: 0.5em 0.38em;
   }

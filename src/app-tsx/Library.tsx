@@ -12,13 +12,14 @@ import {
   Info,
   Bookmark,
   ArrowRight,
+  ChartNoAxesColumnIncreasing,
   Server,
 } from 'lucide-react';
 import { BookmarkShelf } from '../Bookmarks';
 import Dropdown from '../Dropdown';
 import SearchField from '../SearchField';
 import DailyWelcome from '../DailyWelcome';
-import { libraryPath, mangaPath, mangaDetailsPath } from '../paths';
+import { libraryPath, mangaPath, mangaDetailsPath, statsPath } from '../paths';
 import { SupportedDialog, Modal } from '../ImportDialogs';
 import { APP_VERSION } from '../updates';
 import { desktopAPI } from '../tauriBridge';
@@ -39,7 +40,6 @@ import { CardMenu } from './CardMenu';
 import { DateTooltip, formatAddedDate } from './DateTooltip';
 import { CalendarIcon, UploadIcon, AddMangaIcon } from './Icons';
 import { useTrackerEnabled } from '../personalTracker';
-import { YourStats } from './YourStats';
 import { OrganizeTitle } from './OrganizeTitle';
 import { EditManga } from './EditManga';
 import { ReadingQueue } from './ReadingQueue';
@@ -379,7 +379,15 @@ export function Library({
                     Cancel import
                   </button>
                 )}
-                {trackerEnabled && <YourStats />}
+                {trackerEnabled && (
+                  <Link
+                    className="btn secondary your-stats-btn"
+                    to={statsPath}
+                    state={{ backToPreviousPage: true }}
+                  >
+                    <ChartNoAxesColumnIncreasing aria-hidden="true" /> Your Stats
+                  </Link>
+                )}
                 {library.length > 0 && (
                   <button
                     type="button"

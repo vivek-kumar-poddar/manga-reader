@@ -1,40 +1,6 @@
-.tabbed-modal.stats-modal {
-  grid-template-columns: minmax(0, 1fr);
-  width: min(46rem, calc(100% - 24px));
-  height: min(34rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
-}
-
-.tabbed-modal.stats-modal:has(.reading-history) {
-  height: min(44rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
-}
-
 .stats-header-actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 0.6rem;
-}
-
-.stats-reset-overlay {
-  z-index: 52;
-}
-
-.shortcuts-modal.stats-reset-modal {
-  z-index: 53;
-}
-
-.stats-tabs {
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-  padding: 0.65rem 1.15rem;
-  overflow-x: auto;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.stats-tabs button {
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 
 .stats-metrics {
@@ -48,6 +14,7 @@
   padding: 1rem 1.15rem;
   border-radius: var(--radius);
   background: var(--surface);
+  box-shadow: var(--box-shadow);
 }
 
 .stats-metrics dt,
@@ -113,8 +80,16 @@
   gap: 0.5rem 0.75rem;
 }
 
-.stats-tab-body .reading-history-heading h3 {
+.reading-history-heading h2 {
   margin: 0;
+  font-size: max(17px, 1.15rem);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.reading-activity-heading {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--surface) 88%, var(--muted));
 }
 
 .reading-period {
@@ -277,26 +252,12 @@
 }
 
 @container (width < 26rem) {
-  .stats-modal .dialog-heading {
-    gap: 0.5rem;
+  .reading-activity-heading {
+    padding-inline: 0.5rem;
   }
 
-  .stats-reset-btn svg {
-    display: none;
-  }
-
-  .stats-tabs {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr);
-    gap: 0.15rem;
-    padding-inline: 0.3rem;
-  }
-
-  .stats-tabs button {
-    min-width: 0;
-    padding-inline: 0.16em;
-    font-size: max(14px, 0.9rem);
-    white-space: normal;
+  .reading-period .reading-period-button {
+    padding-inline: 0.4em;
   }
 
   .reading-history-table {
@@ -306,6 +267,10 @@
   .reading-history-sort {
     gap: 0.25em;
     padding-inline: 0.3em;
+  }
+
+  .reading-activity-table thead th:first-child {
+    width: 40%;
   }
 
   .chapter-history-table thead th:first-child {

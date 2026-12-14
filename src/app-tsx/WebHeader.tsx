@@ -10,7 +10,7 @@ export function WebHeader({
   manga,
   onOpenSettings,
 }: {
-  page: 'library' | 'collection' | 'bookmarks' | 'manga-details' | 'settings';
+  page: 'library' | 'collection' | 'bookmarks' | 'manga-details' | 'settings' | 'stats';
   manga?: { title: string; slug?: string };
   onOpenSettings?: () => void;
 }) {

@@ -39,7 +39,7 @@ import {
 import { AppContext } from './app-tsx/AppContext';
 import { Library } from './app-tsx/Library';
 import { DesktopTitleBar } from './app-tsx/DesktopTitleBar';
-import { libraryPath, settingsPath } from './paths';
+import { libraryPath, settingsPath, statsPath } from './paths';
 import { clearMangaReaderPreferences } from './reader-tsx/mangaReaderPreferences';
 import { clearTitleOrganization } from './app-tsx/titleOrganization';
 import { useWatchedFolders } from './app-tsx/watchedFolders';
@@ -55,6 +55,7 @@ import { useServerLibraryEnabled } from './opds/preferences';
 const Reader = lazy(() => import('./Reader'));
 const MangaDetails = lazy(() => import('./MangaDetails'));
 const SettingsPage = lazy(() => import('./settingspanel-tsx'));
+const YourStatsPage = lazy(() => import('./app-tsx/YourStatsPage'));
 
 export default function App() {
   usePersonalTracker();
@@ -74,6 +75,7 @@ export default function App() {
   const onSettingsPage = Boolean(matchPath(settingsPath, pathname));
   const readerOpen =
     !onSettingsPage &&
+    !matchPath(statsPath, pathname) &&
     (matchPath('/read/:mangaId', pathname) || matchPath('/:slug/:chapterSegment', pathname));
   const activeLocation = useRef(locationKey);
   const openingSettings = useRef<string | null>(null);
@@ -531,6 +533,7 @@ export default function App() {
             <Route path="/" element={home} />
             <Route path="/index.html" element={home} />
             <Route path={settingsPath} element={<SettingsPage />} />
+            <Route path={statsPath} element={<YourStatsPage />} />
             <Route
               path={libraryPath}
               element={<Library key="collection" {...libraryProps} collectionOnly />}

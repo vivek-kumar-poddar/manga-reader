@@ -92,28 +92,28 @@ export function ReadingHistory({
 
   return (
     <div className="reading-history">
-      <div className="reading-history-heading">
-        <h3 id={activityHeading}>Reading activity</h3>
-        <div className="reading-period" role="group" aria-label="Reading activity period">
-          <button
-            type="button"
-            className="btn reading-period-button"
-            aria-pressed={!weekly}
-            onClick={() => setWeekly(false)}
-          >
-            Daily
-          </button>
-          <button
-            type="button"
-            className="btn reading-period-button"
-            aria-pressed={weekly}
-            onClick={() => setWeekly(true)}
-          >
-            Weekly
-          </button>
-        </div>
-      </div>
       <div className="reading-history-table-wrap">
+        <div className="reading-history-heading reading-activity-heading">
+          <h2 id={activityHeading}>Reading activity</h2>
+          <div className="reading-period" role="group" aria-label="Reading activity period">
+            <button
+              type="button"
+              className="btn reading-period-button"
+              aria-pressed={!weekly}
+              onClick={() => setWeekly(false)}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              className="btn reading-period-button"
+              aria-pressed={weekly}
+              onClick={() => setWeekly(true)}
+            >
+              Weekly
+            </button>
+          </div>
+        </div>
         <table
           className="reading-history-table reading-activity-table"
           aria-labelledby={activityHeading}
@@ -157,7 +157,7 @@ export function ReadingHistory({
         </table>
       </div>
       <div className="reading-history-heading chapter-history-heading">
-        <h3 id={chaptersHeading}>Recent chapters</h3>
+        <h2 id={chaptersHeading}>Recent chapters</h2>
       </div>
       {visits.length ? (
         <div className="reading-history-table-wrap">

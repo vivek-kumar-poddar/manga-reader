@@ -13,7 +13,6 @@
   font-size: var(--dialog-text);
 }
 .shortcuts-modal > .dialog-heading,
-.settings-panel > .modal-heading,
 .chapter-end > h2 {
   border-bottom: 1px solid color-mix(in srgb, var(--page) 85%, var(--surface));
 }
@@ -157,38 +156,7 @@
   gap: 8px;
 }
 
-.tabbed-modal.settings-panel {
-  position: fixed;
-  inset: var(--desktop-titlebar-height, 0px) 0 0;
-  margin: auto;
-  z-index: 51;
-  display: grid;
-  grid-template-columns: min(12rem, 100%) minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
-  width: min(56rem, calc(100% - 24px));
-  height: min(44rem, calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px));
-  background: var(--page);
-  border-radius: var(--radius);
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  container-type: inline-size;
-}
-.modal-heading {
-  grid-column: 1/-1;
-  padding: 1.35rem 1.6rem;
-  background: var(--surface);
-}
-
-.modal-heading p {
-  font-size: max(14px, 0.93rem);
-  color: var(--muted);
-}
 .settings-tab-body {
-  grid-row: 3;
-  padding: 1.15rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
   min-width: 0;
 }
 .settings-tab-body section {
@@ -205,16 +173,6 @@
 .settings-panel .button-row {
   max-width: 100%;
 }
-@container (width < 50rem) {
-  .modal-heading {
-    grid-row: 1;
-    padding: 1rem;
-  }
-  .settings-tab-body {
-    grid-column: 1/-1;
-    grid-row: 3;
-  }
-}
 @container (width < 39rem) {
   .settings-panel .setting-row,
   .settings-panel .setting-row.setting-row-actions {
@@ -228,7 +186,6 @@
   .settings-panel .setting-control .button-row {
     justify-content: flex-start;
   }
-  .settings-tab-body,
   .settings-tab-body section {
     padding: 0.8rem;
   }
@@ -777,24 +734,7 @@
 }
 
 @container (width < 21rem) {
-  .modal-heading {
-    padding: 0.6rem 0.8rem;
-  }
-  .modal-heading p {
-    font-size: max(14px, 0.8rem);
-  }
   .settings-tab-body section {
     padding: 0.55rem;
-  }
-  .settings-tab-body {
-    padding: 0.45rem;
-  }
-}
-@media (max-height: 480px) {
-  .modal-heading p {
-    display: none;
-  }
-  .modal-heading {
-    padding-block: 0.3rem;
   }
 }
