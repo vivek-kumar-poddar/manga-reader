@@ -90,3 +90,8 @@ export function importStatus<Completed extends ImportCompletion>(
     isBusy: foreground.status === 'discovering' || activeImports > 0,
   };
 }
+
+export interface ImportCallbacks {
+  onRefresh: () => Promise<void>;
+  onNotify: (message: string) => void;
+}

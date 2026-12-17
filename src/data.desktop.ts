@@ -1,14 +1,4 @@
-export { defaults } from './model';
-export type {
-  Directory,
-  Page,
-  Position,
-  Chapter,
-  Manga,
-  Summary,
-  Progress,
-  Settings,
-} from './model';
+export * from './data.shared';
 
 export { matchingPosition, validateBackup, parseSettings } from './desktop/validation';
 
@@ -25,9 +15,7 @@ export {
   addBookmark,
   removeBookmark,
   setBookmarkNote,
-  broadcastSync,
   deleteManga,
-  onMangaDelete,
   clearLibrary,
   exportBackup,
   exportBackupBlob,
@@ -41,21 +29,11 @@ export {
   ensureLibraryMigrated,
   errorMessage,
   fileFor,
-  clearDirHandleCache,
-  accessCache,
-  getAccessCacheEntry,
-  setAccessCacheEntry,
-  pruneExpiredAccessCache,
-  ACCESS_CACHE_TTL_MS,
-  ACCESS_CACHE_MAX_ENTRIES,
   access,
   sessionFiles,
-  type SaveProgressResult,
 } from './desktop/storageClient';
 
-export { clearImageQueue } from './imageQueue';
 export { getManga as getMangaForBookmarks } from './desktop/storageClient';
-export { clearObjectUrlPool } from './objectUrlPool';
 
 export {
   fromDesktopFolder,
@@ -72,10 +50,5 @@ export {
   scheduleBackground,
   resumeBackground,
   refreshFolder,
-  type Issue,
-  type ScanState,
   type ScanOptions,
-  type PrepareChapterOptions,
-  type ChapterPreview,
-  type Source,
 } from './desktop/importScanClient';

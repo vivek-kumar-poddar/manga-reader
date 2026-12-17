@@ -1,8 +1,16 @@
+import { clampPlaybackSeconds } from './playbackSettings';
 import { defaults, type Settings } from './model';
 
 export function parseSharedSettings(value: Record<string, unknown>) {
   const { shelfSort, theme, layout } = value;
   return {
+    mode: value.mode === 'continuous' || value.mode === 'single' ? value.mode : defaults.mode,
+    direction:
+      value.direction === 'ltr' || value.direction === 'rtl' ? value.direction : defaults.direction,
+    seconds:
+      typeof value.seconds === 'number' && Number.isFinite(value.seconds)
+        ? clampPlaybackSeconds(value.seconds)
+        : defaults.seconds,
     ...(shelfSort === 'recent' ||
     shelfSort === 'title' ||
     shelfSort === 'added' ||
@@ -26,4 +34,8 @@ export function parseSharedSettings(value: Record<string, unknown>) {
         ? value.confirmDelete
         : (defaults.confirmDelete ?? false),
   } satisfies Partial<Settings>;
+}
+
+export function parseEndAction(value: unknown, fallback: Settings['endAction']) {
+  return value === 'stop' || value === 'replay' || value === 'next' ? value : fallback;
 }

@@ -94,6 +94,24 @@ fn test_natural_order_chapters() {
 }
 
 #[test]
+fn natural_order_handles_padding_and_unbounded_numbers() {
+    let names = [
+        "第0話",
+        "第00話",
+        "第2話",
+        "第02話",
+        "第10話",
+        "第340282366920938463463374607431768211455話",
+        "第340282366920938463463374607431768211456話",
+        "第0340282366920938463463374607431768211456話",
+    ];
+    for pair in names.windows(2) {
+        assert_eq!(natural_order(pair[0], pair[1]), Ordering::Less);
+        assert_eq!(natural_order(pair[1], pair[0]), Ordering::Greater);
+    }
+}
+
+#[test]
 fn test_natural_order_categories() {
     assert_eq!(natural_order("Prologue", "Chapter 1"), Ordering::Less);
     assert_eq!(natural_order("Opening", "Chapter 1"), Ordering::Less);

@@ -1,4 +1,4 @@
-import { limits } from './limits';
+import { limits } from './limits.ts';
 
 export interface ImageTaskOptions {
   key: string;
@@ -21,7 +21,6 @@ interface QueuedItem {
   primaryRun: (signal: AbortSignal) => Promise<void>;
   subscribers: Map<number, Subscriber>;
   controller: AbortController;
-  canceled: boolean;
 }
 
 let mobileQuery: MediaQueryList | null = null;
@@ -114,19 +113,10 @@ export class ImageQueue {
     const subId = ++this.nextSubscriberId;
     const sub: Subscriber = { onComplete, onError };
 
-    const existingWaiting = this.waiting.get(key);
-    if (existingWaiting) {
-      existingWaiting.subscribers.set(subId, sub);
-      if (priority > existingWaiting.priority) {
-        existingWaiting.priority = priority;
-        this.queueDirty = true;
-      }
-      return () => this.cancelSubscriber(key, subId);
-    }
-
-    const existingInFlight = this.inFlight.get(key);
-    if (existingInFlight && !existingInFlight.canceled) {
-      existingInFlight.subscribers.set(subId, sub);
+    const existing = this.waiting.get(key) ?? this.inFlight.get(key);
+    if (existing && !existing.controller.signal.aborted) {
+      existing.subscribers.set(subId, sub);
+      if (priority > existing.priority) this.reprioritize(key, priority);
       return () => this.cancelSubscriber(key, subId);
     }
 
@@ -140,7 +130,6 @@ export class ImageQueue {
       primaryRun: run,
       subscribers: new Map([[subId, sub]]),
       controller: new AbortController(),
-      canceled: false,
     };
 
     this.queue.push(item);
@@ -152,54 +141,22 @@ export class ImageQueue {
   }
 
   private cancelSubscriber(key: string, subId: number): void {
-    const waitingItem = this.waiting.get(key);
-    if (waitingItem) {
-      waitingItem.subscribers.delete(subId);
-      if (waitingItem.subscribers.size === 0) {
-        this.waiting.delete(key);
-        waitingItem.canceled = true;
-        waitingItem.controller.abort();
-        const index = this.queue.indexOf(waitingItem);
-        if (index >= 0) {
-          this.queue.splice(index, 1);
-        }
-      }
-      return;
-    }
-
-    const running = this.inFlight.get(key);
-    if (running) {
-      running.subscribers.delete(subId);
-      if (running.subscribers.size === 0) {
-        running.canceled = true;
-        running.controller.abort();
-      }
-    }
+    const item = this.waiting.get(key) ?? this.inFlight.get(key);
+    if (item?.subscribers.delete(subId) && !item.subscribers.size) this.cancel(key);
   }
 
   cancel(key: string): void {
-    const waitingItem = this.waiting.get(key);
-    if (waitingItem) {
-      this.waiting.delete(key);
-      waitingItem.canceled = true;
-      waitingItem.controller.abort();
-      const index = this.queue.indexOf(waitingItem);
-      if (index >= 0) {
-        this.queue.splice(index, 1);
-      }
-      return;
+    const item = this.waiting.get(key) ?? this.inFlight.get(key);
+    if (!item) return;
+    if (this.waiting.delete(key)) {
+      const index = this.queue.indexOf(item);
+      if (index >= 0) this.queue.splice(index, 1);
     }
-
-    const running = this.inFlight.get(key);
-    if (running) {
-      running.canceled = true;
-      running.controller.abort();
-    }
+    item.controller.abort();
   }
 
   clear(): void {
     for (const item of this.queue) {
-      item.canceled = true;
       item.controller.abort();
     }
     this.queue.length = 0;
@@ -207,7 +164,6 @@ export class ImageQueue {
     this.queueDirty = false;
 
     for (const running of this.inFlight.values()) {
-      running.canceled = true;
       running.controller.abort();
     }
   }
@@ -236,7 +192,7 @@ export class ImageQueue {
 
       this.waiting.delete(item.key);
 
-      if (item.canceled || item.subscribers.size === 0) {
+      if (item.controller.signal.aborted || item.subscribers.size === 0) {
         continue;
       }
 
@@ -245,10 +201,10 @@ export class ImageQueue {
 
       void (async () => {
         try {
-          if (!item.canceled && !item.controller.signal.aborted) {
+          if (!item.controller.signal.aborted) {
             await item.primaryRun(item.controller.signal);
 
-            if (!item.canceled && !item.controller.signal.aborted) {
+            if (!item.controller.signal.aborted) {
               for (const sub of Array.from(item.subscribers.values())) {
                 try {
                   sub.onComplete?.();

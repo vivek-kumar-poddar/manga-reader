@@ -1,3 +1,4 @@
+import { TabList } from '../TabList';
 import { useId, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -28,40 +29,16 @@ export function PageTabs<Name extends string>({
 
   return (
     <div className={inline ? 'inline-tab-layout' : 'settings-panel page-tab-layout'}>
-      <div className={inline ? 'inline-tabs' : 'page-tabs'} role="tablist" aria-label={label}>
-        {tabs.map((name, i) => {
-          const Icon: LucideIcon = icons[name];
-          return (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              className="btn page-tab-btn"
-              id={`${id}-tab-${i}`}
-              aria-controls={`${id}-panel-${i}`}
-              aria-selected={value === name}
-              tabIndex={value === name ? 0 : -1}
-              onClick={() => selectTab(name)}
-              onKeyDown={(event) => {
-                let next;
-                if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
-                  next = (i + 1) % tabs.length;
-                else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-                  next = (i + tabs.length - 1) % tabs.length;
-                else if (event.key === 'Home') next = 0;
-                else if (event.key === 'End') next = tabs.length - 1;
-                else return;
-                event.preventDefault();
-                selectTab(tabs[next]);
-                document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
-              }}
-            >
-              <Icon aria-hidden="true" />
-              <span>{name}</span>
-            </button>
-          );
-        })}
-      </div>
+      <TabList
+        id={id}
+        className={inline ? 'inline-tabs' : 'page-tabs'}
+        label={label}
+        names={tabs}
+        icons={tabs.map((name) => icons[name])}
+        value={tabs.indexOf(value)}
+        onChange={(index) => selectTab(tabs[index])}
+        variant="page"
+      />
       {tabs.map((name, i) => (
         <div
           key={name}

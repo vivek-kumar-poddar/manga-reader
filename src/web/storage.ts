@@ -70,37 +70,23 @@ export type { SourceFile } from '../importTypes';
 
 export const sessionFiles = new Map<string, Map<string, SourceFile>>();
 
-import { onMangaDelete, notifyDelete, subscribeStorageSync, broadcastSync } from '../sync';
-onMangaDelete(forgetOfflineCopies);
 import {
-  type AccessCacheEntry,
-  ACCESS_CACHE_TTL_MS,
-  ACCESS_CACHE_MAX_ENTRIES,
+  onMangaDelete,
+  notifyDelete,
+  subscribeStorageSync,
+  broadcastSync,
+  type SaveProgressResult,
+} from '../sync';
+import {
   dirHandleCache,
-  accessCache,
+  cacheDirectory,
   accessInFlight,
   getAccessCacheEntry,
   setAccessCacheEntry,
-  pruneExpiredAccessCache,
-  clearAccessCache,
   clearDirHandleCache,
 } from '../dirCache';
 
-export {
-  onMangaDelete,
-  notifyDelete,
-  broadcastSync,
-  type AccessCacheEntry,
-  ACCESS_CACHE_TTL_MS,
-  ACCESS_CACHE_MAX_ENTRIES,
-  dirHandleCache,
-  accessCache,
-  getAccessCacheEntry,
-  setAccessCacheEntry,
-  pruneExpiredAccessCache,
-  clearAccessCache,
-  clearDirHandleCache,
-};
+onMangaDelete(forgetOfflineCopies);
 
 let activeRepo: LibraryRepo | null = null;
 let cachedSummaries: Summary[] | null = null;
@@ -108,7 +94,6 @@ let cachedBookmarkedMangaIds: Set<string> | null = null;
 let cachedMangaBookmarkedIds: Set<string> | null = null;
 let bookmarkCachePromise: Promise<void> | null = null;
 let bookmarkGeneration = 0;
-const MAX_CACHED_DIR_HANDLES = 500;
 
 export function invalidateSummaryCache(): void {
   cachedSummaries = null;
@@ -445,8 +430,6 @@ export async function saveMangaIdb(m: Manga, expected?: Manga): Promise<void> {
 
   broadcastSync({ type: 'library', id: m.id });
 }
-
-export type SaveProgressResult = 'saved' | 'stale' | 'missing';
 
 export async function saveProgressIdb(
   m: Manga,
@@ -1093,19 +1076,11 @@ export async function fileFor(m: Manga, p: Page): Promise<File> {
               limits.ioTimeoutMs,
               'Opening folder',
             );
-            if (dirHandleCache.size >= MAX_CACHED_DIR_HANDLES) {
-              const oldest = dirHandleCache.keys().next().value;
-              if (oldest) dirHandleCache.delete(oldest);
-            }
-            dirHandleCache.set(subKey, subHandle);
+            cacheDirectory(subKey, subHandle);
           }
           currHandle = subHandle;
         }
-        if (dirHandleCache.size >= MAX_CACHED_DIR_HANDLES) {
-          const oldest = dirHandleCache.keys().next().value;
-          if (oldest) dirHandleCache.delete(oldest);
-        }
-        dirHandleCache.set(cacheKey, currHandle);
+        cacheDirectory(cacheKey, currHandle);
         h = currHandle;
       }
       if (!h) throw new Error('Directory handle unavailable');

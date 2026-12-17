@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import {
   describeShortcut,
   saveReaderBindings,
@@ -102,7 +102,7 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
       <div className="button-row">
         <button
           type="button"
-          className="btn secondary"
+          className="btn delete"
           onClick={() => {
             try {
               saveReaderBindings();

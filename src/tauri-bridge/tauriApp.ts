@@ -1,5 +1,5 @@
 import { Channel, Resource, invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { listenToPayload } from './events';
 import { invokeCommand, releaseFailedChannel } from './runtime';
 import type {
   DesktopUpdateInfo,
@@ -43,60 +43,23 @@ export function onDragDrop(callback: (paths: string[]) => void): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
-  let unlistenNative: (() => void) | undefined;
-  let unlistenTauri: (() => void) | undefined;
-  let active = true;
-
   if (typeof (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ !== 'object') {
     (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
       unregisterListener: () => {},
     };
   }
 
-  void listen<string[]>('native-drag-drop', (event) => {
-    if (!active) return;
-    const paths = event.payload;
-    if (Array.isArray(paths) && paths.length > 0) {
-      callback(paths);
-    }
-  })
-    .then((un) => {
-      if (!active) {
-        try {
-          void un();
-        } catch {}
-      } else {
-        unlistenNative = un;
-      }
-    })
-    .catch(() => {});
+  function handlePaths(paths?: string[]) {
+    if (Array.isArray(paths) && paths.length) callback(paths);
+  }
 
-  void listen<{ paths?: string[] }>('tauri://drag-drop', (event) => {
-    if (!active) return;
-    const paths = event.payload?.paths;
-    if (Array.isArray(paths) && paths.length > 0) {
-      callback(paths);
-    }
-  })
-    .then((un) => {
-      if (!active) {
-        try {
-          void un();
-        } catch {}
-      } else {
-        unlistenTauri = un;
-      }
-    })
-    .catch(() => {});
-
+  const stopNative = listenToPayload<string[]>('native-drag-drop', handlePaths);
+  const stopTauri = listenToPayload<{ paths?: string[] }>('tauri://drag-drop', (payload) =>
+    handlePaths(payload?.paths),
+  );
   return () => {
-    active = false;
-    try {
-      unlistenNative?.();
-    } catch {}
-    try {
-      unlistenTauri?.();
-    } catch {}
+    stopNative();
+    stopTauri();
   };
 }
 

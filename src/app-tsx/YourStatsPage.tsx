@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
-import { BookOpen, ChartNoAxesColumnIncreasing, Clock, History, RotateCcw, X } from 'lucide-react';
+import { PageTitle } from './PageTitle';
+import { useEffect, useState } from 'react';
+import { ConfirmButton } from '../ConfirmButton';
+import { BookOpen, ChartNoAxesColumnIncreasing, Clock, History, RotateCcw } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { getPersonalStats, resetPersonalStats, useTrackerEnabled } from '../personalTracker';
 import { useApp } from './AppContext';
@@ -43,19 +44,9 @@ function Metrics({ items }: { items: [string, string][] }) {
 
 function StatsPage() {
   const { library } = useApp();
-  const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<TabName>('Overview');
   const [stats, setStats] = useState<Awaited<ReturnType<typeof getPersonalStats>>>();
   const [loadError, setLoadError] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [resetting, setResetting] = useState(false);
-  const [resetError, setResetError] = useState(false);
-
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  }, []);
-
   useEffect(() => {
     let live = true;
     async function load() {
@@ -78,18 +69,9 @@ function StatsPage() {
   }, []);
 
   async function reset() {
-    setResetting(true);
-    setResetError(false);
-    try {
-      await resetPersonalStats();
-      setStats(await getPersonalStats());
-      setLoadError(false);
-      setConfirm(false);
-    } catch {
-      setResetError(true);
-    } finally {
-      setResetting(false);
-    }
+    await resetPersonalStats();
+    setStats(await getPersonalStats());
+    setLoadError(false);
   }
 
   const titles = stats?.titles ?? [];
@@ -102,61 +84,21 @@ function StatsPage() {
       <WebHeader page="stats" />
       <main className="library-main stats-page" aria-labelledby="stats-heading">
         <header className="page-heading stats-page-heading">
-          <h1 id="stats-heading" ref={heading} tabIndex={-1}>
-            Your Stats
-          </h1>
+          <PageTitle id="stats-heading">Your Stats</PageTitle>
           <div className="header-actions stats-header-actions">
-            <Dialog.Root
-              open={confirm}
-              onOpenChange={(open) => {
-                if (resetting) return;
-                setResetError(false);
-                setConfirm(open);
-              }}
+            <ConfirmButton
+              title="Reset Your Stats?"
+              description="This clears your tracked pages, time, and history. Your library, bookmarks, and reading progress stay intact."
+              confirmLabel="Reset stats"
+              pendingLabel="Resetting…"
+              closeLabel="Close reset confirmation"
+              error="Could not reset your stats. Please try again."
+              destructive
+              confirmFirst
+              onConfirm={reset}
             >
-              <Dialog.Trigger asChild>
-                <button className="btn secondary" type="button">
-                  <RotateCcw aria-hidden="true" /> Reset
-                </button>
-              </Dialog.Trigger>
-              <Dialog.Portal>
-                <Dialog.Overlay className="dialog-overlay" />
-                <Dialog.Content className="shortcuts-modal import-modal confirm-modal destructive-confirm">
-                  <div className="dialog-heading">
-                    <Dialog.Title>Reset Your Stats?</Dialog.Title>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        className="btn icon close-btn"
-                        aria-label="Close reset confirmation"
-                        disabled={resetting}
-                      >
-                        <X size={16} />
-                      </button>
-                    </Dialog.Close>
-                  </div>
-                  <Dialog.Description>
-                    This clears your tracked pages, time, and history. Your library, bookmarks, and
-                    reading progress stay intact.
-                  </Dialog.Description>
-                  {resetError && <p role="alert">Could not reset your stats. Please try again.</p>}
-                  <div className="button-row">
-                    <button
-                      className="btn delete"
-                      disabled={resetting}
-                      onClick={() => void reset()}
-                    >
-                      {resetting ? 'Resetting…' : 'Reset stats'}
-                    </button>
-                    <Dialog.Close asChild>
-                      <button className="btn secondary" disabled={resetting}>
-                        Cancel
-                      </button>
-                    </Dialog.Close>
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+              <RotateCcw aria-hidden="true" /> Reset
+            </ConfirmButton>
             <PageBack />
           </div>
         </header>

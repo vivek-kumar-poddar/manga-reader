@@ -1,8 +1,10 @@
+import { onMangaDelete, broadcastSync } from '../sync';
+import { clearDirHandleCache } from '../dirCache';
 import { prepareNativeChapter } from '../tauri-bridge/prepareNativeChapter';
 import { readSourceFile } from './readSourceFile';
 import { computeChapterIndexOrder } from './indexing/chapterOrder';
 import { chapterNameFromPath, isRootCover } from './indexing/chapterPaths';
-import { type Directory, type Page, type Manga } from '../model';
+import { pageMetadata, type Directory, type Page, type Manga } from '../model';
 import type {
   ChapterPreview,
   Issue,
@@ -31,12 +33,9 @@ import {
   fileFor,
   access,
   errorMessage,
-  onMangaDelete,
   sessionFiles,
   invalidateSummaryCache,
   invalidateBookmarkCache,
-  clearDirHandleCache,
-  broadcastSync,
 } from './storage';
 
 import { chapterComparator, naturalOrder } from './indexing/ordering';
@@ -698,15 +697,7 @@ export async function indexSource(
           read: c.read,
           position: c.position,
           bookmarks: c.bookmarks,
-          pages: (c.pages || []).map((p: any) => ({
-            name: p.name,
-            path: p.path,
-            width: p.width,
-            height: p.height,
-            size: p.size,
-            modified: p.modified,
-            dimensionsPending: p.dimensionsPending,
-          })),
+          pages: (c.pages || []).map(pageMetadata),
         })),
       };
 

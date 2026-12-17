@@ -1,9 +1,11 @@
+import { Modal } from './Modal';
+import { TabList } from './TabList';
 import type { ImportCoverSource, ImportPlan } from './importTypes';
 import { isRootCover } from './web/indexing/chapterPaths';
 import Dropdown from './Dropdown';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Folder, FileImage, ChevronDown, type LucideIcon } from 'lucide-react';
+import { X, Folder, FileImage, ChevronDown } from 'lucide-react';
 import {
   chapterGroups,
   chapterPreviews,
@@ -15,119 +17,6 @@ import {
   type ChapterPreview,
 } from './data';
 import { desktopAPI } from './tauriBridge';
-
-export function Modal({
-  open,
-  onClose,
-  title,
-  description,
-  children,
-  className,
-  restoreFocusRef,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  description?: string;
-  children: ReactNode;
-  className?: string;
-  restoreFocusRef?: React.RefObject<HTMLElement | null>;
-}) {
-  return (
-    <Dialog.Root open={open} onOpenChange={(v) => !v && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
-          onCloseAutoFocus={
-            restoreFocusRef
-              ? (event) => {
-                  if (restoreFocusRef.current) {
-                    event.preventDefault();
-                    restoreFocusRef.current.focus({ preventScroll: true });
-                  }
-                }
-              : undefined
-          }
-          {...(!description && { 'aria-describedby': undefined })}
-          className={`shortcuts-modal import-modal${className ? ` ${className}` : ''}`}
-        >
-          <div className="dialog-heading">
-            <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Close asChild>
-              <button className="btn icon close-btn close-dialog-btn" aria-label="Close popup">
-                <X size={16} />
-              </button>
-            </Dialog.Close>
-          </div>
-          {description && <Dialog.Description>{description}</Dialog.Description>}
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-export function DialogTabs({
-  names,
-  icons,
-  value,
-  onChange,
-  id,
-  label,
-  className,
-}: {
-  names: string[];
-  icons?: readonly LucideIcon[];
-  value: number;
-  onChange: (i: number) => void;
-  id: string;
-  label: string;
-  className: string;
-}) {
-  return (
-    <div
-      className={`${icons ? 'page-tabs' : 'bookmark-tabs'} ${className}`}
-      role="tablist"
-      aria-label={label}
-    >
-      {names.map((n, i) => {
-        const Icon = icons?.[i];
-        return (
-          <button
-            key={n}
-            type="button"
-            className={icons ? 'btn page-tab-btn' : 'btn bookmark-tab-button'}
-            role="tab"
-            id={id + '-' + i}
-            aria-selected={value === i}
-            aria-controls={id + '-panel'}
-            tabIndex={value === i ? 0 : -1}
-            onClick={() => onChange(i)}
-            onKeyDown={(e) => {
-              const next =
-                e.key === 'ArrowRight'
-                  ? (i + 1) % names.length
-                  : e.key === 'ArrowLeft'
-                    ? (i + names.length - 1) % names.length
-                    : e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? names.length - 1
-                        : -1;
-              if (next < 0) return;
-              e.preventDefault();
-              onChange(next);
-              document.getElementById(id + '-' + next)?.focus();
-            }}
-          >
-            {Icon && <Icon size={16} aria-hidden="true" />}
-            <span>{n}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 type Node = { name: string; children?: Node[] };
 const examples: { label: string; title: string; tree: Node[]; text: string }[] = [
@@ -241,9 +130,9 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
   const example = examples[tab];
   return (
     <Modal open={open} onClose={onClose} className="supported-modal" title="What’s supported">
-      <DialogTabs
+      <TabList
         label="Folder examples"
-        className="example-tabs"
+        className="bookmark-tabs example-tabs"
         names={examples.map((example) => example.label)}
         value={tab}
         onChange={setTab}
@@ -289,8 +178,6 @@ export function SupportedDialog({ open, onClose }: { open: boolean; onClose: () 
     </Modal>
   );
 }
-
-export type { ImportCoverSource, ImportPlan } from './importTypes';
 
 function webPreviewCover(source: Source): ImportCoverSource | undefined {
   for (const [path, file] of source.files) {

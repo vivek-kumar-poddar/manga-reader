@@ -1,3 +1,4 @@
+import { pageMetadata } from '../model';
 import { Channel } from '@tauri-apps/api/core';
 import { invokeCommand, releaseFailedChannel } from './runtime';
 import { parseFsError } from './errors';
@@ -133,15 +134,7 @@ export async function indexTitle(
                       read: c.read,
                       position: c.position,
                       bookmarks: c.bookmarks,
-                      pages: c.pages.map((p) => ({
-                        name: p.name,
-                        path: p.path,
-                        width: p.width,
-                        height: p.height,
-                        size: p.size,
-                        modified: p.modified,
-                        dimensionsPending: p.dimensionsPending,
-                      })),
+                      pages: c.pages.map(pageMetadata),
                     })),
                   }
                 : undefined,

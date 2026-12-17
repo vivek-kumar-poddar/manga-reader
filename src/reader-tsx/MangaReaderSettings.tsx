@@ -1,22 +1,18 @@
 import { BookOpen, SlidersHorizontal, Play, Ellipsis } from 'lucide-react';
 import { useState } from 'react';
 import {
+  directionOptions,
   maxWidthOptions,
   pageFittingOptions,
   readingModeOptions,
-  playbackSpeedOptions,
-  resumeDelayOptions,
 } from '../readerOptions';
-import {
-  maxPlaybackSeconds,
-  minPlaybackSeconds,
-  parsePlaybackInput,
-  selectPlaybackPreset,
-} from '../playbackSettings';
+import { PlaybackControls } from '../PlaybackControls';
 import Dropdown from '../Dropdown';
-import { DialogTabs, Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
+import { TabList } from '../TabList';
 import type { Settings } from '../model';
-import type { MangaReaderLayout, MangaPlayback } from './mangaReaderPreferences';
+import type { PlaybackPatch } from '../playbackSettings';
+import type { MangaReaderLayout } from './mangaReaderPreferences';
 
 export function MangaReaderSettings({
   open,
@@ -40,7 +36,7 @@ export function MangaReaderSettings({
   hasOverrides: boolean;
   zoom: number;
   onChangeZoom: (value: number) => void;
-  onPlaybackChange: (patch: MangaPlayback) => void;
+  onPlaybackChange: (patch: PlaybackPatch) => void;
   resetPlayback: () => void;
   hasPlayback: boolean;
   children: React.ReactNode;
@@ -48,14 +44,14 @@ export function MangaReaderSettings({
   const [tab, setTab] = useState(0);
   return (
     <Modal open={open} onClose={close} title="Reading settings" className="reader-settings-modal">
-      <DialogTabs
+      <TabList
         names={['Layout', 'UI', 'Playback', 'Actions']}
         icons={[BookOpen, SlidersHorizontal, Play, Ellipsis]}
         value={tab}
         onChange={setTab}
         id="reader-settings"
         label="Reading settings"
-        className="reader-settings-tabs"
+        className="page-tabs reader-settings-tabs"
       />
       <div
         id="reader-settings-panel"
@@ -134,8 +130,7 @@ export function MangaReaderSettings({
                 change({ direction: event.target.value as Settings['direction'] })
               }
             >
-              <option value="ltr">Left to right</option>
-              <option value="rtl">Right to left</option>
+              {directionOptions}
             </Dropdown>
           </div>
           <div className="setting-row">
@@ -160,102 +155,44 @@ export function MangaReaderSettings({
               onChange={(event) => change({ singleCover: event.currentTarget.checked })}
             />
           </div>
-          <div className="button-row">
-            <button
-              type="button"
-              className="btn secondary reset-manga-reader-settings-btn"
-              disabled={!hasOverrides}
-              onClick={reset}
-            >
-              {hasOverrides ? 'Use library defaults' : 'Using library defaults'}
-            </button>
-          </div>
+          <ResetOverrides
+            enabled={hasOverrides}
+            onReset={reset}
+            className="reset-manga-reader-settings-btn"
+          />
         </section>
         <section className="reader-play-settings" inert={tab !== 2}>
           <p className="subtle">Playback changes apply only to this manga.</p>
-          <label>
-            {settings.mode === 'continuous' ? 'Seconds per screen' : 'Seconds per page'}
-            <Dropdown
-              className="reader-playback-seconds-select"
-              aria-label={
-                settings.mode === 'continuous'
-                  ? 'Seconds per screen presets'
-                  : 'Seconds per page presets'
-              }
-              value={settings.customSeconds ? 'custom' : settings.seconds}
-              onChange={(e) =>
-                onPlaybackChange(selectPlaybackPreset(e.target.value, settings.seconds))
-              }
-            >
-              {playbackSpeedOptions('s')}
-            </Dropdown>
-          </label>
-          {settings.customSeconds && (
-            <label>
-              Custom interval (seconds)
-              <input
-                className="reader-custom-playback-seconds-input"
-                aria-label={
-                  settings.mode === 'continuous'
-                    ? 'Custom seconds per screen'
-                    : 'Custom seconds per page'
-                }
-                type="number"
-                min={minPlaybackSeconds}
-                max={maxPlaybackSeconds}
-                step="0.5"
-                value={settings.seconds}
-                onChange={(e) =>
-                  onPlaybackChange({
-                    seconds: parsePlaybackInput(e.target.value),
-                  })
-                }
-              />
-            </label>
-          )}
-          <label>
-            Chapter end
-            <Dropdown
-              className="reader-end-action-select"
-              aria-label="Chapter end"
-              value={settings.endAction}
-              onChange={(e) =>
-                onPlaybackChange({
-                  endAction: e.target.value as typeof settings.endAction,
-                  advance: e.target.value === 'next',
-                })
-              }
-            >
-              <option value="next">Next chapter</option>
-              <option value="stop">Stop</option>
-              <option value="replay">Replay</option>
-            </Dropdown>
-          </label>
-          <label>
-            Resume after interaction
-            <Dropdown
-              aria-label="Resume after interaction"
-              value={settings.resumeDelay}
-              onChange={(event) => onPlaybackChange({ resumeDelay: Number(event.target.value) })}
-            >
-              {resumeDelayOptions}
-            </Dropdown>
-          </label>
-          <div className="button-row">
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={!hasPlayback}
-              onClick={resetPlayback}
-            >
-              {hasPlayback ? 'Use library defaults' : 'Using library defaults'}
-            </button>
-          </div>
+          <PlaybackControls settings={settings} onChange={onPlaybackChange} compact />
+          <ResetOverrides enabled={hasPlayback} onReset={resetPlayback} />
         </section>
         <section className="reader-settings-actions" inert={tab !== 3}>
           {children}
         </section>
       </div>
     </Modal>
+  );
+}
+
+function ResetOverrides({
+  enabled,
+  onReset,
+  className = '',
+}: {
+  enabled: boolean;
+  onReset: () => void;
+  className?: string;
+}) {
+  return (
+    <div className="button-row">
+      <button
+        type="button"
+        className={['btn', enabled ? 'delete' : 'secondary', className].filter(Boolean).join(' ')}
+        disabled={!enabled}
+        onClick={onReset}
+      >
+        {enabled ? 'Use library defaults' : 'Using library defaults'}
+      </button>
+    </div>
   );
 }

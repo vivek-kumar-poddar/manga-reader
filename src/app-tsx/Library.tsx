@@ -21,7 +21,8 @@ import Dropdown from '../Dropdown';
 import SearchField from '../SearchField';
 import DailyWelcome from '../DailyWelcome';
 import { libraryPath, mangaPath, mangaDetailsPath, statsPath } from '../paths';
-import { SupportedDialog, Modal } from '../ImportDialogs';
+import { SupportedDialog } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import { APP_VERSION } from '../updates';
 import { desktopAPI } from '../tauriBridge';
 import {
@@ -156,6 +157,8 @@ export function Library({
   }, [library, sortedIds, shelfSort]);
 
   const [drag, setDrag] = useState(false);
+  const [serverOpen, setServerOpen] = useState(false);
+  const [serverConnected, setServerConnected] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [needs, setNeeds] = useState<Set<string>>(new Set());
   const [supported, setSupported] = useState(false);
@@ -401,6 +404,20 @@ export function Library({
                     Cancel import
                   </button>
                 )}
+                {openServerLibrary && (
+                  <button
+                    type="button"
+                    className="btn secondary server-toggle"
+                    aria-expanded={serverOpen}
+                    aria-controls="home-server-library"
+                    aria-description={serverConnected ? 'Connected' : undefined}
+                    onClick={() => setServerOpen((open) => !open)}
+                  >
+                    <Server aria-hidden="true" />
+                    Server
+                    {serverConnected && <span className="server-active-dot" aria-hidden="true" />}
+                  </button>
+                )}
                 {trackerEnabled && (
                   <Link
                     className="btn secondary your-stats-btn"
@@ -434,6 +451,11 @@ export function Library({
                 )}
               </div>
             </div>
+            <ServerLibrary
+              id="home-server-library"
+              hidden={!serverOpen}
+              onConnectionChange={setServerConnected}
+            />
             <div className="upload-fold" inert={!showUploadZone}>
               <div>
                 <div
@@ -504,7 +526,6 @@ export function Library({
                 </div>
               </div>
             </div>
-            <ServerLibrary />
           </>
         )}
 
@@ -816,7 +837,7 @@ export function Library({
                             type="button"
                             className={
                               'btn icon manga-bookmark-btn' +
-                              (bookmarkedIds.has(m.id) ? ' bookmarked' : '')
+                              (bookmarkedIds.has(m.id) ? ' bookmarked delete' : '')
                             }
                             onClick={(e) => void toggleMangaBookmark(m, e)}
                             title={

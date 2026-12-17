@@ -1,14 +1,4 @@
-export { defaults } from './model';
-export type {
-  Directory,
-  Page,
-  Position,
-  Chapter,
-  Manga,
-  Summary,
-  Progress,
-  Settings,
-} from './model';
+export * from './data.shared';
 
 export { matchingPosition, validateBackup, parseSettings } from './web/validation';
 
@@ -25,9 +15,7 @@ export {
   addBookmark,
   removeBookmark,
   setBookmarkNote,
-  broadcastSync,
   deleteManga,
-  onMangaDelete,
   clearLibrary,
   exportBackup,
   exportBackupBlob,
@@ -41,20 +29,9 @@ export {
   ensureLibraryMigrated,
   errorMessage,
   fileFor,
-  clearDirHandleCache,
-  accessCache,
-  getAccessCacheEntry,
-  setAccessCacheEntry,
-  pruneExpiredAccessCache,
-  ACCESS_CACHE_TTL_MS,
-  ACCESS_CACHE_MAX_ENTRIES,
   access,
   sessionFiles,
-  type SaveProgressResult,
 } from './web/storage';
-
-export { clearImageQueue } from './imageQueue';
-export { clearObjectUrlPool } from './objectUrlPool';
 
 export {
   ignored,
@@ -72,12 +49,7 @@ export {
   warmSources,
   stopBackground,
   scheduleBackground,
-  type Issue,
-  type ScanState,
   type ScanOptions,
-  type PrepareChapterOptions,
-  type ChapterPreview,
-  type Source,
 } from './web/importScan';
 
 export { resumeBackground, refreshFolder } from './web/folderRefresh';

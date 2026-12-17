@@ -59,6 +59,8 @@ export interface IndexScanProgress {
   title: string;
 }
 
+type IndexedPage = Page & { dimensionsPending: boolean };
+
 export interface IndexTitleDto {
   id: string;
   title: string;
@@ -77,15 +79,7 @@ export interface IndexTitleDto {
     read: boolean;
     position?: Position;
     bookmarks: Position[];
-    pages: Array<{
-      name: string;
-      path: string;
-      width: number;
-      height: number;
-      size?: number;
-      modified?: number;
-      dimensionsPending: boolean;
-    }>;
+    pages: IndexedPage[];
   }>;
   coverPath?: string;
   issues: Array<{ path: string; reason: string }>;
@@ -93,15 +87,7 @@ export interface IndexTitleDto {
 }
 
 export interface PrepareChapterDto {
-  pages: Array<{
-    name: string;
-    path: string;
-    width: number;
-    height: number;
-    size?: number;
-    modified?: number;
-    dimensionsPending: boolean;
-  }>;
+  pages: IndexedPage[];
   updated: boolean;
   updatedAt: number;
   revision: number;

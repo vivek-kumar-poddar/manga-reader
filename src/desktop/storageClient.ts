@@ -2,38 +2,9 @@ import type { SourceFile } from '../importTypes';
 import type { Manga, Page, Position, Settings, Summary } from '../model';
 import { limits, withinTime } from '../limits';
 import { desktopAPI } from '../tauriBridge';
-import {
-  ACCESS_CACHE_MAX_ENTRIES,
-  ACCESS_CACHE_TTL_MS,
-  accessCache,
-  clearAccessCache,
-  clearDirHandleCache,
-  dirHandleCache,
-  getAccessCacheEntry,
-  pruneExpiredAccessCache,
-  setAccessCacheEntry,
-  type AccessCacheEntry,
-} from '../dirCache';
-import { broadcastSync, notifyDelete, onMangaDelete, type SaveProgressResult } from '../sync';
-import { ensureLibraryMigrated } from './legacyMigration';
-
-export {
-  ACCESS_CACHE_MAX_ENTRIES,
-  ACCESS_CACHE_TTL_MS,
-  accessCache,
-  broadcastSync,
-  clearAccessCache,
-  clearDirHandleCache,
-  dirHandleCache,
-  ensureLibraryMigrated,
-  getAccessCacheEntry,
-  notifyDelete,
-  onMangaDelete,
-  pruneExpiredAccessCache,
-  setAccessCacheEntry,
-  type AccessCacheEntry,
-  type SaveProgressResult,
-};
+import { clearDirHandleCache } from '../dirCache';
+import { broadcastSync, notifyDelete, type SaveProgressResult } from '../sync';
+export { ensureLibraryMigrated } from './legacyMigration';
 
 export type { SourceFile } from '../importTypes';
 

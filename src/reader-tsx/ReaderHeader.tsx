@@ -4,7 +4,7 @@ import { Breadcrumbs } from '../app-tsx/Breadcrumbs';
 import { IconButton } from '../app-tsx';
 import SearchField from '../SearchField';
 import { extractChapterNumber } from './ReaderFooter';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 
 export function ReaderHeader({
   playing,
@@ -93,7 +93,7 @@ export function ReaderHeader({
             {playing ? <Pause size={19} /> : <Play size={19} />}
           </IconButton>
           <button
-            className="btn icon"
+            className={bookmarked ? 'btn icon delete' : 'btn icon'}
             title={bookmarked ? 'Remove bookmark' : 'Bookmark page'}
             aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark page'}
             aria-pressed={bookmarked}

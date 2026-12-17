@@ -1,12 +1,11 @@
+import { playbackKeys, type PlaybackPatch } from '../playbackSettings';
 import { useEffect, useState } from 'react';
 import { parseSettings, type Settings } from '../data';
 
 const prefix = 'manga-reader:reader-preferences:';
 const layoutKeys = ['mode', 'layout', 'maxWidth', 'direction', 'spread', 'singleCover'] as const;
 export type MangaReaderLayout = Partial<Pick<Settings, (typeof layoutKeys)[number]>>;
-const playbackKeys = ['seconds', 'customSeconds', 'endAction', 'advance', 'resumeDelay'] as const;
-export type MangaPlayback = Partial<Pick<Settings, (typeof playbackKeys)[number]>>;
-type MangaReaderPreferences = MangaReaderLayout & MangaPlayback & { zoom?: number };
+type MangaReaderPreferences = MangaReaderLayout & PlaybackPatch & { zoom?: number };
 
 function loadPreferences(key: string): MangaReaderPreferences {
   try {

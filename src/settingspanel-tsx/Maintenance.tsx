@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { useApp } from '../app-tsx';
-import { Modal } from '../ImportDialogs';
+import { ConfirmButton } from '../ConfirmButton';
 import { clearLibrary, defaults, resetProgress } from '../data';
 import { resetPersonalStats } from '../personalTracker';
 import { clearReadingTime } from '../readingTime';
@@ -13,36 +12,16 @@ function MaintenanceAction({
   className,
   success,
   run,
-  destructive = false,
+  icon: Icon = Trash2,
 }: {
   label: string;
   description: string;
   className: string;
   success: string;
   run: () => void | Promise<void>;
-  destructive?: boolean;
+  icon?: typeof Trash2;
 }) {
   const { notify } = useApp();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const variant = destructive ? 'btn delete' : 'btn secondary';
-  const Icon = destructive ? Trash2 : RefreshCw;
-
-  async function confirm() {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await run();
-      setOpen(false);
-      notify(success);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="setting-row setting-row-actions">
@@ -50,48 +29,20 @@ function MaintenanceAction({
         <p className="setting-desc">{description}</p>
       </div>
       <div className="setting-control">
-        <button
-          type="button"
-          ref={trigger}
-          className={variant + ' ' + className}
-          onClick={() => {
-            setFailed(false);
-            setOpen(true);
+        <ConfirmButton
+          className={className}
+          title={label + '?'}
+          description={description}
+          destructive
+          confirmLabel={label}
+          onConfirm={async () => {
+            await run();
+            notify(success);
           }}
         >
           <Icon aria-hidden="true" /> {label}
-        </button>
+        </ConfirmButton>
       </div>
-      <Modal
-        open={open}
-        onClose={() => {
-          if (!busy) setOpen(false);
-        }}
-        title={label + '?'}
-        description={description}
-        className={'confirm-modal' + (destructive ? ' destructive-confirm' : '')}
-        restoreFocusRef={trigger}
-      >
-        {failed && <p role="alert">Could not finish this action. Please try again.</p>}
-        <div className="button-row">
-          <button
-            type="button"
-            className="btn secondary"
-            disabled={busy}
-            onClick={() => setOpen(false)}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={destructive ? 'btn delete' : 'btn blue'}
-            disabled={busy}
-            onClick={() => void confirm()}
-          >
-            {busy ? 'Working…' : label}
-          </button>
-        </div>
-      </Modal>
     </div>
   );
 }
@@ -103,6 +54,7 @@ export default function Maintenance() {
       <section>
         <h3>Maintenance</h3>
         <MaintenanceAction
+          icon={RefreshCw}
           label="Restore defaults"
           className="restore-default-settings-btn"
           description="Restore Reader and UI/UX preferences. Your Stats, library, and per-manga settings stay intact."
@@ -120,7 +72,6 @@ export default function Maintenance() {
       <section>
         <h3 className="destructive-text">Clear saved data</h3>
         <MaintenanceAction
-          destructive
           label="Clear Your Stats"
           className="clear-stats-btn"
           description="Delete tracked pages, reading and app time, and chapter history on this device. Reading progress and bookmarks stay intact."
@@ -128,7 +79,6 @@ export default function Maintenance() {
           run={resetPersonalStats}
         />
         <MaintenanceAction
-          destructive
           label="Clear reading progress"
           className="clear-progress-btn"
           description="Remove reading positions, read markers, and Last Read times for every manga. Bookmarks and Your Stats stay intact."
@@ -140,7 +90,6 @@ export default function Maintenance() {
           }}
         />
         <MaintenanceAction
-          destructive
           label="Clear all manga data"
           className="clear-library-btn"
           description="Remove all titles, cover previews, bookmarks, and progress from this device. Original files and Your Stats stay intact."

@@ -9,20 +9,19 @@ import {
   type ScanOptions,
   type Issue,
 } from '../data.web';
-import { importStatus, type ImportCompletion, type ImportPlan } from '../importTypes';
+import {
+  importStatus,
+  type ImportCallbacks,
+  type ImportCompletion,
+  type ImportPlan,
+} from '../importTypes';
 import { type ImportedTitleSummaryDto } from '../tauriBridge';
 
 import { useImportDiscovery } from '../useImportDiscovery';
 
 const resolveTarget = (target: Pick<Summary, 'id'>) => getManga(target.id);
 
-export function useImport({
-  onRefresh,
-  onNotify,
-}: {
-  onRefresh: () => Promise<void>;
-  onNotify: (message: string) => void;
-}) {
+export function useImport({ onRefresh, onNotify }: ImportCallbacks) {
   const {
     foreground,
     setState,
@@ -132,14 +131,21 @@ export function useImport({
             scheduleBackground(result.m);
             if (plan.source.keepOffline && supportsOfflineCopies()) {
               try {
-                await saveOfflineCopy(result.m, async (page) => {
-                  const source = plan.source.files.get(page.path);
-                  if (!source) throw new Error('Imported PDF page is unavailable.');
-                  return readSourceFile(source);
-                }, signal);
+                await saveOfflineCopy(
+                  result.m,
+                  async (page) => {
+                    const source = plan.source.files.get(page.path);
+                    if (!source) throw new Error('Imported PDF page is unavailable.');
+                    return readSourceFile(source);
+                  },
+                  signal,
+                );
               } catch (error) {
                 signal.throwIfAborted();
-                issues.push({ path: plan.source.title, reason: `Offline copy could not be saved. ${errorMessage(error)}` });
+                issues.push({
+                  path: plan.source.title,
+                  reason: `Offline copy could not be saved. ${errorMessage(error)}`,
+                });
               }
             }
             reused += result.reused;

@@ -1,3 +1,4 @@
+import type { ReaderState } from './reader-tsx/readerState';
 import {
   useRef,
   type MutableRefObject,
@@ -5,8 +6,7 @@ import {
   type SetStateAction,
   type RefObject,
 } from 'react';
-import type { Manga, Position, Settings } from './model';
-import type { PageOffset } from './model';
+import type { Manga, Position, PageOffset } from './model';
 import type { PageStore } from './reader-tsx/pageStore';
 import { saveProgress, errorMessage, type SaveProgressResult } from './data';
 
@@ -14,14 +14,7 @@ export interface UseProgressSaveOptions {
   metadata: MutableRefObject<Manga>;
   chapterRef: MutableRefObject<number>;
   position: MutableRefObject<Position>;
-  latest: MutableRefObject<{
-    s: Settings;
-    ci: number;
-    ready: boolean;
-    allowed: boolean | null;
-    page: number;
-    zoom: number;
-  }>;
+  latest: MutableRefObject<ReaderState>;
   offsets: MutableRefObject<PageOffset[]>;
   pageToGroupRef: MutableRefObject<Int32Array>;
   groupsRef: MutableRefObject<number[][]>;

@@ -66,6 +66,32 @@ pub struct PositionDto {
     pub note: Option<String>,
 }
 
+impl From<crate::db::PositionRecord> for PositionDto {
+    fn from(p: crate::db::PositionRecord) -> Self {
+        Self {
+            page: p.page as usize,
+            path: p.path,
+            fraction: Some(p.fraction),
+            manga_bookmark: p.manga_bookmark,
+            timestamp: p.timestamp,
+            note: p.note,
+        }
+    }
+}
+
+impl From<PositionDto> for crate::db::PositionRecord {
+    fn from(p: PositionDto) -> Self {
+        Self {
+            page: p.page as u32,
+            path: p.path,
+            fraction: p.fraction.unwrap_or(0.0),
+            manga_bookmark: p.manga_bookmark,
+            timestamp: p.timestamp,
+            note: p.note,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageDto {

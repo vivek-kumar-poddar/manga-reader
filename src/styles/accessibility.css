@@ -34,9 +34,18 @@
     forced-color-adjust: none;
   }
 
+  .server-active-dot {
+    background: ButtonText;
+    animation: none;
+  }
+
   .search-field svg {
     color: inherit;
   }
+}
+
+:root.reduced .server-active-dot {
+  animation: none;
 }
 
 :root.reduced *,
@@ -47,6 +56,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .server-active-dot {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {

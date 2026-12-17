@@ -1,5 +1,5 @@
 import { Resource } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { listenToPayload } from '../tauri-bridge/events';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   broadcastSync,
@@ -10,7 +10,12 @@ import {
   type Summary,
   type Manga,
 } from '../data';
-import { importStatus, type ImportCompletion, type ImportPlan } from '../importTypes';
+import {
+  importStatus,
+  type ImportCallbacks,
+  type ImportCompletion,
+  type ImportPlan,
+} from '../importTypes';
 import { desktopAPI } from '../tauriBridge';
 
 import { useImportDiscovery } from '../useImportDiscovery';
@@ -40,13 +45,7 @@ type DesktopImportCompletion = ImportCompletion & {
   report: { issueCount?: number; reportRid?: number };
 };
 
-export function useImport({
-  onRefresh,
-  onNotify,
-}: {
-  onRefresh: () => Promise<void>;
-  onNotify: (message: string) => void;
-}) {
+export function useImport({ onRefresh, onNotify }: ImportCallbacks) {
   const {
     foreground,
     setState,
@@ -67,17 +66,11 @@ export function useImport({
   const indexing = useRef(new Map<number, AbortController>());
   const nextIndex = useRef(0);
   const reportResources = useRef(new Map<number, Resource>());
-  useEffect(() => {
-    let live = true;
-    const listener = listen<string>('manga-import-saved', ({ payload: id }) => {
-      if (live) broadcastSync({ type: 'library', id });
-    });
-    void listener.catch(() => {});
-    return () => {
-      live = false;
-      void listener.then((unlisten) => unlisten()).catch(() => {});
-    };
-  }, []);
+  useEffect(
+    () =>
+      listenToPayload<string>('manga-import-saved', (id) => broadcastSync({ type: 'library', id })),
+    [],
+  );
   const releaseReport = useCallback((rid?: number) => {
     if (rid === undefined) return;
     const resource = reportResources.current.get(rid);

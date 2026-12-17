@@ -1,5 +1,14 @@
 import { defaults, type Settings } from './model';
 
+export const playbackKeys = [
+  'seconds',
+  'customSeconds',
+  'endAction',
+  'advance',
+  'resumeDelay',
+] as const;
+export type PlaybackPatch = Partial<Pick<Settings, (typeof playbackKeys)[number]>>;
+
 export const playbackSpeedPresets: readonly number[] = [2, 3, 4, 5];
 export const minPlaybackSeconds = 0.5;
 export const maxPlaybackSeconds = 120;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Dropdown from '../Dropdown';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import { defaultCorrection, type Correction } from './pageCorrections';
 
 export function CorrectPage({
@@ -65,7 +65,7 @@ export function CorrectPage({
           Split into two panels
         </label>
         <div className="button-row">
-          <button type="button" className="btn secondary" onClick={() => save(defaultCorrection)}>
+          <button type="button" className="btn delete" onClick={() => save(defaultCorrection)}>
             Reset page
           </button>
           <button type="submit" className="btn blue">

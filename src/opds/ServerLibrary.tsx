@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Download } from 'lucide-react';
 import { errorMessage } from '../data';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import SearchField from '../SearchField';
 import {
   maxOfflinePages,
@@ -41,9 +41,16 @@ export function useServerSession(
   return enabled ? { session, setSession, download, direction } : null;
 }
 
-export function ServerLibrary({ onClose }: { onClose?: () => void }) {
+type ServerLibraryProps = {
+  onClose?: () => void;
+  id?: string;
+  hidden?: boolean;
+  onConnectionChange?: (connected: boolean) => void;
+};
+
+export function ServerLibrary(props: ServerLibraryProps) {
   const options = useContext(ServerLibraryContext);
-  return options ? <CatalogPanel {...options} onClose={onClose} /> : null;
+  return options ? <CatalogPanel {...options} {...props} /> : null;
 }
 
 function CatalogPanel({
@@ -52,7 +59,10 @@ function CatalogPanel({
   download,
   direction,
   onClose,
-}: ServerOptions & { onClose?: () => void }) {
+  id,
+  hidden,
+  onConnectionChange,
+}: ServerOptions & ServerLibraryProps) {
   const [draft, setDraft] = useState<OpdsConnection>({ url: '', username: '', password: '' });
   const connection = session?.connection;
   const location = session?.location;
@@ -83,6 +93,10 @@ function CatalogPanel({
 
   const current = result?.location === location ? result : undefined;
   const catalog = current?.catalog;
+  useEffect(() => {
+    if (!connection || current) onConnectionChange?.(Boolean(current?.catalog));
+  }, [connection, current, onConnectionChange]);
+
   const term = filter.trim().toLocaleLowerCase();
   const entries = catalog?.entries.filter((entry) =>
     `${entry.title} ${entry.author ?? ''}`.toLocaleLowerCase().includes(term),
@@ -344,7 +358,7 @@ function CatalogPanel({
   }
 
   return (
-    <section className="server-library-panel" aria-label="Server library">
+    <section id={id} hidden={hidden} className="server-library-panel" aria-label="Server library">
       <h2>{title}</h2>
       {description && <p className="subtle">{description}</p>}
       {content}

@@ -31,129 +31,36 @@ pub fn natural_order(a: &str, b: &str) -> std::cmp::Ordering {
         return cat_a.cmp(&cat_b);
     }
 
-    #[derive(Debug, PartialEq)]
-    enum Token<'a> {
-        Num(u128, usize),
-        BigNum(&'a str),
-        Str(&'a str),
-    }
-
-    fn extract_tokens(s: &str) -> Vec<Token<'_>> {
-        let mut tokens = Vec::new();
-        let mut start = 0;
-        let mut in_num = false;
-        let bytes = s.as_bytes();
-        let len = bytes.len();
-
-        let mut i = 0;
-        while i < len {
-            let c = bytes[i];
-            let is_digit = c.is_ascii_digit();
-            if is_digit != in_num {
-                if i > start {
-                    let slice = &s[start..i];
-                    if in_num {
-                        if let Ok(n) = slice.parse::<u128>() {
-                            tokens.push(Token::Num(n, slice.len()));
-                        } else {
-                            tokens.push(Token::BigNum(slice));
-                        }
-                    } else {
-                        tokens.push(Token::Str(slice));
-                    }
-                }
-                start = i;
-                in_num = is_digit;
-            }
-            i += 1;
-        }
-
-        if start < len {
-            let slice = &s[start..len];
-            if in_num {
-                if let Ok(n) = slice.parse::<u128>() {
-                    tokens.push(Token::Num(n, slice.len()));
-                } else {
-                    tokens.push(Token::BigNum(slice));
-                }
-            } else {
-                tokens.push(Token::Str(slice));
-            }
-        }
-
-        tokens
-    }
-
     let lower_a = a.to_lowercase();
     let lower_b = b.to_lowercase();
+    natural_tokens(&lower_a)
+        .cmp(natural_tokens(&lower_b))
+        .then_with(|| a.cmp(b))
+}
 
-    let tokens_a = extract_tokens(&lower_a);
-    let tokens_b = extract_tokens(&lower_b);
+// Compare numbers by significant digit count, then digits, then original width.
+// This keeps 2 before 02 and handles numbers of any length without parsing them.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Token<'a> {
+    Number(usize, &'a str, usize),
+    Text(&'a str),
+}
 
-    for (x, y) in tokens_a.iter().zip(tokens_b.iter()) {
-        match (x, y) {
-            (Token::Num(nx, lx), Token::Num(ny, ly)) => {
-                let ord = nx.cmp(ny);
-                if ord != std::cmp::Ordering::Equal {
-                    return ord;
-                }
-                if lx != ly {
-                    return lx.cmp(ly);
-                }
-            }
-            (Token::BigNum(bx), Token::BigNum(by)) => {
-                let tx = bx.trim_start_matches('0');
-                let ty = by.trim_start_matches('0');
-                let ord = tx.len().cmp(&ty.len()).then_with(|| tx.cmp(ty));
-                if ord != std::cmp::Ordering::Equal {
-                    return ord;
-                }
-                if bx.len() != by.len() {
-                    return bx.len().cmp(&by.len());
-                }
-            }
-            (Token::Num(nx, _), Token::BigNum(by)) => {
-                let ty = by.trim_start_matches('0');
-                if ty.len() > 38 {
-                    return std::cmp::Ordering::Less;
-                }
-                if let Ok(ny) = ty.parse::<u128>() {
-                    let ord = nx.cmp(&ny);
-                    if ord != std::cmp::Ordering::Equal {
-                        return ord;
-                    }
-                }
-                return std::cmp::Ordering::Less;
-            }
-            (Token::BigNum(bx), Token::Num(ny, _)) => {
-                let tx = bx.trim_start_matches('0');
-                if tx.len() > 38 {
-                    return std::cmp::Ordering::Greater;
-                }
-                if let Ok(nx) = tx.parse::<u128>() {
-                    let ord = nx.cmp(ny);
-                    if ord != std::cmp::Ordering::Equal {
-                        return ord;
-                    }
-                }
-                return std::cmp::Ordering::Greater;
-            }
-            (Token::Str(sx), Token::Str(sy)) => {
-                let ord = sx.chars().cmp(sy.chars());
-                if ord != std::cmp::Ordering::Equal {
-                    return ord;
-                }
-            }
-            (Token::Num(_, _) | Token::BigNum(_), Token::Str(_)) => {
-                return std::cmp::Ordering::Less;
-            }
-            (Token::Str(_), Token::Num(_, _) | Token::BigNum(_)) => {
-                return std::cmp::Ordering::Greater;
-            }
-        }
-    }
-
-    tokens_a.len().cmp(&tokens_b.len()).then_with(|| a.cmp(b))
+fn natural_tokens(mut remaining: &str) -> impl Iterator<Item = Token<'_>> {
+    std::iter::from_fn(move || {
+        let numeric = remaining.as_bytes().first()?.is_ascii_digit();
+        let end = remaining
+            .find(|c: char| c.is_ascii_digit() != numeric)
+            .unwrap_or(remaining.len());
+        let (part, rest) = remaining.split_at(end);
+        remaining = rest;
+        Some(if numeric {
+            let digits = part.trim_start_matches('0');
+            Token::Number(digits.len(), digits, part.len())
+        } else {
+            Token::Text(part)
+        })
+    })
 }
 
 #[tauri::command(async)]

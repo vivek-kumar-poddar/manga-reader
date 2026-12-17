@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import { mangaPath } from '../paths';
 import { useApp } from './AppContext';
 import { errorMessage } from '../data';

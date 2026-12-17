@@ -227,3 +227,19 @@ fn test_compute_chapter_index_order_fixtures() {
         );
     }
 }
+
+#[test]
+fn position_conversion_preserves_bookmark_metadata() {
+    let mut position = PositionDto {
+        page: 7,
+        path: Some("chapter/008.jpg".into()),
+        fraction: Some(0.375),
+        manga_bookmark: Some(true),
+        timestamp: Some(1234.0),
+        note: Some("A saved note".into()),
+    };
+    let record = crate::db::PositionRecord::from(position.clone());
+    assert_eq!(PositionDto::from(record), position);
+    position.fraction = None;
+    assert_eq!(crate::db::PositionRecord::from(position).fraction, 0.0);
+}

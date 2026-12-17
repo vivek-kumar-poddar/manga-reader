@@ -6,7 +6,8 @@ import { Route, Routes, matchPath, useLocation, useNavigate } from 'react-router
 import { LoaderCircle, X } from 'lucide-react';
 import BookmarksPage from './Bookmarks';
 import { useImport } from '@platform/useImport';
-import { ImportDialog, type ImportPlan } from './ImportDialogs';
+import { ImportDialog } from './ImportDialogs';
+import type { ImportPlan } from './importTypes';
 import ImportComplete, { type ImportPreviewTitle } from './ImportComplete';
 import { applyUpdate, hasUpdate, savePendingReaderProgress } from './updates';
 import { desktopAPI } from './tauriBridge';

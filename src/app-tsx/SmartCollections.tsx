@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import Dropdown from '../Dropdown';
 import { errorMessage } from '../data';
 import { readProfile, useProfileValue, writeProfile } from '../profilePreferences';

@@ -1,5 +1,6 @@
-import { clampPlaybackSeconds, playbackSpeedPresets } from '../playbackSettings';
-import { parseSharedSettings } from '../settingsFields';
+import { clamp, isRecord, ValidationError } from '../validationHelpers';
+import { playbackSpeedPresets } from '../playbackSettings';
+import { parseEndAction, parseSharedSettings } from '../settingsFields';
 import { limits, assertAtMost, assertPathLimits, assertImageDimensions } from '../limits';
 import {
   BOOKMARK_NOTE_LIMIT,
@@ -14,16 +15,7 @@ import {
 import { folderSlug } from '../paths';
 import { findPageByPath } from '../readingPosition';
 
-export class ValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ValidationError';
-  }
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+export { isRecord, ValidationError };
 
 const RESERVED_DOS_NAMES = new Set([
   'con',
@@ -459,77 +451,26 @@ export function parseSummary(
   };
 }
 
-export function parseSettings(value: unknown): Settings {
-  if (!isRecord(value)) {
-    return { ...defaults };
-  }
-
-  const s = value;
+export function parseSettings(s: unknown): Settings {
+  if (!isRecord(s)) return { ...defaults };
   const shared = parseSharedSettings(s);
-  const mode: Settings['mode'] = s.mode === 'single' ? 'single' : defaults.mode;
-
-  const maxWidth =
-    s.maxWidth === 920 || s.maxWidth === 1024 || s.maxWidth === 1280 || s.maxWidth === 0
-      ? s.maxWidth
-      : defaults.maxWidth;
-
-  const seconds =
-    typeof s.seconds === 'number' && Number.isFinite(s.seconds)
-      ? clampPlaybackSeconds(s.seconds)
-      : defaults.seconds;
-
-  const customSeconds =
-    typeof s.customSeconds === 'boolean'
-      ? s.customSeconds
-      : !playbackSpeedPresets.includes(seconds);
-
-  const resumeDelay =
-    typeof s.resumeDelay === 'number' && Number.isFinite(s.resumeDelay)
-      ? Math.max(0.5, Math.min(15, s.resumeDelay))
-      : defaults.resumeDelay;
-
-  const direction: Settings['direction'] = s.direction === 'rtl' ? 'rtl' : defaults.direction;
-
-  const endAction: Settings['endAction'] =
-    s.endAction === 'stop' || s.endAction === 'replay' || s.endAction === 'next'
-      ? s.endAction
-      : shared.advance === false
-        ? 'stop'
-        : defaults.endAction;
-
-  const fontSizeScale =
-    typeof s.fontSizeScale === 'number' && Number.isFinite(s.fontSizeScale)
-      ? Math.max(0.5, Math.min(2.5, Math.round(s.fontSizeScale * 10) / 10))
-      : (defaults.fontSizeScale ?? 1.0);
-
-  const fontSizeTitle =
-    typeof s.fontSizeTitle === 'number' && Number.isFinite(s.fontSizeTitle)
-      ? Math.max(10, Math.min(72, Math.round(s.fontSizeTitle)))
-      : defaults.fontSizeTitle;
-
-  const fontSizeUi =
-    typeof s.fontSizeUi === 'number' && Number.isFinite(s.fontSizeUi)
-      ? Math.max(10, Math.min(48, Math.round(s.fontSizeUi)))
-      : defaults.fontSizeUi;
-
-  const fontSizeButton =
-    typeof s.fontSizeButton === 'number' && Number.isFinite(s.fontSizeButton)
-      ? Math.max(10, Math.min(48, Math.round(s.fontSizeButton)))
-      : defaults.fontSizeButton;
-
   return {
     ...shared,
-    mode,
-    maxWidth,
-    seconds,
-    customSeconds,
-    resumeDelay,
-    direction,
-    endAction,
-    fontSizeTitle,
-    fontSizeUi,
-    fontSizeButton,
-    fontSizeScale,
+    maxWidth:
+      s.maxWidth === 920 || s.maxWidth === 1024 || s.maxWidth === 1280 || s.maxWidth === 0
+        ? s.maxWidth
+        : defaults.maxWidth,
+    customSeconds:
+      typeof s.customSeconds === 'boolean'
+        ? s.customSeconds
+        : !playbackSpeedPresets.includes(shared.seconds),
+    resumeDelay: clamp(s.resumeDelay, 0.5, 15, defaults.resumeDelay),
+    endAction: parseEndAction(s.endAction, shared.advance === false ? 'stop' : defaults.endAction),
+    fontSizeTitle: Math.round(clamp(s.fontSizeTitle, 10, 72, defaults.fontSizeTitle)),
+    fontSizeUi: Math.round(clamp(s.fontSizeUi, 10, 48, defaults.fontSizeUi)),
+    fontSizeButton: Math.round(clamp(s.fontSizeButton, 10, 48, defaults.fontSizeButton)),
+    fontSizeScale:
+      Math.round(clamp(s.fontSizeScale, 0.5, 2.5, defaults.fontSizeScale ?? 1) * 10) / 10,
   };
 }
 

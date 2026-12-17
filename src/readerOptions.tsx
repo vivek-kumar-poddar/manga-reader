@@ -51,3 +51,12 @@ export const resumeDelayOptions = [1, 1.8, 3, 5, 10].map((seconds) => (
     {seconds} seconds
   </option>
 ));
+
+export const directionOptions = [
+  <option key="ltr" value="ltr">
+    Left to right
+  </option>,
+  <option key="rtl" value="rtl">
+    Right to left
+  </option>,
+];

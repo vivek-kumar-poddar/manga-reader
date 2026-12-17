@@ -123,7 +123,11 @@ export function CardMenu({
       <button type="button" className="btn manga-menu-action-btn edit-manga-btn" onClick={onEdit}>
         <Pencil size={16} /> Edit manga
       </button>
-      <button type="button" className="btn manga-menu-action-btn manga-queue-btn" onClick={onQueue}>
+      <button
+        type="button"
+        className={'btn manga-menu-action-btn manga-queue-btn' + (queued ? ' delete' : '')}
+        onClick={onQueue}
+      >
         <BookOpen size={16} /> {queued ? 'Remove from reading queue' : 'Add to reading queue'}
       </button>
       <button

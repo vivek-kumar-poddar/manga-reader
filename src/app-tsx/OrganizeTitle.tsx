@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import { errorMessage, type Summary } from '../data';
 import {
   organizationLabels,

@@ -8,7 +8,7 @@ import { BookOpen, BookMarked, ChevronLeft, ChevronRight, Pencil, Trash2 } from 
 import { useApp } from './app-tsx';
 import Dropdown from './Dropdown';
 import SearchField from './SearchField';
-import { Modal } from './ImportDialogs';
+import { Modal } from './Modal';
 import {
   getBookmarkedMangaIds,
   removeBookmark,
@@ -732,43 +732,34 @@ export function BookmarkShelf({
     );
   }
 
+  const bookmarkTabs = [
+    { key: 'all', label: 'All', count: nativeCounts?.all ?? marks.length },
+    { key: 'manga', label: 'Manga', count: nativeCounts?.manga ?? mangaMarks.length },
+    {
+      key: 'individual',
+      label: 'Manga Chapters',
+      count: nativeCounts ? nativeCounts.all - nativeCounts.manga : individualMarks.length,
+    },
+  ] as const;
+
   return (
     <>
       <section className="bookmarks-page-content" aria-label="Saved bookmarks" aria-busy={loading}>
         <div className="bookmarks-toolbar">
           <div className="bookmark-tabs" role="tablist" aria-label="Bookmark sections">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'all'}
-              className="btn bookmark-tab-button"
-              onClick={() => setTab('all')}
-            >
-              <span>All</span>
-              <span className="bookmark-tab-count">{nativeCounts?.all ?? marks.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'manga'}
-              className="btn bookmark-tab-button"
-              onClick={() => setTab('manga')}
-            >
-              <span>Manga</span>
-              <span className="bookmark-tab-count">{nativeCounts?.manga ?? mangaMarks.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'individual'}
-              className="btn bookmark-tab-button"
-              onClick={() => setTab('individual')}
-            >
-              <span>Manga Chapters</span>
-              <span className="bookmark-tab-count">
-                {nativeCounts ? nativeCounts.all - nativeCounts.manga : individualMarks.length}
-              </span>
-            </button>
+            {bookmarkTabs.map(({ key, label, count }) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className="btn bookmark-tab-button"
+                onClick={() => setTab(key)}
+              >
+                <span>{label}</span>
+                <span className="bookmark-tab-count">{count}</span>
+              </button>
+            ))}
           </div>
           <SearchField
             className="bookmark-search"

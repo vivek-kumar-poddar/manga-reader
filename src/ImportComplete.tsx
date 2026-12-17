@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { BookOpen, Download, X } from 'lucide-react';
 import { getCover, type Manga, type Issue } from './data';
 import { desktopAPI, type ImportedTitleSummaryDto } from './tauriBridge';
-import type { ImportCoverSource } from './ImportDialogs';
+import type { ImportCoverSource } from './importTypes';
 
 export type ImportPreviewTitle = Pick<
   ImportedTitleSummaryDto,

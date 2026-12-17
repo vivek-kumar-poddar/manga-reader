@@ -785,27 +785,8 @@ async fn index_title(
                 })
                 .collect(),
             read: c.read,
-            position: c.position.map(|p| crate::db::PositionRecord {
-                page: p.page as u32,
-                path: p.path,
-                fraction: p.fraction.unwrap_or(0.0),
-                manga_bookmark: p.manga_bookmark,
-                timestamp: p.timestamp,
-                note: p.note,
-            }),
-            bookmarks: Some(
-                c.bookmarks
-                    .into_iter()
-                    .map(|b| crate::db::PositionRecord {
-                        page: b.page as u32,
-                        path: b.path,
-                        fraction: b.fraction.unwrap_or(0.0),
-                        manga_bookmark: b.manga_bookmark,
-                        timestamp: b.timestamp,
-                        note: b.note,
-                    })
-                    .collect(),
-            ),
+            position: c.position.map(Into::into),
+            bookmarks: Some(c.bookmarks.into_iter().map(Into::into).collect()),
         })
         .collect();
 

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import type { Summary } from '../model';
 import { saveReadingQueue, useReadingQueue } from '../readingQueue';
 import { errorMessage } from '../data';
@@ -71,7 +71,7 @@ export function ReadingQueue({
                 </button>
                 <button
                   type="button"
-                  className="btn icon"
+                  className="btn icon delete"
                   aria-label={`Remove ${manga.title} from queue`}
                   onClick={() => change(queue.filter((id) => id !== manga.id))}
                 >

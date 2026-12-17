@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import Dropdown from '../Dropdown';
 import { errorMessage, getManga, type Summary } from '../data';
 import { desktopAPI } from '../tauriBridge';

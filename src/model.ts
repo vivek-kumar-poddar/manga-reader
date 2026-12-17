@@ -12,6 +12,12 @@ export interface Page {
   size?: number;
   modified?: number;
 }
+
+export function pageMetadata(page: Page): Page {
+  const { name, path, width, height, size, modified, dimensionsPending } = page;
+  return { name, path, width, height, size, modified, dimensionsPending };
+}
+
 export interface PageOffset {
   page: number;
   top: number;

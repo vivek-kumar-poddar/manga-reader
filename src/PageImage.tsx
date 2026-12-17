@@ -7,27 +7,9 @@ import { enqueueImage, reprioritizeImage, type CancelHandle } from './imageQueue
 import { getObjectUrl, storeObjectUrl, retainObjectUrl } from './objectUrlPool';
 import { desktopAPI, dimensions, downscaleImage } from './tauriBridge';
 
-const watched = new Map<Element, (visible: boolean) => void>();
-let observer: IntersectionObserver | undefined;
+import { createVisibilityObserver } from './observeVisibility';
 
-function observe(element: Element, callback: (visible: boolean) => void) {
-  observer ??= new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) watched.get(entry.target)?.(entry.isIntersecting);
-    },
-    { rootMargin: '180% 0px' },
-  );
-  watched.set(element, callback);
-  observer.observe(element);
-  return () => {
-    watched.delete(element);
-    observer?.unobserve(element);
-    if (!watched.size) {
-      observer?.disconnect();
-      observer = undefined;
-    }
-  };
-}
+const observe = createVisibilityObserver('180% 0px');
 
 interface PageImageProps {
   m: Manga;
@@ -79,6 +61,19 @@ function PageImage({
     handle: mangaHandle,
     localPath: mangaLocalPath,
   } = m;
+  const transform = lowQuality ? 'low' : 'full';
+  const taskKey = `${mangaId}:${mangaUpdatedAt}:${pagePath}:${transform}`;
+  const separator = mangaLocalPath?.includes('\\') ? '\\' : '/';
+  const localRoot = mangaLocalPath?.replace(/[\\/]+$/, '');
+  const localPagePath = mangaLocalPath
+    ? localRoot +
+      separator +
+      pagePath
+        .replace(/^[/\\]+/, '')
+        .split('/')
+        .join(separator)
+    : undefined;
+
   const trackImage = useCallback(
     (image: HTMLImageElement | null) => {
       if (image) return observeTrackedPage(image, mangaId, chapterId, pagePath);
@@ -91,18 +86,9 @@ function PageImage({
     let live = true;
     const controller = new AbortController();
     void (async () => {
-      if (desktopAPI.isDesktop && desktopAPI.getImageDimensions && mangaLocalPath) {
+      if (desktopAPI.isDesktop && desktopAPI.getImageDimensions && localPagePath) {
         try {
-          const sep = mangaLocalPath.includes('\\') ? '\\' : '/';
-          const cleanLocal = mangaLocalPath.replace(/[\\/]+$/, '');
-          const absPath =
-            cleanLocal +
-            sep +
-            pagePath
-              .replace(/^[/\\]+/, '')
-              .split('/')
-              .join(sep);
-          const dim = await desktopAPI.getImageDimensions(absPath);
+          const dim = await desktopAPI.getImageDimensions(localPagePath);
           if (!live) return;
           if (dim && dim.width > 0 && dim.height > 0) {
             onDimensionsResolved?.(index, dim.width, dim.height);
@@ -128,12 +114,11 @@ function PageImage({
       live = false;
       controller.abort();
     };
-  }, [dimensionsPending, mangaLocalPath, pagePath, index, onDimensionsResolved, m, page]);
+  }, [dimensionsPending, localPagePath, pagePath, index, onDimensionsResolved, m, page]);
 
   useEffect(() => {
-    const taskKey = `${mangaId}:${mangaUpdatedAt}:${pagePath}:${lowQuality ? 'low' : 'full'}`;
     reprioritizeImage(taskKey, priority);
-  }, [mangaId, mangaUpdatedAt, pagePath, lowQuality, priority]);
+  }, [taskKey, priority]);
 
   useEffect(() => {
     let live = true,
@@ -146,28 +131,17 @@ function PageImage({
       !useBlobFallback &&
       desktopAPI.isDesktop &&
       (desktopAPI.getPageImageUrl || desktopAPI.convertFileSrc) &&
-      mangaLocalPath
+      localPagePath
     ) {
-      const transform = lowQuality ? 'low' : 'full';
-      const sep = mangaLocalPath.includes('\\') ? '\\' : '/';
-      const cleanLocal = mangaLocalPath.replace(/[\\/]+$/, '');
       const nativeSrc = desktopAPI.getPageImageUrl
         ? desktopAPI.getPageImageUrl({
             mangaId,
             pagePath,
             version: mangaUpdatedAt,
             transform,
-            localPath: cleanLocal,
+            localPath: localRoot,
           })
-        : desktopAPI.convertFileSrc!(
-            cleanLocal +
-              sep +
-              pagePath
-                .replace(/^[/\\]+/, '')
-                .split('/')
-                .join(sep),
-            'mangaimg',
-          );
+        : desktopAPI.convertFileSrc!(localPagePath, 'mangaimg');
 
       const stop = host.current
         ? observe(host.current, (visible) => {
@@ -200,7 +174,6 @@ function PageImage({
 
     const load = () => {
       if (objectUrl || !wanted) return;
-      const taskKey = `${mangaId}:${mangaUpdatedAt}:${pagePath}:${lowQuality ? 'low' : 'full'}`;
 
       const cached = getObjectUrl(taskKey);
       if (cached) {
@@ -231,20 +204,12 @@ function PageImage({
               isLowQualityNeeded &&
               desktopAPI.isDesktop &&
               desktopAPI.generateImageVariant &&
-              m.localPath
+              localPagePath
             ) {
               try {
                 const targetHeight = Math.max(1, Math.round((pageHeight * 1000) / pageWidth));
-                const sep = m.localPath.includes('\\') ? '\\' : '/';
-                const absPath =
-                  m.localPath.replace(/[/\\]+$/, '') +
-                  sep +
-                  page.path
-                    .replace(/^[/\\]+/, '')
-                    .split('/')
-                    .join(sep);
                 const variantRes = await desktopAPI.generateImageVariant(
-                  absPath,
+                  localPagePath,
                   1000,
                   targetHeight,
                 );
@@ -328,7 +293,10 @@ function PageImage({
     mangaId,
     mangaUpdatedAt,
     mangaHandle,
-    mangaLocalPath,
+    localRoot,
+    localPagePath,
+    taskKey,
+    transform,
     pagePath,
     pageWidth,
     pageHeight,

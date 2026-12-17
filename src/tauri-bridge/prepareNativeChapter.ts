@@ -1,5 +1,5 @@
 import type { Issue, PrepareChapterOptions } from '../importTypes';
-import type { Chapter, Manga } from '../model';
+import { pageMetadata, type Chapter, type Manga } from '../model';
 import { desktopAPI } from './api';
 
 export async function prepareNativeChapter(
@@ -32,15 +32,7 @@ export async function prepareNativeChapter(
   if (dto.pages.length > 0) {
     manga.chapters[index] = {
       ...chapter,
-      pages: dto.pages.map(({ name, path, width, height, size, modified, dimensionsPending }) => ({
-        name,
-        path,
-        width,
-        height,
-        size,
-        modified,
-        dimensionsPending,
-      })),
+      pages: dto.pages.map(pageMetadata),
     };
   }
   if (dto.updated) {

@@ -6,7 +6,17 @@ export interface AccessCacheEntry {
 
 export const ACCESS_CACHE_TTL_MS = 7500;
 export const ACCESS_CACHE_MAX_ENTRIES = 1024;
-export const dirHandleCache = new Map<string, any>();
+const MAX_CACHED_DIR_HANDLES = 500;
+export const dirHandleCache = new Map<string, FileSystemDirectoryHandle>();
+
+export function cacheDirectory(key: string, handle: FileSystemDirectoryHandle): void {
+  if (dirHandleCache.size >= MAX_CACHED_DIR_HANDLES && !dirHandleCache.has(key)) {
+    const oldest = dirHandleCache.keys().next().value;
+    if (oldest !== undefined) dirHandleCache.delete(oldest);
+  }
+  dirHandleCache.set(key, handle);
+}
+
 export const accessCache = new Map<string, AccessCacheEntry>();
 export const accessInFlight = new Map<string, Promise<boolean>>();
 

@@ -1,7 +1,6 @@
 /* Destructive actions and dismissals */
 .destructive-text,
-.desktop-caption-close:not(:hover, :active),
-.manga-bookmark-btn[aria-pressed='true'] {
+.desktop-caption-close:not(:hover, :active) {
   color: var(--danger);
 }
 

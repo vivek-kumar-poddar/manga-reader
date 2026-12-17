@@ -69,7 +69,12 @@ export async function saveOfflineCopy(
           const file = await read(page);
           controller.signal.throwIfAborted();
           if (file.size > 100 * 1024 * 1024) throw new Error('A page exceeds the 100 MiB limit.');
-          await cache.put(pageKey(page), new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } }));
+          await cache.put(
+            pageKey(page),
+            new Response(file, {
+              headers: { 'Content-Type': file.type || 'application/octet-stream' },
+            }),
+          );
           pages++;
         }
       }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Dropdown from '../Dropdown';
-import { Modal } from '../ImportDialogs';
+import { Modal } from '../Modal';
 import { markAllChapters, type Summary } from '../data';
 import {
   organizationLabels,

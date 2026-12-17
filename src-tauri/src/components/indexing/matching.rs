@@ -261,26 +261,10 @@ pub fn manga_record_to_previous_dto(rec: crate::db::MangaRecord) -> PreviousMang
             .map(|c| PreviousChapterDto {
                 name: c.name,
                 read: Some(c.read),
-                position: c.position.map(|p| PositionDto {
-                    page: p.page as usize,
-                    path: p.path,
-                    fraction: Some(p.fraction),
-                    manga_bookmark: p.manga_bookmark,
-                    timestamp: p.timestamp,
-                    note: p.note,
-                }),
-                bookmarks: c.bookmarks.map(|bms| {
-                    bms.into_iter()
-                        .map(|p| PositionDto {
-                            page: p.page as usize,
-                            path: p.path,
-                            fraction: Some(p.fraction),
-                            manga_bookmark: p.manga_bookmark,
-                            timestamp: p.timestamp,
-                            note: p.note,
-                        })
-                        .collect()
-                }),
+                position: c.position.map(Into::into),
+                bookmarks: c
+                    .bookmarks
+                    .map(|items| items.into_iter().map(Into::into).collect()),
                 pages: c
                     .pages
                     .into_iter()

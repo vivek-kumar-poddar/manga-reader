@@ -1,3 +1,4 @@
+import type { ReaderState, ReaderActions } from './reader-tsx/readerState';
 import {
   useEffect,
   useRef,
@@ -6,9 +7,8 @@ import {
   type SetStateAction,
   type MutableRefObject,
 } from 'react';
-import type { Settings } from './model';
-import type { PageOffset } from './model';
-import { errorMessage, type SaveProgressResult } from './data';
+import type { Settings, PageOffset } from './model';
+import { errorMessage } from './data';
 
 export interface UseAutoplayOptions {
   allowed: boolean | null;
@@ -24,24 +24,8 @@ export interface UseAutoplayOptions {
   restoring: MutableRefObject<boolean>;
   held: MutableRefObject<Set<number>>;
   keysHeld: MutableRefObject<Set<string>>;
-  latest: MutableRefObject<{
-    s: Settings;
-    ci: number;
-    ready: boolean;
-    allowed: boolean | null;
-    page: number;
-    zoom: number;
-  }>;
-  actions: MutableRefObject<{
-    capture: () => void;
-    flush: () => Promise<SaveProgressResult>;
-    goChapter: (index: number, reset?: boolean) => Promise<void>;
-    goPage: (n: number, user?: boolean) => void;
-    step: (direction: number) => void;
-    pause: () => void;
-    updateWindow: (force?: boolean, targetPage?: number) => void;
-    measure: (recomputeOnly?: boolean) => void;
-  }>;
+  latest: MutableRefObject<ReaderState>;
+  actions: MutableRefObject<ReaderActions>;
   setBars: Dispatch<SetStateAction<{ top: boolean; bottom: boolean }>>;
   notify: (msg: string) => void;
 }

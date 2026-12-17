@@ -25,6 +25,7 @@ import {
   type Manga,
   type Position,
 } from '../data';
+import type { ReaderActions, ReaderState } from './readerState';
 import { useAutoplay } from '../useAutoplay';
 import { useReaderKeys } from '../useReaderKeys';
 import { useProgressSave } from '../useProgressSave';
@@ -227,8 +228,7 @@ export function ReaderView({
     prevMangaRef.current = manga;
     metadata.current = manga;
   }
-  const latest = useRef({ s, ci, ready, allowed, page: 0, zoom });
-  latest.current = {
+  const state: ReaderState = {
     s,
     ci,
     ready: ready && prepared === ci,
@@ -236,6 +236,9 @@ export function ReaderView({
     page: s.mode === 'single' ? singlePage : pageStore.getPage(),
     zoom,
   };
+
+  const latest = useRef(state);
+  latest.current = state;
 
   const { groups, pageToGroup } = useMemo(() => {
     const result: number[][] = [];
@@ -504,17 +507,7 @@ export function ReaderView({
     if (next) goPage(next[0]);
   }
 
-  const actions = useRef({
-    capture,
-    flush,
-    goChapter,
-    goPage,
-    step,
-    pause: () => {},
-    updateWindow,
-    measure,
-  });
-  actions.current = {
+  const currentActions: ReaderActions = {
     capture,
     flush,
     goChapter,
@@ -524,6 +517,9 @@ export function ReaderView({
     updateWindow,
     measure,
   };
+
+  const actions = useRef(currentActions);
+  actions.current = currentActions;
 
   const {
     keysHeld,
@@ -592,7 +588,7 @@ export function ReaderView({
     return () => cancelAnimationFrame(frame);
   }, [ci, allowed, prepared]);
 
-  const prevLayoutProps = useRef({
+  const layoutProps = {
     mode: s.mode,
     layout: s.layout,
     maxWidth: s.maxWidth,
@@ -602,11 +598,13 @@ export function ReaderView({
     corrections,
     zoom,
     wide,
-  });
+  };
+  const prevLayoutProps = useRef(layoutProps);
 
   useLayoutEffect(() => {
     if (!allowed || !ready) return;
     const prev = prevLayoutProps.current;
+    prevLayoutProps.current = layoutProps;
     const layoutUnchanged =
       prev.mode === s.mode &&
       prev.layout === s.layout &&
@@ -633,31 +631,8 @@ export function ReaderView({
         pendingRestore.current = undefined;
         capture();
       }
-      prevLayoutProps.current = {
-        mode: s.mode,
-        layout: s.layout,
-        maxWidth: s.maxWidth,
-        spread: s.spread,
-        singleCover: s.singleCover,
-        direction: s.direction,
-        corrections,
-        zoom,
-        wide,
-      };
       return;
     }
-
-    prevLayoutProps.current = {
-      mode: s.mode,
-      layout: s.layout,
-      maxWidth: s.maxWidth,
-      spread: s.spread,
-      singleCover: s.singleCover,
-      direction: s.direction,
-      corrections,
-      zoom,
-      wide,
-    };
 
     restoring.current = true;
     measuredHeights.current.clear();

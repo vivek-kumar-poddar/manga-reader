@@ -1,21 +1,10 @@
+import type { ReaderState, ReaderActions } from './reader-tsx/readerState';
 import { useRef, type Dispatch, type SetStateAction, type MutableRefObject } from 'react';
-import type { Settings } from './model';
 import { shortcutCode, useReaderBindings } from './reader-tsx/readerBindings';
 
 export interface UseReaderKeysOptions {
-  latest: MutableRefObject<{
-    s: Settings;
-    ci: number;
-    ready: boolean;
-    allowed: boolean | null;
-    page: number;
-    zoom: number;
-  }>;
-  actions: MutableRefObject<{
-    pause: () => void;
-    step: (direction: number) => void;
-    goChapter: (index: number, reset?: boolean) => Promise<void>;
-  }>;
+  latest: MutableRefObject<ReaderState>;
+  actions: MutableRefObject<ReaderActions>;
   setPlaying: Dispatch<SetStateAction<boolean>>;
   setBars: Dispatch<SetStateAction<{ top: boolean; bottom: boolean }>>;
   toggleBookmark: () => void;
