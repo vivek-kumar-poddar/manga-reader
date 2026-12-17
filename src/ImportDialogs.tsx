@@ -3,7 +3,7 @@ import { isRootCover } from './web/indexing/chapterPaths';
 import Dropdown from './Dropdown';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Folder, FileImage, ChevronDown } from 'lucide-react';
+import { X, Folder, FileImage, ChevronDown, type LucideIcon } from 'lucide-react';
 import {
   chapterGroups,
   chapterPreviews,
@@ -23,6 +23,7 @@ export function Modal({
   description,
   children,
   className,
+  restoreFocusRef,
 }: {
   open: boolean;
   onClose: () => void;
@@ -30,12 +31,23 @@ export function Modal({
   description?: string;
   children: ReactNode;
   className?: string;
+  restoreFocusRef?: React.RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(v) => !v && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
+          onCloseAutoFocus={
+            restoreFocusRef
+              ? (event) => {
+                  if (restoreFocusRef.current) {
+                    event.preventDefault();
+                    restoreFocusRef.current.focus({ preventScroll: true });
+                  }
+                }
+              : undefined
+          }
           {...(!description && { 'aria-describedby': undefined })}
           className={`shortcuts-modal import-modal${className ? ` ${className}` : ''}`}
         >
@@ -57,6 +69,7 @@ export function Modal({
 
 export function DialogTabs({
   names,
+  icons,
   value,
   onChange,
   id,
@@ -64,6 +77,7 @@ export function DialogTabs({
   className,
 }: {
   names: string[];
+  icons?: readonly LucideIcon[];
   value: number;
   onChange: (i: number) => void;
   id: string;
@@ -71,38 +85,46 @@ export function DialogTabs({
   className: string;
 }) {
   return (
-    <div className={`bookmark-tabs ${className}`} role="tablist" aria-label={label}>
-      {names.map((n, i) => (
-        <button
-          key={n}
-          type="button"
-          className="btn bookmark-tab-button"
-          role="tab"
-          id={id + '-' + i}
-          aria-selected={value === i}
-          aria-controls={id + '-panel'}
-          tabIndex={value === i ? 0 : -1}
-          onClick={() => onChange(i)}
-          onKeyDown={(e) => {
-            const next =
-              e.key === 'ArrowRight'
-                ? (i + 1) % names.length
-                : e.key === 'ArrowLeft'
-                  ? (i + names.length - 1) % names.length
-                  : e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? names.length - 1
-                      : -1;
-            if (next < 0) return;
-            e.preventDefault();
-            onChange(next);
-            document.getElementById(id + '-' + next)?.focus();
-          }}
-        >
-          {n}
-        </button>
-      ))}
+    <div
+      className={`${icons ? 'page-tabs' : 'bookmark-tabs'} ${className}`}
+      role="tablist"
+      aria-label={label}
+    >
+      {names.map((n, i) => {
+        const Icon = icons?.[i];
+        return (
+          <button
+            key={n}
+            type="button"
+            className={icons ? 'btn page-tab-btn' : 'btn bookmark-tab-button'}
+            role="tab"
+            id={id + '-' + i}
+            aria-selected={value === i}
+            aria-controls={id + '-panel'}
+            tabIndex={value === i ? 0 : -1}
+            onClick={() => onChange(i)}
+            onKeyDown={(e) => {
+              const next =
+                e.key === 'ArrowRight'
+                  ? (i + 1) % names.length
+                  : e.key === 'ArrowLeft'
+                    ? (i + names.length - 1) % names.length
+                    : e.key === 'Home'
+                      ? 0
+                      : e.key === 'End'
+                        ? names.length - 1
+                        : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              onChange(next);
+              document.getElementById(id + '-' + next)?.focus();
+            }}
+          >
+            {Icon && <Icon size={16} aria-hidden="true" />}
+            <span>{n}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

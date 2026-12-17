@@ -4,8 +4,8 @@ A local-first manga reader for Windows and the web. Import a library, resume whe
 
 - **Import:** Choose or drop image folders, or drop a PDF. Windows also accepts CBZ and ZIP archives. Review chapter grouping and sort order before confirming.
 - **Watch folders:** Linked folders can be checked for new chapters. Open **Library → New chapters** for updates.
-- **Server Library:** Connect to an OPDS 1 catalog from Home or Library. Stream compatible chapters or download them for offline reading. Use the [Komga OPDS v1 URL](https://komga.org/docs/guides/opds/) or the [Kavita OPDS URL](https://wiki.kavitareader.com/guides/features/opds/). The web app requires the server to allow its origin. The toggle is in **Settings → Server**.
-- **Backup:** **Settings → Storage** exports library metadata, progress, bookmarks, and settings. Keep your image files separately. Re-link folders when prompted after restore.
+- **Server Library:** Connect to an OPDS 1 catalog directly on Home or in **Settings → Server**. Library also opens the catalog in a dialog. Stream compatible chapters or download them for offline reading. Use the [Komga OPDS v1 URL](https://komga.org/docs/guides/opds/) or the [Kavita OPDS URL](https://wiki.kavitareader.com/guides/features/opds/). The web app requires the server to allow its origin. Turning off Server Library disconnects the current session and hides the controls.
+- **Backup:** **Settings → App → Backup & restore** exports library metadata, progress, bookmarks, and settings. Keep your image files separately. Re-link folders when prompted after restore.
 
 ## Run locally
 

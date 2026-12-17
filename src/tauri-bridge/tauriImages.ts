@@ -85,9 +85,5 @@ export async function deleteThumbnail(id: string): Promise<void> {
 }
 
 export async function clearThumbnails(): Promise<void> {
-  try {
-    await invokeCommand('clear_thumbnails');
-  } catch (err) {
-    console.warn('Tauri clearThumbnails failed:', parseFsError(err) ?? err);
-  }
+  await invokeCommand('clear_thumbnails');
 }

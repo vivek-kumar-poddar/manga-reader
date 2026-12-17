@@ -1,4 +1,5 @@
 import { subscribeStorageSync, isLocalProgressSave } from './sync';
+import { PageBack } from './app-tsx/PageBack';
 import { WebHeader } from './app-tsx/WebHeader';
 import { observeThumbnailVisibility } from './observeThumbnail';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -638,7 +639,11 @@ export function BookmarkShelf({
           <div className="bookmark-section-heading">
             <h2>Your bookmarks</h2>
             <div className="bookmark-navigation">
-              <Link to="/bookmarks" className="btn view-all-bookmarks-btn">
+              <Link
+                to="/bookmarks"
+                state={{ backToPreviousPage: true }}
+                className="btn view-all-bookmarks-btn"
+              >
                 View all
               </Link>
               <button
@@ -892,14 +897,13 @@ export default function BookmarksPage() {
     <>
       <WebHeader page="bookmarks" onOpenSettings={openSettings} />
       <main className={`library-main ${!hasBookmarks ? 'bookmarks-empty' : ''}`}>
-        {hasBookmarks && (
-          <div className="page-heading">
-            <div>
-              <h1>Your bookmarks</h1>
-              <span className="subtle">Saved manga and reading positions</span>
-            </div>
+        <div className="page-heading">
+          <div>
+            <h1>Your bookmarks</h1>
+            <span className="subtle">Saved manga and reading positions</span>
           </div>
-        )}
+          <PageBack />
+        </div>
         <BookmarkShelf onCountChange={setBookmarkCount} />
         <footer className="library-footer">
           <span>By Vivek Kr. Poddar · v{APP_VERSION}</span>

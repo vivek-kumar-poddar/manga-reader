@@ -77,3 +77,21 @@
     padding: 0.5em 0.38em;
   }
 }
+
+.inline-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: fit-content;
+  margin-bottom: 1rem;
+  padding: 0.3rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--box-shadow);
+}
+
+.inline-tabs .page-tab-btn {
+  justify-content: center;
+  flex: 1 0 auto;
+  padding: 0.5em 0.85em;
+}

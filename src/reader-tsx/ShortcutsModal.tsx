@@ -23,12 +23,19 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
       open={open}
       onClose={close}
       title="Keyboard shortcuts"
-      description="Reader shortcuts work when a control or popup is not focused."
+      description="Select a shortcut to change its key. Reader shortcuts work while the reading area has focus."
     >
-      <table className="shortcuts-table">
+      <table className="shortcuts-table" aria-label="Keyboard shortcuts">
+        <thead>
+          <tr>
+            <th scope="col">Action</th>
+            <th scope="col">Shortcut</th>
+          </tr>
+        </thead>
         <tbody>
           {(Object.keys(shortcutActions) as ShortcutAction[]).map((action) => (
             <tr key={action}>
+              <th scope="row">{shortcutActions[action]}</th>
               <td>
                 <button
                   type="button"
@@ -72,7 +79,6 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
                   {editing === action ? 'Press a key' : describeShortcut(bindings[action])}
                 </button>
               </td>
-              <td>{shortcutActions[action]}</td>
             </tr>
           ))}
           {[
@@ -84,10 +90,10 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
             ['← / → · Home / End', 'Switch tabs when a settings tab is focused'],
           ].map(([key, value]) => (
             <tr key={key}>
+              <th scope="row">{value}</th>
               <td>
                 <kbd>{key}</kbd>
               </td>
-              <td>{value}</td>
             </tr>
           ))}
         </tbody>
@@ -111,9 +117,8 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
         </button>
       </div>
       <p className="subtle">
-        Pinch to zoom and pan on touch devices. Page swipes are disabled while zoomed. Open the
-        percentage control at the bottom right to adjust zoom. Drag the center progress bar to jump
-        between pages.
+        Pinch to zoom and pan on touch devices. Page swipes are disabled while zoomed. Adjust zoom
+        in the UI tab of Reading settings. Drag the center progress bar to jump between pages.
       </p>
     </Modal>
   );

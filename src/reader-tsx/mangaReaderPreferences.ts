@@ -4,7 +4,9 @@ import { parseSettings, type Settings } from '../data';
 const prefix = 'manga-reader:reader-preferences:';
 const layoutKeys = ['mode', 'layout', 'maxWidth', 'direction', 'spread', 'singleCover'] as const;
 export type MangaReaderLayout = Partial<Pick<Settings, (typeof layoutKeys)[number]>>;
-type MangaReaderPreferences = MangaReaderLayout & { zoom?: number };
+const playbackKeys = ['seconds', 'customSeconds', 'endAction', 'advance', 'resumeDelay'] as const;
+export type MangaPlayback = Partial<Pick<Settings, (typeof playbackKeys)[number]>>;
+type MangaReaderPreferences = MangaReaderLayout & MangaPlayback & { zoom?: number };
 
 function loadPreferences(key: string): MangaReaderPreferences {
   try {
@@ -12,7 +14,7 @@ function loadPreferences(key: string): MangaReaderPreferences {
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
     const settings = parseSettings(saved);
     const values = Object.fromEntries(
-      layoutKeys
+      [...layoutKeys, ...playbackKeys]
         .filter((field) => Object.hasOwn(saved, field))
         .map((field) => [field, settings[field]]),
     );
@@ -22,7 +24,6 @@ function loadPreferences(key: string): MangaReaderPreferences {
         : undefined;
     return {
       ...values,
-      ...(saved.maxWidth === 0 ? { maxWidth: 0 } : {}),
       ...(zoom !== undefined ? { zoom } : {}),
     };
   } catch {
@@ -66,5 +67,22 @@ export function useMangaReaderPreferences(id: string) {
     }
   }
 
-  return { saved, save };
+  const hasPlayback = playbackKeys.some((field) => Object.hasOwn(saved, field));
+  const hasLayout =
+    saved.zoom !== undefined || layoutKeys.some((field) => Object.hasOwn(saved, field));
+
+  function resetPlayback() {
+    const next = { ...saved };
+    for (const key of playbackKeys) delete next[key];
+    save(next);
+  }
+
+  function resetLayout() {
+    const next = { ...saved };
+    for (const key of layoutKeys) delete next[key];
+    delete next.zoom;
+    save(next);
+  }
+
+  return { saved, save, hasPlayback, hasLayout, resetPlayback, resetLayout };
 }

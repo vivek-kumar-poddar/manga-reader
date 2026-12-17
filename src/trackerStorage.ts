@@ -113,10 +113,15 @@ export function trackerGeneration() {
   return transact('readonly', async (tx) => (await readTime(tx)).generation);
 }
 
+export const activityDayCount = 35;
+
 export function readTracker() {
   return transact('readonly', async (tx) => {
     const today = new Date();
-    const recent = IDBKeyRange.bound(localDay(offsetDay(today, -34)), localDay(today));
+    const recent = IDBKeyRange.bound(
+      localDay(offsetDay(today, 1 - activityDayCount)),
+      localDay(today),
+    );
     const [time, titles, days, history] = await Promise.all([
       readTime(tx),
       request<TrackedTitle[]>(tx.objectStore('titles').getAll()),
@@ -207,13 +212,11 @@ export function clearTracker() {
   return transact('readwrite', async (tx) => {
     const { generation } = await readTime(tx);
     const next = { ...emptyTime, generation: generation + 1 };
-    await Promise.all([
-      request(tx.objectStore('time').put(next, 'totals')),
-      request(tx.objectStore('titles').clear()),
-      request(tx.objectStore('pages').clear()),
-      request(tx.objectStore('days').clear()),
-      request(tx.objectStore('chapterHistory').clear()),
-    ]);
+    // transact waits for commit and rejects if any write aborts the reset.
+    tx.objectStore('time').put(next, 'totals');
+    for (const name of stores) {
+      if (name !== 'time') tx.objectStore(name).clear();
+    }
     return next.generation;
   });
 }

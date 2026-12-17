@@ -304,3 +304,44 @@ input[type='checkbox']:disabled {
 .btn.blue:not(:disabled):active {
   background: color-mix(in srgb, var(--primary) 76%, black);
 }
+
+.table-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.65rem 0.85rem;
+  border-top: 1px solid color-mix(in srgb, var(--surface) 88%, var(--muted));
+  background: var(--surface);
+  color: var(--muted);
+  font-size: max(14px, 0.933rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.table-pagination,
+.table-page-size {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+
+.table-page-size {
+  margin-inline-start: auto;
+}
+
+.table-page-size .dropdown-trigger {
+  min-width: 5em;
+}
+
+@container (width < 30rem) {
+  .table-footer {
+    padding-inline: 0.5rem;
+  }
+
+  .table-pagination,
+  .table-page-size {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

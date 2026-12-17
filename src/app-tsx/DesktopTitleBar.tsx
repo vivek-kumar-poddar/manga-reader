@@ -12,6 +12,7 @@ import { Breadcrumbs } from './Breadcrumbs';
 
 export function DesktopTitleBar() {
   const { library, openSettings, settings } = useApp();
+  const bookmarksPage = useMatch('/bookmarks');
   const collection = useMatch(libraryPath);
   const settingsPage = useMatch(settingsPath);
   const details = useMatch('/manga/:slug/info');
@@ -76,9 +77,17 @@ export function DesktopTitleBar() {
         <IconButton label="Settings" onClick={openSettings} currentPage={Boolean(settingsPage)}>
           <Settings size={17} />
         </IconButton>
-        <Link className="btn icon" to="/bookmarks" aria-label="Bookmarks" title="Bookmarks">
-          <BookMarked size={17} />
-        </Link>
+        {!bookmarksPage && (
+          <Link
+            className="btn icon"
+            state={{ backToPreviousPage: true }}
+            to="/bookmarks"
+            aria-label="Bookmarks"
+            title="Bookmarks"
+          >
+            <BookMarked size={17} />
+          </Link>
+        )}
         <ThemeButton />
       </nav>
       <div className="desktop-titlebar-drag" data-tauri-drag-region />

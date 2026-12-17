@@ -66,7 +66,7 @@
     margin-top: auto;
   }
 
-  .shortcuts-modal:not(.supported-modal, .import-review-modal) {
+  .shortcuts-modal:not(.supported-modal, .import-review-modal, .reader-chapters) {
     padding: 20px;
   }
 
@@ -90,6 +90,18 @@
 }
 
 @media (max-width: 600px) {
+  .collection-page .shelf-selection,
+  .collection-page .shelf-actions,
+  .selection-actions,
+  .selection-summary {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .selection-actions .btn {
+    flex: 1 1 auto;
+  }
+
   .shelf-toolbar {
     align-items: flex-start;
     flex-direction: column;

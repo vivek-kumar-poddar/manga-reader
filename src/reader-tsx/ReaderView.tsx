@@ -4,11 +4,11 @@ import { subscribeStorageSync, isLocalProgress } from '../sync';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronRight, X } from 'lucide-react';
-import { mangaPath, chapterIndex } from '../paths';
+import { mangaDetailsPath, mangaPath, chapterIndex } from '../paths';
 import { limits } from '../limits';
 import { desktopAPI, type ReaderChapterSummary } from '../tauriBridge';
 import type { PageOffset, WindowRange } from '../model';
-import { useApp } from '../app-tsx';
+import { ThemeButton, useApp } from '../app-tsx';
 import {
   scheduleBackground,
   prepareChapter,
@@ -68,7 +68,7 @@ export function ReaderView({
   const { chapterSegment, mangaId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { settings, setSettings, openSettings, notify, relink, refresh, library } = useApp();
+  const { settings, openSettings, notify, relink, refresh, library } = useApp();
   const queue = useReadingQueue();
   const queuedIndex = queue.indexOf(manga.id);
   const queuedNext =
@@ -78,9 +78,10 @@ export function ReaderView({
           .slice(queuedIndex + 1)
           .map((id) => library.find((title) => title.id === id))
           .find(Boolean);
-  const { saved, save } = useMangaReaderPreferences(manga.id);
-  const { zoom = 1, ...layout } = saved;
-  const s = { ...settings, ...layout };
+  const preferences = useMangaReaderPreferences(manga.id);
+  const { saved, save } = preferences;
+  const { zoom = 1, ...overrides } = saved;
+  const s = { ...settings, ...overrides };
   const ci =
     desktopChapterIndex ??
     chapterIndex(
@@ -88,12 +89,20 @@ export function ReaderView({
       manga.chapters.length,
       mangaId ? Number(params.get('chapter') ?? manga.lastChapter) : manga.lastChapter,
     );
+  const [visit, setVisit] = useState(() => {
+    const saved = manga.chapters[manga.lastChapter];
+    return {
+      current: ci,
+      previous: saved?.position || saved?.read ? manga.lastChapter : undefined,
+    };
+  });
+  if (visit.current !== ci) setVisit({ current: ci, previous: visit.current });
   const chapter = manga.chapters[ci];
   const corrections = usePageCorrections(manga.id);
   const edits = useTitleEdits(manga.id);
   const chapterOrder = orderedChapterIndices(manga.chapters, edits);
   const orderIndex = chapterOrder.indexOf(ci);
-  const previousChapterIndex = chapterOrder[orderIndex - 1];
+
   const nextChapterIndex = chapterOrder[orderIndex + 1];
 
   useEffect(() => {
@@ -920,35 +929,8 @@ export function ReaderView({
   function resetLayout() {
     capture();
     pendingRestore.current = { ...position.current };
-    save({});
+    preferences.resetLayout();
   }
-
-  useEffect(() => {
-    const close = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('[data-reader-dropdown]')) return;
-      for (const panel of document.querySelectorAll<HTMLDetailsElement>(
-        '.reader-bar details[open]',
-      ))
-        if (!panel.contains(e.target as Node)) panel.open = false;
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !e.defaultPrevented &&
-        !(e.target as Element).closest?.('[data-reader-dropdown]')
-      )
-        for (const panel of document.querySelectorAll<HTMLDetailsElement>(
-          '.reader-bar details[open]',
-        ))
-          panel.open = false;
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, []);
 
   function toggleBookmark() {
     actions.current.capture();
@@ -1136,17 +1118,25 @@ export function ReaderView({
       </div>
 
       <ReaderHeader
-        manga={edits.title ? { ...manga, title: edits.title } : manga}
-        visible={bars.top}
-        settings={s}
-        onSetSettings={changeLayout}
-        onOpenSettings={openSettings}
-        onOpenMangaSettings={() => setMangaSettingsOpen(true)}
-        onOpenShortcuts={() => setShortcuts(true)}
+        playing={playing}
+        bookmarked={bookmarked}
+        onPlay={() => {
+          endHandled.current = false;
+          setPlaying((v) => !v);
+        }}
+        onBookmark={toggleBookmark}
+        onSettings={() => setMangaSettingsOpen(true)}
+        onShortcuts={() => setShortcuts(true)}
         onBeforeNavigate={() =>
           handleBeforeNavigate().catch((error) => notify(errorMessage(error)))
         }
-        onFocusBars={() => setBars((v) => ({ ...v, top: true }))}
+        lastRead={visit.previous}
+        chapters={chapterOrder.map((index) => ({
+          index,
+          name: chapterLabel(manga.chapters[index], edits),
+        }))}
+        ci={ci}
+        onChapter={goChapter}
       />
 
       {failure && (
@@ -1225,38 +1215,15 @@ export function ReaderView({
       )}
 
       <ReaderFooter
-        manga={manga}
-        ci={ci}
-        chapterOrder={chapterOrder}
-        chapterNames={chapterOrder.map((index) => chapterLabel(manga.chapters[index], edits))}
-        previousChapterIndex={previousChapterIndex}
-        nextChapterIndex={nextChapterIndex}
-        visible={bars.bottom}
-        settings={s}
+        orderIndex={orderIndex}
+        chapterNumbers={chapterOrder.map((index, order) =>
+          extractChapterNumber(chapterLabel(manga.chapters[index], edits), order),
+        )}
+        onChapter={(order) => goChapter(chapterOrder[order])}
+        totalPages={chapter.pages.length}
+        visible={bars.bottom || !s.autoHideBars}
         pageStore={pageStore}
-        zoom={zoom}
-        playing={playing}
-        complete={complete}
-        bookmarked={bookmarked}
-        groupIndex={groupIndex}
-        totalGroups={groups.length}
-        onGoChapter={goChapter}
         onGoPage={goPage}
-        onMarkComplete={markComplete}
-        onChangeZoom={changeZoom}
-        onTogglePlay={(e) => {
-          endHandled.current = false;
-          setPlaying((v) => !v);
-          e.currentTarget.blur();
-        }}
-        onSetSettings={(patch) => setSettings({ ...settings, ...patch })}
-        onToggleBookmark={toggleBookmark}
-        onCorrectPage={() => {
-          capture();
-          setCorrecting(position.current.page);
-        }}
-        onStep={step}
-        onBeforeNavigate={handleBeforeNavigate}
         onFocusBars={() => setBars((v) => ({ ...v, bottom: true }))}
       />
 
@@ -1275,8 +1242,79 @@ export function ReaderView({
         settings={s}
         change={changeLayout}
         reset={resetLayout}
-        hasOverrides={Object.keys(saved).length > 0}
-      />
+        hasOverrides={preferences.hasLayout}
+        zoom={zoom}
+        onChangeZoom={changeZoom}
+        onPlaybackChange={(patch) => save({ ...saved, ...patch })}
+        resetPlayback={preferences.resetPlayback}
+        hasPlayback={preferences.hasPlayback}
+      >
+        {!desktopAPI.isDesktop && <ThemeButton />}
+        <button
+          className="btn secondary"
+          onClick={async () => {
+            await handleBeforeNavigate();
+            navigate(mangaDetailsPath(manga));
+          }}
+        >
+          Title details
+        </button>
+        {s.mode === 'single' && (
+          <>
+            <button
+              className="btn secondary"
+              disabled={groupIndex === 0}
+              onClick={() => {
+                setMangaSettingsOpen(false);
+                step(-1);
+              }}
+            >
+              Previous page
+            </button>
+            <button
+              className="btn secondary"
+              disabled={groupIndex === groups.length - 1}
+              onClick={() => {
+                setMangaSettingsOpen(false);
+                step(1);
+              }}
+            >
+              Next page
+            </button>
+          </>
+        )}
+        <button className="btn secondary" aria-pressed={complete} onClick={markComplete}>
+          {complete ? 'Chapter completed' : 'Mark chapter completed'}
+        </button>
+        <button
+          className="btn secondary"
+          onClick={() => {
+            setMangaSettingsOpen(false);
+            capture();
+            setCorrecting(position.current.page);
+          }}
+        >
+          Correct page
+        </button>
+        <button
+          className="btn secondary"
+          onClick={async () => {
+            await handleBeforeNavigate();
+            navigate('/bookmarks', { state: { backToPreviousPage: true } });
+          }}
+        >
+          Bookmarks
+        </button>
+        <button
+          className="btn secondary"
+          onClick={() => {
+            setMangaSettingsOpen(false);
+            openSettings();
+          }}
+        >
+          App settings
+        </button>
+      </MangaReaderSettings>
     </div>
   );
 }

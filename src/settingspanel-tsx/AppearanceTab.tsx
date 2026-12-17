@@ -1,22 +1,15 @@
 import Dropdown from '../Dropdown';
-import { RefreshCw } from 'lucide-react';
-import { defaults, type Settings } from '../data';
+import type { Settings } from '../data';
 
 interface AppearanceTabProps {
   settings: Settings;
   setSettings: (s: Settings) => void;
   change: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-  notify: (msg: string) => void;
 }
 
 const SCALE_OPTIONS = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0];
 
-export default function AppearanceTab({
-  settings: s,
-  setSettings,
-  change,
-  notify,
-}: AppearanceTabProps) {
+export default function AppearanceTab({ settings: s, setSettings, change }: AppearanceTabProps) {
   const currentScale =
     typeof s.fontSizeScale === 'number' && Number.isFinite(s.fontSizeScale)
       ? Math.round(s.fontSizeScale * 10) / 10
@@ -148,30 +141,6 @@ export default function AppearanceTab({
               checked={s.lowQuality}
               onChange={(e) => change('lowQuality', e.target.checked)}
             />
-          </div>
-        </div>
-      </section>
-      <section>
-        <h3>Reset</h3>
-        <div className="setting-row setting-row-actions">
-          <div className="setting-info">
-            <span className="setting-title">Restore default preferences</span>
-            <p className="subtle setting-desc">
-              Resets reading and appearance settings only. Your library stays intact.
-            </p>
-          </div>
-          <div className="setting-control">
-            <div className="button-row">
-              <button
-                className="btn secondary restore-default-settings-btn"
-                onClick={() => {
-                  setSettings(defaults);
-                  notify('Default preferences restored. Your library and progress are unchanged.');
-                }}
-              >
-                <RefreshCw size={16} /> Restore defaults
-              </button>
-            </div>
           </div>
         </div>
       </section>

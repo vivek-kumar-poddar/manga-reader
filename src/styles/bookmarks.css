@@ -249,14 +249,6 @@
   border-radius: min(3px, 0.24em);
 }
 
-.library-main.bookmarks-empty {
-  padding-top: 0;
-}
-
-.library-main.bookmarks-empty .page-heading {
-  display: none;
-}
-
 .library-main.bookmarks-empty .empty-shelf,
 .bookmarks-page-content .empty-shelf {
   flex: 1;

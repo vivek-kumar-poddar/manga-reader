@@ -1,3 +1,4 @@
+import { clampPlaybackSeconds } from '../playbackSettings';
 import { parseSharedSettings } from '../settingsFields';
 import { defaults, type Manga, type Page, type Position, type Settings } from '../model';
 import { findPageByPath, findUniquePageByName } from '../readingPosition';
@@ -45,8 +46,11 @@ export function parseSettings(value: unknown): Settings {
   return {
     ...parseSharedSettings(v),
     mode: v.mode === 'continuous' || v.mode === 'single' ? v.mode : defaults.mode,
-    maxWidth: Math.round(clamp(v.maxWidth, 320, 2400, defaults.maxWidth)),
-    seconds: clamp(v.seconds, 0.2, 60, defaults.seconds),
+    maxWidth: v.maxWidth === 0 ? 0 : Math.round(clamp(v.maxWidth, 320, 2400, defaults.maxWidth)),
+    seconds:
+      typeof v.seconds === 'number' && Number.isFinite(v.seconds)
+        ? clampPlaybackSeconds(v.seconds)
+        : defaults.seconds,
     customSeconds: typeof v.customSeconds === 'boolean' ? v.customSeconds : defaults.customSeconds,
     resumeDelay: clamp(v.resumeDelay, 0, 30, defaults.resumeDelay),
     direction: v.direction === 'ltr' || v.direction === 'rtl' ? v.direction : defaults.direction,

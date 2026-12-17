@@ -945,20 +945,70 @@ export async function indexSource(
   return { m, issues, reused };
 }
 
-async function cacheImportedCover(manga: Manga, candidates: SourceFile[]) {
+async function cacheImportedCover(manga: Manga, candidates: SourceFile[], signal?: AbortSignal) {
   for (const entry of candidates) {
+    alive(signal);
     const cover = await readSourceFile(entry)
-      .then((file) => thumbnail(file))
+      .then((file) => thumbnail(file, signal))
       .catch(() => undefined);
+    alive(signal);
     if (!cover) continue;
     const tx = (await db).transaction(['summaries', 'covers'], 'readwrite');
     const summary = await tx.objectStore('summaries').get(manga.id);
     const current = summary?.revision === manga.revision && summary?.updatedAt === manga.updatedAt;
-    if (current) await tx.objectStore('covers').put(cover, manga.id);
+    if (current && !signal?.aborted) await tx.objectStore('covers').put(cover, manga.id);
     await tx.done;
+    alive(signal);
     if (current) broadcastSync({ type: 'library', id: manga.id });
-    return;
+    return current;
   }
+  return false;
+}
+
+async function coverSource(manga: Manga, signal: AbortSignal) {
+  const files = sessionFiles.get(manga.id);
+  if (files) {
+    const path = [...files.keys()].filter(isRootCover).sort(naturalOrder)[0];
+    return path ? files.get(path) : undefined;
+  }
+  if (!manga.handle) return;
+  let cover: FileSystemFileHandle | undefined;
+  for await (const entry of directoryEntries(manga.handle, signal)) {
+    if (
+      entry.kind !== 'file' ||
+      !isRootCover(entry.name) ||
+      !imageFile({ name: entry.name, type: '' })
+    )
+      continue;
+    if (!cover || naturalOrder(entry.name, cover.name) < 0) cover = entry as FileSystemFileHandle;
+  }
+  return cover;
+}
+
+export async function rebuildThumbnails(
+  ids: string[],
+  signal: AbortSignal,
+  progress: (done: number) => void,
+) {
+  let rebuilt = 0;
+  for (const [index, id] of ids.entries()) {
+    alive(signal);
+    try {
+      const manga = await getMangaIdb(id, false);
+      const first = manga?.chapters[0]?.pages[0];
+      if (manga && first) {
+        const source = await coverSource(manga, signal);
+        const candidates: SourceFile[] = source ? [source] : [];
+        candidates.push({ getFile: () => fileFor(manga, first) });
+        if (await cacheImportedCover(manga, candidates, signal)) rebuilt++;
+      }
+    } catch {
+      // Preserve the old preview when a folder is unavailable or an image cannot be read.
+      alive(signal);
+    }
+    progress(index + 1);
+  }
+  return rebuilt;
 }
 
 export async function prepareChapter(m: Manga, index: number, options: PrepareChapterOptions = {}) {

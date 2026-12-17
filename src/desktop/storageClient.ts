@@ -358,3 +358,15 @@ export async function access(
   if (!desktopAPI.storageCheckAccess) return false;
   return await desktopAPI.storageCheckAccess(manga.id, manga.localPath, request);
 }
+
+// Native cover requests regenerate missing previews through the image protocol.
+export async function rebuildThumbnails(
+  _ids: string[],
+  signal: AbortSignal,
+  _progress: (done: number) => void,
+): Promise<number | null> {
+  signal.throwIfAborted();
+  if (!desktopAPI.clearThumbnails) throw new Error('Thumbnail cache unavailable.');
+  await desktopAPI.clearThumbnails();
+  return null;
+}

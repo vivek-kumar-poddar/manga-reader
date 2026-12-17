@@ -4,12 +4,14 @@ import type { LucideIcon } from 'lucide-react';
 export function PageTabs<Name extends string>({
   tabs,
   icons,
+  inline = false,
   label,
   value,
   onChange,
   children,
 }: {
   tabs: readonly Name[];
+  inline?: boolean;
   icons: Record<Name, LucideIcon>;
   label: string;
   value: Name;
@@ -21,12 +23,12 @@ export function PageTabs<Name extends string>({
   function selectTab(next: Name) {
     if (next === value) return;
     onChange(next);
-    window.scrollTo(0, 0);
+    if (!inline) window.scrollTo(0, 0);
   }
 
   return (
-    <div className="settings-panel page-tab-layout">
-      <div className="page-tabs" role="tablist" aria-label={label}>
+    <div className={inline ? 'inline-tab-layout' : 'settings-panel page-tab-layout'}>
+      <div className={inline ? 'inline-tabs' : 'page-tabs'} role="tablist" aria-label={label}>
         {tabs.map((name, i) => {
           const Icon: LucideIcon = icons[name];
           return (

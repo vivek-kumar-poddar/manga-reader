@@ -1,116 +1,146 @@
-import { maxWidthOptions, pageFittingOptions, readingModeOptions } from '../readerOptions';
-import { desktopAPI } from '../tauriBridge';
-import { Keyboard, Settings, SlidersHorizontal } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Keyboard, Settings, Play, Pause, Bookmark, List } from 'lucide-react';
 import { Breadcrumbs } from '../app-tsx/Breadcrumbs';
-import Dropdown from '../Dropdown';
-import { IconButton, ThemeButton } from '../app-tsx';
-import type { Manga, Settings as AppSettings } from '../data';
-import type { MangaReaderLayout } from './mangaReaderPreferences';
-
-export interface ReaderHeaderProps {
-  manga: Manga;
-  visible: boolean;
-  settings: AppSettings;
-  onSetSettings: (patch: MangaReaderLayout) => void;
-  onOpenSettings: () => void;
-  onOpenMangaSettings: () => void;
-  onOpenShortcuts: () => void;
-  onBeforeNavigate: () => Promise<void>;
-  onFocusBars: () => void;
-}
+import { IconButton } from '../app-tsx';
+import SearchField from '../SearchField';
+import { extractChapterNumber } from './ReaderFooter';
+import { Modal } from '../ImportDialogs';
 
 export function ReaderHeader({
-  manga,
-  visible,
-  settings: s,
-  onSetSettings,
-  onOpenSettings,
-  onOpenMangaSettings,
-  onOpenShortcuts,
+  playing,
+  bookmarked,
+  onPlay,
+  onBookmark,
+  onSettings,
+  onShortcuts,
   onBeforeNavigate,
-  onFocusBars,
-}: ReaderHeaderProps) {
-  const barClass = visible || !s.autoHideBars ? '' : ' bar-hidden';
-
+  chapters,
+  lastRead,
+  ci,
+  onChapter,
+}: {
+  playing: boolean;
+  bookmarked: boolean;
+  onPlay: () => void;
+  onBookmark: () => void;
+  onSettings: () => void;
+  onShortcuts: () => void;
+  onBeforeNavigate: () => Promise<void>;
+  lastRead?: number;
+  chapters: { index: number; name: string }[];
+  ci: number;
+  onChapter: (index: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState('');
+  const chapterTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    function move(event: PointerEvent) {
+      if (event.pointerType === 'mouse' && !open) {
+        setExpanded(event.clientX >= document.documentElement.clientWidth * 0.75);
+      }
+    }
+    window.addEventListener('pointermove', move);
+    return () => window.removeEventListener('pointermove', move);
+  }, [open]);
+  const rows = open
+    ? chapters
+        .map(({ index, name }, order) => {
+          const [whole, fraction] = extractChapterNumber(name, order).split('.');
+          const label = 'Ch. ' + whole.padStart(3, '0') + (fraction ? '.' + fraction : '');
+          const status = index === ci ? 'Reading Now' : index === lastRead ? 'Last Read' : '';
+          return { index, name, label, status };
+        })
+        .filter(({ name, label, status }) =>
+          (label + ' ' + name + ' ' + status).toLowerCase().includes(query.trim().toLowerCase()),
+        )
+    : [];
+  function closeChapters() {
+    setExpanded(true);
+    setOpen(false);
+    setQuery('');
+  }
   return (
-    <header
-      className={'reader-bar reader-top organized-bar' + barClass}
-      onFocus={onFocusBars}
-      onPointerEnter={onFocusBars}
-    >
-      <div className="bar-left header-identity">
-        <Breadcrumbs
-          manga={manga}
-          homeClassName="reader-home-btn"
-          onBeforeNavigate={onBeforeNavigate}
+    <>
+      <aside className="reader-rail-edge" aria-label="Reader controls" data-expanded={expanded}>
+        <button
+          className="reader-rail-handle"
+          aria-label="Reader controls"
+          aria-controls="reader-rail"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
         />
-      </div>
-      <div
-        className="bar-center header-selectors"
-        role="group"
-        aria-label="Chapter and page layout"
+        <div id="reader-rail" className="reader-bar reader-rail">
+          <Breadcrumbs compact onBeforeNavigate={onBeforeNavigate} />
+          <button
+            ref={chapterTrigger}
+            className="btn icon"
+            aria-label="Chapters"
+            title="Chapters"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            <List size={19} />
+          </button>
+          <IconButton label="Reader settings" onClick={onSettings}>
+            <Settings size={19} />
+          </IconButton>
+          <IconButton label="Keyboard shortcuts" onClick={onShortcuts}>
+            <Keyboard size={19} />
+          </IconButton>
+          <IconButton label={playing ? 'Pause autoplay' : 'Start autoplay'} onClick={onPlay}>
+            {playing ? <Pause size={19} /> : <Play size={19} />}
+          </IconButton>
+          <button
+            className="btn icon"
+            title={bookmarked ? 'Remove bookmark' : 'Bookmark page'}
+            aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark page'}
+            aria-pressed={bookmarked}
+            onClick={onBookmark}
+          >
+            <Bookmark size={19} fill={bookmarked ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+      </aside>
+      <Modal
+        open={open}
+        onClose={closeChapters}
+        restoreFocusRef={chapterTrigger}
+        title="Chapters"
+        className="reader-chapters"
       >
-        <Dropdown
-          className="fit-select"
-          aria-label="Page fitting"
-          title="Page fitting"
-          value={s.layout}
-          onChange={(e) => {
-            void onBeforeNavigate();
-            onSetSettings({ layout: e.target.value as typeof s.layout });
-          }}
-        >
-          {pageFittingOptions}
-        </Dropdown>
-        <Dropdown
-          className="size-select"
-          aria-label="Maximum width in pixels"
-          title="Select a width to apply Max-width mode"
-          value={s.maxWidth}
-          onChange={(e) => {
-            void onBeforeNavigate();
-            onSetSettings({ layout: 'max', maxWidth: Number(e.target.value) });
-          }}
-        >
-          {maxWidthOptions}
-        </Dropdown>
-        <Dropdown
-          className="mode-select"
-          aria-label="Reading mode"
-          title="Reading mode"
-          value={s.mode}
-          onChange={(e) => {
-            void onBeforeNavigate();
-            onSetSettings({ mode: e.target.value as typeof s.mode });
-          }}
-        >
-          {readingModeOptions('Scroll')}
-        </Dropdown>
-      </div>
-      <div className="bar-right header-actions">
-        <IconButton
-          className="manga-reader-settings-btn"
-          label="Reading settings for this manga"
-          onClick={onOpenMangaSettings}
-        >
-          <SlidersHorizontal size={19} />
-        </IconButton>
-        <IconButton
-          className="reader-shortcuts-btn"
-          label="Keyboard shortcuts"
-          onClick={onOpenShortcuts}
-        >
-          <Keyboard size={19} />
-        </IconButton>
-        {!desktopAPI.isDesktop && (
-          <>
-            <ThemeButton />
-            <IconButton className="reader-settings-btn" label="Settings" onClick={onOpenSettings}>
-              <Settings size={19} />
-            </IconButton>
-          </>
-        )}
-      </div>
-    </header>
+        <SearchField
+          aria-label="Search chapters"
+          placeholder="Search chapters"
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+        <div className="reader-chapter-list">
+          {rows.map(({ index, name, label, status }) => (
+            <button
+              className="btn secondary"
+              aria-current={ci === index ? 'page' : undefined}
+              data-last-read={status === 'Last Read' || undefined}
+              title={name}
+              key={index}
+              onClick={() => {
+                closeChapters();
+                if (index !== ci) onChapter(index);
+              }}
+            >
+              <span className="reader-chapter-name">
+                <strong>{label}</strong>
+                {!/^(?:ch(?:apter)?\.?\s*)?\d+(?:\.\d+)?$/i.test(name.trim()) && (
+                  <small>{name}</small>
+                )}
+              </span>
+              {status && <span className="reader-chapter-status">{status}</span>}
+            </button>
+          ))}
+          {!rows.length && <p role="status">No matching chapters.</p>}
+        </div>
+      </Modal>
+    </>
   );
 }

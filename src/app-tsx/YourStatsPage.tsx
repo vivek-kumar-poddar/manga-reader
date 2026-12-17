@@ -7,7 +7,7 @@ import { useApp } from './AppContext';
 import { Cover } from './Cover';
 import { PageBack } from './PageBack';
 import { PageTabs } from './PageTabs';
-import { ReadingHistory } from './ReadingHistory';
+import { ReadingHistory, RecentChapters } from './ReadingHistory';
 import { WebHeader } from './WebHeader';
 
 const tabs = ['Overview', 'By manga', 'App time', 'History'] as const;
@@ -183,6 +183,7 @@ function StatsPage() {
               <p className="stats-note">
                 Each page counts once per manga, from when tracking began.
               </p>
+              <RecentChapters history={stats.history} />
             </>
           ) : tab === 'By manga' ? (
             titles.length ? (

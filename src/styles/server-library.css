@@ -1,6 +1,5 @@
 .shortcuts-modal.server-library-modal {
   width: min(48rem, calc(100% - 24px));
-  max-height: calc(100dvh - var(--desktop-titlebar-height, 0px) - 24px);
   top: var(--desktop-titlebar-height, 0px);
   overflow-wrap: anywhere;
 }
@@ -118,4 +117,65 @@
   width: 4rem;
   padding: 6px;
   text-align: center;
+}
+
+.server-library-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-main > .server-library-panel {
+  padding: clamp(0.85rem, 2.4cqi, 1.3rem);
+  margin-bottom: 1.75rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--box-shadow);
+}
+
+.upload-fold:not([inert]) + .server-library-panel {
+  margin-top: 1.75rem;
+}
+
+.server-library-panel h2 {
+  font:
+    600 max(17px, 1.15rem) / 1.35 WantedSans,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.server-library-panel > p.subtle {
+  margin: -0.5rem 0 0;
+  font-size: max(14px, 0.93rem);
+}
+
+.server-library-panel .server-catalog-list {
+  max-height: min(52dvh, 32rem);
+  overflow-y: auto;
+}
+
+.server-library-panel :is(.server-catalog, .server-connection-form, .server-credentials, input) {
+  min-width: 0;
+}
+
+.server-library-panel .server-connection-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (width >= 52rem) {
+  .library-main > .server-library-panel .server-connection-form {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) auto;
+    align-items: end;
+  }
+
+  .library-main > .server-library-panel .server-credentials {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .library-main > .server-library-panel .server-connection-form [role='alert'] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }

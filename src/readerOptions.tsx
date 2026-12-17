@@ -45,3 +45,9 @@ export function playbackSpeedOptions(unit: 's' | ' seconds') {
     </option>,
   ];
 }
+
+export const resumeDelayOptions = [1, 1.8, 3, 5, 10].map((seconds) => (
+  <option key={seconds} value={seconds}>
+    {seconds} seconds
+  </option>
+));

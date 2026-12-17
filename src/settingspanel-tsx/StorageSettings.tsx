@@ -1,48 +1,89 @@
-import { Trash2 } from 'lucide-react';
-import { downloadBlob } from '../downloadBlob';
-import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Upload, RefreshCw } from 'lucide-react';
+import { downloadBlob } from '../downloadBlob';
+import { useApp } from '../app-tsx';
+import { limits, assertAtMost, withinTime } from '../limits';
 import { desktopAPI, type StorageStats } from '../tauriBridge';
-import type { Summary } from '../model';
+import {
+  exportBackupBlob,
+  restoreBackup,
+  importBackupFromFile,
+  validateBackup,
+  type Settings,
+} from '../data';
 import { formatBytes } from './types';
 
-interface StorageTabProps {
-  nativeStats: StorageStats | null;
-  usage: StorageEstimate | null;
-  library: Summary[];
-  storageError: string;
-  updateStorage: () => Promise<void>;
-  exportData: () => Promise<void>;
-  importData: (file?: File) => Promise<void>;
-  importFromDialog: () => Promise<void>;
-  clear: () => Promise<void>;
-  confirmAction: 'progress' | 'all' | null;
-  setConfirmAction: (action: 'progress' | 'all' | null) => void;
-  clearing: boolean;
-  notify: (msg: string) => void;
-  inputRef: RefObject<HTMLInputElement | null>;
-}
+export default function StorageSettings() {
+  const { library, notify, refresh, setSettings } = useApp();
+  const [usage, setUsage] = useState<StorageEstimate | null>(null);
+  const [nativeStats, setNativeStats] = useState<StorageStats | null>(null);
+  const [storageError, setStorageError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  async function updateStorage() {
+    setStorageError('');
+    if (desktopAPI.isDesktop && desktopAPI.getStorageStats) {
+      try {
+        const stats = await desktopAPI.getStorageStats();
+        setNativeStats(stats);
+        return;
+      } catch {
+        /* Fallback to navigator.storage */
+      }
+    }
+    try {
+      const estimate = await navigator.storage?.estimate?.();
+      setUsage(estimate || null);
+    } catch {
+      setStorageError('Could not retrieve storage details.');
+    }
+  }
 
-export default function StorageTab({
-  nativeStats,
-  usage,
-  library,
-  storageError,
-  updateStorage,
-  exportData,
-  importData,
-  importFromDialog,
-  clear,
-  confirmAction,
-  setConfirmAction,
-  clearing,
-  notify,
-  inputRef,
-}: StorageTabProps) {
+  useEffect(() => {
+    void updateStorage();
+  }, [library]);
+
+  async function exportData() {
+    if (desktopAPI.isDesktop && desktopAPI.exportBackupToFile) {
+      const saved = await desktopAPI.exportBackupToFile();
+      if (saved) {
+        notify('Backup saved successfully.');
+      }
+      return;
+    }
+    downloadBlob(await exportBackupBlob(), 'manga-reader-backup.json');
+  }
+
+  async function applyImportedBackup(restore: () => Promise<Settings | null>) {
+    try {
+      const appliedSettings = await restore();
+      if (!appliedSettings) return;
+      setSettings(appliedSettings);
+      await refresh();
+      await updateStorage();
+      notify('Backup imported. Re-link folders when requested.');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not import backup.');
+    }
+  }
+
+  async function importData(file?: File) {
+    if (!file) return;
+    return applyImportedBackup(async () => {
+      assertAtMost(file.size, limits.backupBytes, 'Backup size (bytes)');
+      const text = await withinTime(file.text(), limits.ioTimeoutMs, 'Reading backup');
+      const parsed = desktopAPI.isDesktop ? text : validateBackup(JSON.parse(text));
+      return restoreBackup(parsed);
+    });
+  }
+
+  function importFromDialog() {
+    return applyImportedBackup(importBackupFromFile);
+  }
+
   return (
     <>
       <section>
-        <h3>On this device</h3>
+        <h3>Storage on this device</h3>
         <dl className="storage-stats">
           {nativeStats ? (
             <>
@@ -121,8 +162,8 @@ export default function StorageTab({
         <div className="setting-row setting-row-actions">
           <div className="setting-info">
             <p className="subtle setting-desc">
-              Saves library metadata, progress, bookmarks, and preferences (no images). Re-link
-              folders after restoring on another device.
+              Saves library metadata, progress, bookmarks, and preferences. Images and Your Stats
+              are excluded. Re-link folders after restoring on another device.
             </p>
           </div>
           <div className="setting-control">
@@ -159,83 +200,6 @@ export default function StorageTab({
             </div>
           </div>
         </div>
-      </section>
-      <section>
-        <h3 className="destructive-text">Clear saved data</h3>
-        {confirmAction ? (
-          <div
-            className="inline-confirm setting-row setting-row-actions destructive-text"
-            role="group"
-            aria-label="Confirm data removal"
-          >
-            <div className="setting-info">
-              <p>
-                {confirmAction === 'progress'
-                  ? 'Reset every saved reading position and read marker?'
-                  : desktopAPI.isDesktop
-                    ? 'Remove every title, cover preview, and reading position from this application?'
-                    : 'Remove every title, cover preview, and reading position from this browser?'}{' '}
-                Original files stay untouched.
-              </p>
-            </div>
-            <div className="setting-control">
-              <div className="button-row">
-                <button
-                  className="btn delete confirm-clear-data-btn"
-                  disabled={clearing}
-                  onClick={() => void clear()}
-                >
-                  <Trash2 /> {clearing ? 'Clearing…' : 'Confirm clear'}
-                </button>
-                <button
-                  className="btn delete cancel-clear-data-btn"
-                  disabled={clearing}
-                  onClick={() => setConfirmAction(null)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="setting-row setting-row-actions">
-            <div className="setting-info">
-              <p className="subtle setting-desc">
-                Original manga files are never modified. Your preferences stay intact.
-              </p>
-            </div>
-            <div className="setting-control">
-              <div className="button-row">
-                <button
-                  className="btn delete clear-progress-btn"
-                  onClick={() => setConfirmAction('progress')}
-                >
-                  <Trash2 /> Clear reading progress
-                </button>
-                <button
-                  className="btn delete clear-thumbnail-cache-btn"
-                  onClick={async () => {
-                    if (desktopAPI.isDesktop && desktopAPI.clearThumbnails) {
-                      await desktopAPI.clearThumbnails();
-                      await updateStorage();
-                      notify('Thumbnail cache cleared.');
-                    } else {
-                      notify('Thumbnail cache is managed by your browser storage.');
-                    }
-                  }}
-                >
-                  <Trash2 /> Clear thumbnail cache
-                </button>
-                <button
-                  className="btn delete clear-library-btn"
-                  onClick={() => setConfirmAction('all')}
-                >
-                  <Trash2 /> Clear all manga data
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </section>
       <section>
         <h3>Diagnostics</h3>

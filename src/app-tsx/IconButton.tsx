@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 export function IconButton({
   label,
@@ -6,15 +6,19 @@ export function IconButton({
   onClick,
   className = '',
   currentPage,
+  buttonRef,
 }: {
   label: string;
   children: ReactNode;
   onClick: () => void;
   className?: string;
   currentPage?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={buttonRef}
+      type="button"
       className={['btn icon', className].filter(Boolean).join(' ')}
       title={label}
       aria-label={label}

@@ -39,6 +39,7 @@ export function WebHeader({
             <Link
               className={`btn icon ${page}-bookmarks-btn`}
               to="/bookmarks"
+              state={{ backToPreviousPage: true }}
               aria-label="Bookmarks"
               title="Bookmarks"
             >

@@ -66,6 +66,7 @@ export {
   chapterGroups,
   chapterPreviews,
   indexSource,
+  rebuildThumbnails,
   prepareChapter,
   discardScan,
   warmSources,

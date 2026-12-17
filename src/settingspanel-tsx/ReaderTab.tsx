@@ -9,46 +9,26 @@ import {
   pageFittingOptions,
   playbackSpeedOptions,
   readingModeOptions,
+  resumeDelayOptions,
 } from '../readerOptions';
 import Dropdown from '../Dropdown';
 import type { Settings } from '../data';
-import { setTrackerEnabled, useTrackerEnabled } from '../personalTracker';
 
-interface ReadingTabProps {
+interface ReaderTabProps {
   settings: Settings;
   setSettings: (s: Settings) => void;
   change: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 }
 
-export default function ReadingTab({ settings: s, setSettings, change }: ReadingTabProps) {
-  const trackerEnabled = useTrackerEnabled();
+export default function ReaderTab({ settings: s, setSettings, change }: ReaderTabProps) {
   return (
     <>
       <section>
-        <h3>Personal Tracker</h3>
-        <div className="setting-row">
-          <div className="setting-info">
-            <label className="setting-title" htmlFor="setting-personal-tracker">
-              Enable Your Stats
-            </label>
-            <p className="setting-desc" id="personal-tracker-description">
-              Track pages and time on this device. Turning this off hides Your Stats and pauses
-              tracking.
-            </p>
-          </div>
-          <div className="setting-control">
-            <input
-              id="setting-personal-tracker"
-              type="checkbox"
-              aria-describedby="personal-tracker-description"
-              checked={trackerEnabled}
-              onChange={(e) => setTrackerEnabled(e.target.checked)}
-            />
-          </div>
-        </div>
-      </section>
-      <section>
-        <h3>Pages &amp; layout</h3>
+        <h3>Reader defaults</h3>
+        <p className="subtle">
+          Set the layout and autoplay defaults for your library. Change them in Reading settings to
+          override them for one manga.
+        </p>
         <div className="setting-row">
           <div className="setting-info">
             <label htmlFor="setting-reading-mode" className="setting-title">
@@ -129,7 +109,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               Two-page spreads on wide screens
             </label>
             <p className="subtle setting-desc">
-              Single-page mode at 700px+ width; landscape pages stay single.
+              Applies in single-page mode at widths of 700px and up. Landscape pages stay single.
             </p>
           </div>
           <div className="setting-control">
@@ -160,7 +140,7 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
         </div>
       </section>
       <section>
-        <h3>Auto-scroll</h3>
+        <h3>Autoplay</h3>
         <div className="setting-row">
           <div className="setting-info">
             <label htmlFor="setting-seconds" className="setting-title">
@@ -254,34 +234,8 @@ export default function ReadingTab({ settings: s, setSettings, change }: Reading
               value={s.resumeDelay}
               onChange={(e) => change('resumeDelay', Number(e.target.value))}
             >
-              {[1, 1.8, 3, 5, 10].map((n) => (
-                <option key={n} value={n}>
-                  {n} seconds
-                </option>
-              ))}
+              {resumeDelayOptions}
             </Dropdown>
-          </div>
-        </div>
-      </section>
-      <section>
-        <h3>Safety</h3>
-        <div className="setting-row">
-          <div className="setting-info">
-            <label htmlFor="setting-confirm-delete" className="setting-title">
-              Confirm before deleting
-            </label>
-            <p className="subtle setting-desc">
-              Ask for confirmation before deleting titles or bookmarks.
-            </p>
-          </div>
-          <div className="setting-control">
-            <input
-              className="confirm-delete-toggle"
-              id="setting-confirm-delete"
-              type="checkbox"
-              checked={Boolean(s.confirmDelete)}
-              onChange={(e) => change('confirmDelete', e.target.checked)}
-            />
           </div>
         </div>
       </section>

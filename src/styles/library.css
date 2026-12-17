@@ -287,6 +287,39 @@
   gap: 12px;
 }
 
+.collection-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.btn.icon.collection-help-btn {
+  font-size: clamp(2.4rem, 4vw, 3.2rem);
+  line-height: 1.1;
+  width: 1em;
+  height: 1em;
+  min-width: 1em;
+  min-height: 1em;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.btn.icon.collection-help-btn:not(:disabled):hover {
+  color: var(--text);
+}
+
+.btn.icon.collection-help-btn svg {
+  width: 0.72em;
+  height: 0.72em;
+  display: block;
+}
+
+.save-smart-collection-btn {
+  margin-inline-start: auto;
+}
+
 .smart-collection-field {
   display: grid;
   gap: 6px;
@@ -307,12 +340,88 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
   margin-top: 1.5rem;
 }
 
-.clear-collection-filters-btn {
-  margin-top: 1rem;
+.filter-actions,
+.filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.library-filter-panel:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.library-filter-panel .smart-collection-controls {
+  margin: 0;
+  margin-inline-start: auto;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.library-filter-panel > div {
+  min-width: 0;
+}
+
+.collection-filters .collection-search {
+  width: min(13rem, 100%);
+}
+
+.filter-actions {
+  margin-inline-start: auto;
+}
+
+.collection-help-sections {
+  display: grid;
+  gap: 1rem;
+}
+
+.collection-help-section {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 96%, var(--text));
+}
+
+.collection-help-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.collection-help-section ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: disc outside;
+  color: var(--muted);
+  font-size: var(--dialog-text, 0.95rem);
+  line-height: 1.55;
+}
+
+.collection-help-section li + li {
+  margin-top: 0.45rem;
+}
+
+.collection-help-section strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.collection-help-modal .button-row {
+  justify-content: flex-end;
 }
 
 .organize-title-form {
@@ -392,22 +501,38 @@
   margin: 0;
 }
 
+.shelf-selection,
+.selection-actions,
+.selection-summary,
 .shelf-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.75rem;
   max-width: 100%;
+}
+
+.shelf-selection p,
+.selection-summary p {
+  margin: 0;
+}
+
+.selection-summary,
+.shelf-actions {
+  justify-content: flex-end;
   margin-inline-start: auto;
 }
 
 .bulk-library-toolbar {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .manga-card-selection {

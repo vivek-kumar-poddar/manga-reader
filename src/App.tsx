@@ -49,7 +49,7 @@ import { correctionsPrefix } from './reader-tsx/pageCorrections';
 import { removeQueuedTitle } from './readingQueue';
 import type { OpdsBook, OpdsConnection } from './opds/catalog';
 import { downloadOpdsBook } from './opds/client';
-import { ServerLibrary } from './opds/ServerLibrary';
+import { ServerLibrary, ServerLibraryContext, useServerSession } from './opds/ServerLibrary';
 import { useServerLibraryEnabled } from './opds/preferences';
 
 const Reader = lazy(() => import('./Reader'));
@@ -383,10 +383,15 @@ export default function App() {
     ]).finally(() => {
       if (serverDownload.current === controller) serverDownload.current = undefined;
     });
-    if (pathname === libraryPath) navigate('/');
+    if (pathname === libraryPath || onSettingsPage) navigate('/');
     return true;
   }
 
+  const serverSession = useServerSession(
+    serverLibraryEnabled,
+    downloadServerBook,
+    settings.direction,
+  );
   const libraryProps = {
     discovery: importState.status === 'discovering' ? importState.scan : undefined,
     indexing: importState.status === 'indexing',
@@ -520,44 +525,39 @@ export default function App() {
           e.target.value = '';
         }}
       />
-      {ready ? (
-        <Suspense
-          fallback={
-            <div className="loading-screen">
-              <LoaderCircle className="spin" /> Opening…
-            </div>
-          }
-        >
-          <Routes>
-            <Route path="/bookmarks" element={<BookmarksPage />} />
-            <Route path="/" element={home} />
-            <Route path="/index.html" element={home} />
-            <Route path={settingsPath} element={<SettingsPage />} />
-            <Route path={statsPath} element={<YourStatsPage />} />
-            <Route
-              path={libraryPath}
-              element={<Library key="collection" {...libraryProps} collectionOnly />}
-            />
-            <Route path="/read/:mangaId" element={<Reader importPending={busy} />} />
-            <Route path="/manga/:slug/info" element={<MangaDetails />} />
-            <Route path="/:slug" element={<MangaDetails />} />
-            <Route path="/:slug/:chapterSegment" element={<Reader importPending={busy} />} />
-            <Route path="*" element={home} />
-          </Routes>
-        </Suspense>
-      ) : (
-        <div className="loading-screen">
-          <LoaderCircle className="spin" /> Opening your library…
-        </div>
-      )}
-      {serverLibraryEnabled && (
-        <ServerLibrary
-          open={serverLibraryOpen}
-          onClose={() => setServerLibraryOpen(false)}
-          direction={settings.direction}
-          download={downloadServerBook}
-        />
-      )}
+      <ServerLibraryContext.Provider value={serverSession}>
+        {ready ? (
+          <Suspense
+            fallback={
+              <div className="loading-screen">
+                <LoaderCircle className="spin" /> Opening…
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/bookmarks" element={<BookmarksPage />} />
+              <Route path="/" element={home} />
+              <Route path="/index.html" element={home} />
+              <Route path={settingsPath} element={<SettingsPage />} />
+              <Route path={statsPath} element={<YourStatsPage />} />
+              <Route
+                path={libraryPath}
+                element={<Library key="collection" {...libraryProps} collectionOnly />}
+              />
+              <Route path="/read/:mangaId" element={<Reader importPending={busy} />} />
+              <Route path="/manga/:slug/info" element={<MangaDetails />} />
+              <Route path="/:slug" element={<MangaDetails />} />
+              <Route path="/:slug/:chapterSegment" element={<Reader importPending={busy} />} />
+              <Route path="*" element={home} />
+            </Routes>
+          </Suspense>
+        ) : (
+          <div className="loading-screen">
+            <LoaderCircle className="spin" /> Opening your library…
+          </div>
+        )}
+        {serverLibraryOpen && <ServerLibrary onClose={() => setServerLibraryOpen(false)} />}
+      </ServerLibraryContext.Provider>
       {importState.status === 'preview' && (
         <ImportDialog
           sources={importState.preview.sources}

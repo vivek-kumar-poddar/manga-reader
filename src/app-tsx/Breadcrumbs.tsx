@@ -1,15 +1,17 @@
 import type { MouseEvent } from 'react';
-import { ChevronRight, Home } from 'lucide-react';
+import { ChevronRight, Home, Library } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { libraryPath, mangaDetailsPath } from '../paths';
 
 export function Breadcrumbs({
   manga,
   currentLibrary,
+  compact,
   homeClassName,
   onBeforeNavigate,
 }: {
   manga?: { title: string; slug?: string };
+  compact?: boolean;
   currentLibrary?: boolean;
   homeClassName?: string;
   onBeforeNavigate?: () => Promise<void>;
@@ -42,12 +44,14 @@ export function Breadcrumbs({
         <Home size={19} />
       </Link>
       <Link
-        className="breadcrumb-library-link"
+        className={compact ? 'btn icon' : 'breadcrumb-library-link'}
+        title={compact ? 'Library' : undefined}
+        aria-label="Library"
         to={libraryPath}
         aria-current={currentLibrary ? 'page' : undefined}
         onClick={beforeNavigation(libraryPath)}
       >
-        Library
+        {compact ? <Library size={19} /> : 'Library'}
       </Link>
       {manga && (
         <>

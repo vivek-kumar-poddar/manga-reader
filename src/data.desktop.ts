@@ -17,6 +17,7 @@ export {
   listLibrary,
   getManga,
   getCover,
+  rebuildThumbnails,
   saveManga,
   saveProgress,
   getBookmarkedMangaIds,
